@@ -4,7 +4,7 @@ Status: proposed, 22 December 2026. Nothing is built yet.
 
 ## Summary
 
-Tesseract is one Python application in one container, made to run on a NAS. It stores everything in a single SQLite database plus a folder of photos. Search combines matching by meaning with matching by words, and both run on the NAS.
+Tesseract is one Python application in one container, made to run on a NAS. It stores everything in a single SQLite database plus a folder of photos. Search combines matching by meaning with matching by words, and both run on the NAS. It should use as little memory and power as it can, because a NAS has other work to do.
 
 | Question | Answer |
 |---|---|
@@ -99,8 +99,8 @@ The confirmation matters because a model can misread a photo, and a wrong count 
 | Language | Python 3.13 | The best support for running models locally, and an official MCP library |
 | Web API | FastAPI | Typed, small, and documents itself |
 | Database | SQLite with FTS5 (keywords, trigrams) and [sqlite-vec](https://github.com/asg017/sqlite-vec) (vectors) | One file, no server to run, easy to back up |
-| Embeddings | [fastembed](https://pypi.org/project/fastembed/), running [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) | Runs without a GPU or PyTorch; the model covers 100+ languages under Apache 2.0 |
-| Photo describer | Off, local through Ollama, or Claude | Depends on the NAS, see below |
+| Embeddings | [fastembed](https://pypi.org/project/fastembed/) with a small multilingual model | Runs without a GPU or PyTorch |
+| Photo describer | Off, local through Ollama, or Claude | Loaded only when a photo arrives, see below |
 | MCP | Official [Python SDK](https://py.sdk.modelcontextprotocol.io/), over HTTP | Served by the same process as the API |
 | Packaging | Docker Compose, for x86 and ARM | What most NAS systems support |
 
@@ -108,14 +108,31 @@ The confirmation matters because a model can misread a photo, and a wrong count 
 
 **sqlite-vec is young** (0.1.9 is the current stable version). We pin its version. Vectors can always be recalculated from the text, so it never holds the only copy of anything.
 
-**Embedding model.** Qwen3-Embedding-0.6B scores higher than the smaller EmbeddingGemma on a [multilingual benchmark](https://arxiv.org/pdf/2509.20354) (64.3 against 61.2). EmbeddingGemma is the fallback if memory is tight. Neither has been tested on our queries yet, and that test is the first step of the plan.
+**Embedding model.** We pick the smallest model that finds the right records, not the one with the best benchmark score. The candidates, smallest first:
+
+| Model | Download in fastembed |
+|---|---|
+| paraphrase-multilingual-MiniLM-L12-v2 | 0.22 GB |
+| Qwen3-Embedding-0.6B, quantized | 1.12 GB |
+| EmbeddingGemma-300M | 1.24 GB |
+
+On a [multilingual benchmark](https://arxiv.org/pdf/2509.20354), full-size Qwen3 scores 64.3 and EmbeddingGemma 61.2. The larger two must be clearly better on our own queries to earn their memory. None of the three has been tested on our queries yet, so that test is the first step of the plan.
 
 ## Running on a NAS
 
-- The container needs a persistent folder for the database and photos. That folder must be on the NAS's own disks: SQLite's write-ahead log [does not work over a network share](https://www.sqlite.org/wal.html).
-- Embedding is light enough to run without a GPU. Exact memory use will be measured on the real NAS.
-- Describing photos locally is the heavy part. PhotoPrism's documentation reports [10 seconds to over a minute per request without a GPU](https://docs.photoprism.app/user-guide/ai/ollama-models/). It runs as a background job, so a slow NAS makes you wait for a draft but does not block anything.
-- Nightly backups use SQLite's own backup command, because copying a live database file can produce a broken copy.
+The reference machine is a home-built NAS with a Ryzen 9 7900X, ZFS storage and about 6 GB of memory to spare. That is a ceiling, not a target.
+
+| Part | When it uses memory | Expected size |
+|---|---|---|
+| App, database and embedding model | Always | Mostly the embedding model. Goal: under 1 GB in total |
+| Local photo describer, if turned on | Only while describing photos, then unloaded | About 4 GB, estimated from the 3.3 GB download of [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b) |
+
+These are estimates until step 1 of the plan measures them.
+
+- **No GPU is needed.** Describing a photo is the only heavy job. PhotoPrism's documentation reports [10 seconds to over a minute per request without a GPU](https://docs.photoprism.app/user-guide/ai/ollama-models/). It runs in the background, one photo at a time, with a limit on CPU cores, so it does not disturb other services.
+- **A GPU can be turned on.** It would make photo descriptions faster and move their memory use to the card, but costs power. Ollama [supports cards as old as the GTX 10 series](https://docs.ollama.com/gpu).
+- **The database must be on the NAS's own disks.** SQLite's write-ahead log [does not work over a network share](https://www.sqlite.org/wal.html).
+- **Nightly backups** use SQLite's own backup command, because copying a live database file can produce a broken copy.
 
 ## Optional cloud services
 
@@ -161,7 +178,7 @@ Dependencies point inwards: `api`, `mcp`, `storage` and `providers` depend on `c
 
 ## Plan
 
-1. **Search core.** Notes, the database, the embedding model and a command line. Compare Qwen3-Embedding-0.6B with EmbeddingGemma in English and Italian, and measure both on the NAS.
+1. **Search core.** Notes, the database, the embedding model and a command line. Compare the embedding models in English and Italian, measure their memory use, and keep the smallest that works.
 2. **API, login and container.** Running on the NAS with backups.
 3. **MCP server at home.** Claude can save and search.
 4. **Items.** Places, counts and photos, with the web page.
@@ -170,6 +187,5 @@ Dependencies point inwards: `api`, `mcp`, `storage` and `providers` depend on `c
 
 ## Open questions
 
-- Which NAS will it run on, and with how much memory? This decides the embedding model and whether photos can be described locally.
 - Will other people in the household have their own private notes? The design assumes one user. Adding an owner to each record is cheap now and awkward later.
 - Which licence should the public repository use?
