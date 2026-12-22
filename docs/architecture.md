@@ -4,38 +4,40 @@ Status: proposed, 22 December 2026. Nothing is built yet.
 
 ## Summary
 
-Tesseract is one Python application in one container, made to run on a NAS. It stores everything in a single SQLite database plus a folder of photos. Search combines matching by meaning with matching by words, and both run on the NAS. It should use as little memory and power as it can, because a NAS has other work to do.
+Tesseract is one Rust program in one container, made to run on a NAS. It keeps everything in a database plus a folder of photos: SQLite by default, or PostgreSQL if you already run one. Several people can use it, each with their own workspaces. Search works by meaning, runs on the NAS, and should use as little memory and power as it can.
 
 | Question | Answer |
 |---|---|
 | Do we need machine learning? | Yes, but only a ready-made embedding model. There is nothing to train. |
-| Do we need a vector database? | No. We store vectors, but an SQLite extension handles them at this size. |
-| Is fuzzy search enough? | No. It is good for typos, so it stays as a helper. |
-| Do we need a cloud service? | No. Photo descriptions can use one if you choose. |
+| Do we need a vector database? | No. We store vectors, but an extension of the ordinary database handles them at this size. |
+| Is fuzzy search enough? | No. It finds typos, not meaning. |
+| Do we need a GPU or a cloud service? | No. Both are optional, and only for describing photos. |
 
 An embedding model turns a text into a list of numbers (a vector) so that texts with similar meanings end up close together. That is how "smash these nuts" can find a hammer without sharing a word with it.
 
 ## What we tested
 
-We compared the approaches on 40 short records (20 notes, 20 tools) and 30 English queries. Each cell shows how often the right record came first.
+**Words against meaning.** We asked 18 English questions that were worded differently from the 40 saved records. Fuzzy matching and keyword search each put the right record first once.
 
-| Approach | Asked in other words (18) | Same words (6) | Typos (6) |
-|---|---|---|---|
-| Fuzzy matching | 1 | 6 | 4 |
-| Keyword search | 1 | 6 | 1 |
-| Letter-triple (trigram) search | 1 | 6 | 6 |
-| Meaning, tools saved with a name and place only | 10 | 6 | 5 |
-| Meaning, tools also saved with a "used for" description | 13 | 6 | 5 |
-| Meaning with descriptions, plus a small keyword bonus | 15 | 6 | 5 |
+**Which model.** We then compared multilingual models on 48 records, 8 of them in Italian. Each cell shows how often the right record came first.
+
+| Model | English, other words (18) | Same words or typos (12) | Italian questions, English records (18) | Italian records (10) | Memory | Time per question |
+|---|---|---|---|---|---|---|
+| **EmbeddingGemma, 4-bit** | **16** | **12** | **13** | **8** | **463 MB** | **51 ms** |
+| EmbeddingGemma, 8-bit | 16 | 12 | 15 | 8 | 1,450 MB | 258 ms |
+| Multilingual MiniLM | 12 | 11 | 9 | 7 | 564 MB | 12 ms |
+| Multilingual E5 small | 12 | 11 | 3 | 3 | 578 MB | 15 ms |
+
+Time is on one core of a cloud machine. We also tried Qwen3-Embedding-0.6B, but it did not finish within two minutes on three cores, so it is too heavy for this purpose.
 
 Four results shaped the design:
 
-1. **Tools need a description of what they are for.** Saved as only "Claw hammer, storage room", the hammer came 11th for "some hard tool I can use to smash these nuts". With a "used for" sentence it came first.
-2. **Keywords should only nudge the ranking.** The common method of merging the two result lists with equal weight (reciprocal rank fusion) put 10 of 18 first, worse than meaning alone. Filler words such as "the" and "where" caused much of the damage.
-3. **The model must be multilingual.** The test model, all-MiniLM-L6-v2, is English-only and put none of six Italian queries first.
-4. **A similarity score cannot say "you already own this".** "Chainsaw" scored 0.46 against a hand saw, while "shop vac" scored only 0.36 against the vacuum it should match. No cut-off separates the two.
+1. **EmbeddingGemma in its 4-bit version is the best fit.** It uses the least memory, and only the much heavier 8-bit version finds more.
+2. **Records need context.** With only a name and a place, 12 of the 18 English questions found the right record first. With a sentence of context, such as what a tool is used for, it was 16. The hammer went from third to first for "some hard tool I can use to smash these nuts". Context works best joined to the record's own text; as a separate vector it scored 14.
+3. **Keywords should only nudge the ranking.** In the first round, giving keyword results the same weight as meaning made the ranking worse. With EmbeddingGemma, a small bonus changed almost nothing, so its main use is exact names and serial numbers.
+4. **A similarity score cannot say "you already own this".** The weakest correct match scored 0.46, and the strongest wrong one 0.47. No cut-off separates them.
 
-This is a small set, and the same person wrote the records, descriptions and queries. The bonus weight was also chosen on it. Treat the numbers as direction, not as expected accuracy.
+This is a small set, and the same person wrote the records, the context and the questions. Treat the numbers as direction, not as expected accuracy.
 
 ## Overview
 
@@ -45,7 +47,7 @@ flowchart LR
   claude[Claude and other AI apps] --> mcp[MCP server]
   api --> core[Core: save, search, items]
   mcp --> core
-  core --> db[(SQLite)]
+  core --> db[(SQLite or PostgreSQL)]
   core --> photos[(Photo folder)]
   core --> embed[Embedding model on the NAS]
   core -. optional .-> vision[Photo describer: local or cloud]
@@ -57,17 +59,44 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 
 | Table | Holds |
 |---|---|
-| `memories` | Every record: its kind (`note` or `item`), the user's original text, language and dates |
-| `items` | For things you own: name, category, and the "used for" description |
-| `locations` | Places inside places, such as storage room > right side > first shelf |
-| `stock` | How many of an item are in each location |
-| `photos` | File name, checksum, and the item it belongs to |
+| `users` | Accounts and their login details |
+| `workspaces` | Separate collections, each with its own records, places and photos |
+| `memberships` | Who can use which workspace, as owner, editor or reader |
+| `records` | Every entry: its kind (`note` or `item`), the user's text, its context, language and dates |
+| `places` | Places inside places, such as a house > storage room > first shelf on the right. A house can have coordinates |
+| `stock` | How many of an item are in each place |
+| `photos` | File name, checksum, and the record it belongs to |
 | `embeddings` | The vector, plus the model and version that made it |
 | `jobs` | Work still to do in the background, such as describing a photo |
 
-- **The original text is never overwritten.** Generated descriptions live in their own column, marked as generated, and can be edited or regenerated.
-- **Counts are stored per location.** "You have 3" can then become "2 on the first shelf on the right, 1 in the garage".
+- **Context** is one optional free-text field on any record. For a tool, the draft says what it is used for. For a note, it can hold a few words you might search with later. It is marked as drafted or written by you, and it never changes your original text.
+- **Counts are stored per place.** "You have 3" can then become "2 on the first shelf on the right, 1 in the garage".
 - **Each vector records its model.** Changing models means recalculating vectors in the background, not losing data.
+
+## Users and workspaces
+
+Every user starts with a private workspace. They can create more and invite others, for example to share the tools of a household while keeping their own notes private.
+
+Every record, place, photo and vector belongs to exactly one workspace. Core functions only accept a workspace that has already been checked against the user's memberships, so code that forgets the check does not compile. Tests try to read another workspace's data through every endpoint and MCP tool, on both databases.
+
+## Places
+
+"You have a saw" is not much help if the saw is in another house. So the top level of a place is a house or other site, and it matters in every answer:
+
+> You have one, but not here: it is in the garage of the other house.
+
+When you save something, the web page can ask the browser for your location and suggest the nearest known house. You then pick the room and shelf. If no known house is near, it offers to add one. Choosing the house by hand always works too.
+
+**Why the browser and not the photo?** Phones often remove the location from a photo before a web page receives it. Android's [photo picker strips it](https://www.androidauthority.com/android-photo-picker-location-3683074/), and iPhones leave it out unless you [choose to include it](https://bugs.webkit.org/show_bug.cgi?id=257534) when picking the photo. If a photo does contain a location, Tesseract uses it as the suggestion.
+
+**This needs HTTPS.** Browsers [only share a location with a secure page](https://developer.chrome.com/blog/geolocation-on-secure-contexts-only), so opening the NAS by a plain `http://` address will not work for this. There are two good ways to get HTTPS without opening the NAS to the internet:
+
+- **Your own domain with Caddy.** Its [DNS challenge](https://caddyserver.com/docs/automatic-https) gets a trusted certificate without any open port. Your DNS provider needs a Caddy plugin.
+- **Tailscale.** It gives the NAS a [trusted certificate](https://tailscale.com/docs/integrations/web-servers/caddy/caddy-certificates) on a private network, which your phone can also reach away from home.
+
+Without HTTPS everything else still works, and you choose the house by hand.
+
+**Coordinates are private.** They are rounded to about 100 metres and stay in the database. They are removed from any copy of a photo that is shared or sent to a cloud service, and are never included in MCP results; those only give the place's name.
 
 ## Saving
 
@@ -75,79 +104,85 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 
 **An item from a photo** takes a confirmation step:
 
-1. The photo is uploaded from the web page. Location metadata (GPS) is stripped.
-2. The photo describer drafts a name, category, "used for" sentence and count.
+1. You upload the photo, and the page suggests the house.
+2. The photo describer drafts a name, context and count.
 3. Tesseract looks for similar items: "You already have a claw hammer. Is this another one?"
 4. You correct the draft, choose the place and save.
 
-The confirmation matters because a model can misread a photo, and a wrong count or name would be trusted later. Without a photo describer, you type the name and "used for" sentence yourself and everything else works the same.
+The confirmation matters because a model can misread a photo, and a wrong count or name would be trusted later. Without a photo describer, you type the name and context yourself and everything else works the same.
 
 ## Searching
 
-1. Calculate the vector of the query.
-2. Score every record by closeness in meaning.
-3. Add a small bonus for matching keywords, ignoring filler words.
-4. If a query word appears in no record, correct it to the closest known word using trigrams, and search with that too.
-5. Return the best results with their place, count and photo.
+1. Calculate the vector of the question.
+2. Score every record in the workspace by closeness in meaning.
+3. Add a small bonus for matching keywords, ignoring filler words. Rare words, such as a brand or serial number, count more.
+4. Return the best results with their place, count and photo.
 
-**"Do I already own this?"** goes one step further, because ranking always returns something, even when you own nothing similar. When Claude is asking, it receives the closest items and judges for itself. On the web page, an optional language model makes that call. With neither, the page shows "closest things you own" and does not claim a match.
+**"Do I already own this?"** goes one step further, because ranking always returns something, even when you own nothing similar.
+
+| Where you ask | Who judges the closest items |
+|---|---|
+| Claude, over MCP | Claude itself |
+| Web page, with a language model set up | The local or cloud model from the settings |
+| Web page in desktop Chrome | Optionally, Chrome's built-in model |
+| Web page otherwise | You: it shows "closest things you own" and claims nothing |
+
+Chrome's [built-in Gemini Nano](https://developer.chrome.com/docs/ai/prompt-api) is free and keeps the data on the computer. It is an extra, not something to rely on: it needs desktop Chrome 148 or later and 22 GB of free disk, does not run on phones, and does not list Italian among its languages.
 
 ## Technology
 
 | Part | Choice | Why |
 |---|---|---|
-| Language | Python 3.13 | The best support for running models locally, and an official MCP library |
-| Web API | FastAPI | Typed, small, and documents itself |
-| Database | SQLite with FTS5 (keywords, trigrams) and [sqlite-vec](https://github.com/asg017/sqlite-vec) (vectors) | One file, no server to run, easy to back up |
-| Embeddings | [fastembed](https://pypi.org/project/fastembed/) with a small multilingual model | Runs without a GPU or PyTorch |
-| Photo describer | Off, local through Ollama, or Claude | Loaded only when a photo arrives, see below |
-| MCP | Official [Python SDK](https://py.sdk.modelcontextprotocol.io/), over HTTP | Served by the same process as the API |
+| Language | Rust | Compiled, light on memory, and strict about mistakes |
+| Web API | [axum](https://github.com/tokio-rs/axum) | Widely used and small |
+| Database access | [sqlx](https://github.com/launchbadge/sqlx) | One library for SQLite and PostgreSQL |
+| SQLite | FTS5 for keywords, [sqlite-vec](https://github.com/asg017/sqlite-vec) for vectors | One file, no server to run |
+| PostgreSQL | Built-in text search, [pgvector](https://github.com/pgvector/pgvector) for vectors | For people who already run it, or want many users |
+| Embeddings | [fastembed](https://github.com/Anush008/fastembed-rs) with EmbeddingGemma, 4-bit | Runs inside the program, without a GPU |
+| Photo describer | Off, local through Ollama, or Claude | Loaded only when a photo arrives |
+| MCP | [rmcp](https://github.com/modelcontextprotocol/rust-sdk), the official Rust library | Served by the same program as the API |
+| Web page | HTML from the server, with a little JavaScript for the camera and location | Works on a phone, no separate build |
 | Packaging | Docker Compose, for x86 and ARM | What most NAS systems support |
 
-**Why not PostgreSQL with pgvector?** It is a good option, and the one to move to if Tesseract ever serves many users. For one household it adds a second service to run, upgrade and back up. sqlite-vec compares the query with every vector, which took about 16 ms for 10,000 records and 160 ms for 100,000 on a 4-core cloud machine. A low-power NAS will be slower, but a personal collection is likely to be nearer the first number. All database code sits behind one module, so the move stays possible.
+A quick trial confirmed that sqlx, FTS5 and sqlite-vec work together from Rust, including vectors separated by workspace. PostgreSQL, fastembed and rmcp have not been tried yet.
 
-**sqlite-vec is young** (0.1.9 is the current stable version). We pin its version. Vectors can always be recalculated from the text, so it never holds the only copy of anything.
+**Two databases, one behaviour.** The core talks to a `Storage` interface with two implementations, and the same tests run against both. The database only reports which records match and how close they are. The ranking happens in the core, so both give the same order. An export and import command moves a collection from one to the other.
 
-**Embedding model.** We pick the smallest model that finds the right records, not the one with the best benchmark score. The candidates, smallest first:
+**Speed.** sqlite-vec compares the question with every vector. This took 16 ms for 10,000 records and 160 ms for 100,000, using vectors a third larger than ours on a 4-core cloud machine.
 
-| Model | Download in fastembed |
-|---|---|
-| paraphrase-multilingual-MiniLM-L12-v2 | 0.22 GB |
-| Qwen3-Embedding-0.6B, quantized | 1.12 GB |
-| EmbeddingGemma-300M | 1.24 GB |
+**Young parts.** sqlite-vec is at 0.1.9, and the library that fastembed uses to run models (`ort`) is still a release candidate. We pin both versions. Vectors can always be recalculated from the text, so neither holds the only copy of anything.
 
-On a [multilingual benchmark](https://arxiv.org/pdf/2509.20354), full-size Qwen3 scores 64.3 and EmbeddingGemma 61.2. The larger two must be clearly better on our own queries to earn their memory. None of the three has been tested on our queries yet, so that test is the first step of the plan.
+**Model licence.** EmbeddingGemma comes under Google's [Gemma terms](https://ai.google.dev/gemma/terms), not a standard open-source licence. Tesseract downloads the model on first start and does not include it in the repository. Multilingual MiniLM remains selectable for anyone who prefers it.
 
 ## Running on a NAS
 
-The reference machine is a home-built NAS with a Ryzen 9 7900X, ZFS storage and about 6 GB of memory to spare. That is a ceiling, not a target.
+The reference machine is a home-built NAS with about 6 GB of memory to spare. That is a ceiling, not a target.
 
-| Part | When it uses memory | Expected size |
+| Part | When it uses memory | Size |
 |---|---|---|
-| App, database and embedding model | Always | Mostly the embedding model. Goal: under 1 GB in total |
+| Embedding model | Always | 463 MB, measured from Python |
+| Program and database | Always | Not measured. Goal: under 700 MB in total with the model |
 | Local photo describer, if turned on | Only while describing photos, then unloaded | About 4 GB, estimated from the 3.3 GB download of [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b) |
 
-These are estimates until step 1 of the plan measures them.
-
-- **No GPU is needed.** Describing a photo is the only heavy job. PhotoPrism's documentation reports [10 seconds to over a minute per request without a GPU](https://docs.photoprism.app/user-guide/ai/ollama-models/). It runs in the background, one photo at a time, with a limit on CPU cores, so it does not disturb other services.
+- **Describing a photo is the only heavy job.** PhotoPrism's documentation reports [10 seconds to over a minute per request without a GPU](https://docs.photoprism.app/user-guide/ai/ollama-models/). It runs in the background, one photo at a time, with a limit on CPU cores, so it does not disturb other services.
 - **A GPU can be turned on.** It would make photo descriptions faster and move their memory use to the card, but costs power. Ollama [supports cards as old as the GTX 10 series](https://docs.ollama.com/gpu).
-- **The database must be on the NAS's own disks.** SQLite's write-ahead log [does not work over a network share](https://www.sqlite.org/wal.html).
-- **Nightly backups** use SQLite's own backup command, because copying a live database file can produce a broken copy.
+- **An SQLite database must be on the NAS's own disks.** Its write-ahead log [does not work over a network share](https://www.sqlite.org/wal.html).
+- **Nightly backups** use the database's own backup command, because copying a live database file can produce a broken copy.
 
 ## Optional cloud services
 
-Every model sits behind one of two small interfaces, `Embedder` and `PhotoDescriber`, chosen in the settings. The default configuration makes no calls to outside services after the models are downloaded.
+Models sit behind small interfaces, `Embedder`, `PhotoDescriber` and `Judge`, chosen in the settings. The default configuration makes no calls to outside services after the embedding model is downloaded.
 
-If you turn on Claude for photos, only the photo and the instruction are sent, never your notes. Anthropic does not offer an embedding model, so cloud embeddings would need another provider. We leave them out until someone needs them.
+If you turn on Claude for photos, only the photo and the instruction are sent, never your notes. If you also turn it on for "do I already own this?", the closest items are sent too. Anthropic [does not offer an embedding model](https://platform.claude.com/docs/en/build-with-claude/embeddings), so cloud embeddings would need another provider. We leave them out until someone needs them.
 
 Data retention differs by model. Claude Opus 5.6 is on Anthropic's list of [models whose inputs are kept for at least 30 days](https://support.claude.com/en/articles/15425695-covered-models). Sonnet 5.6 and Haiku 5.5 are not on that list, and cost less. The settings page should state this next to the choice.
 
 ## Claude and other AI apps
 
-The MCP server offers a small set of tools: `search`, `save_note`, `find_items`, `update_item` and `list_locations`. Deleting stays on the web page, where a person confirms it.
+The MCP server offers a small set of tools: `search`, `save_note`, `find_items`, `update_item` and `list_places`. Deleting stays on the web page, where a person confirms it. An access token belongs to one user and one workspace.
 
 - **At home,** Claude Code connects to the NAS address with an access token.
-- **From claude.ai or the phone app,** the server [must be reachable from the internet](https://www.claude.com/docs/connectors/building) and should use OAuth sign-in. That needs a tunnel or reverse proxy with HTTPS, so it comes last in the plan.
+- **From claude.ai or the phone app,** the server [must be reachable from the internet](https://www.claude.com/docs/connectors/building) and should use OAuth sign-in. That needs a tunnel or reverse proxy, so it comes last in the plan.
 
 Search results given to Claude are sent to Anthropic as part of the conversation, even when everything else runs at home. This is unavoidable, so the setup guide must say it clearly.
 
@@ -155,37 +190,36 @@ Search results given to Claude are sent to Anthropic as part of the conversation
 
 - **No secrets in the repository.** Settings come from environment variables or Docker secrets. An `.env.example` lists the names only, and an automated check for leaked secrets runs on every push.
 - **No personal data in the repository.** Tests and examples use invented records. The database, photos and backups are ignored by git.
-- **Tesseract is not a password manager.** It checks new notes for private keys, wallet recovery phrases and common API keys, and refuses to save them. It should remember where the secret is kept, not the secret.
+- **Tesseract is not a password manager.** It checks new notes for private keys, recovery phrases and common API keys, and refuses to save them. It should remember where the secret is kept, not the secret.
 - **Every request needs a login or a token,** also on the home network. Tokens are stored hashed, can be revoked, and can be read-only.
 - **Data at rest** relies on the NAS's volume encryption, and backups are encrypted before they leave the NAS. Encrypting the database itself would add little, because the key would sit on the same machine.
-- **Saved text is data, not instructions.** MCP results are labelled as such, so that a note cannot steer the AI that reads it.
+- **Saved text is data, not instructions.** MCP results are labelled as such, so that an AI is less likely to follow instructions hidden in a note.
 
 ## Code layout
 
 ```
-src/tesseract/
-  core/        Records, saving, searching. Knows nothing about HTTP or SQLite.
-  storage/     SQLite database, migrations, photo files
-  providers/   Embedders and photo describers, one file each
-  api/         REST endpoints
-  mcp/         MCP tools
-  web/         Web page
+crates/
+  core/        Records, places, workspaces, saving, searching. No HTTP, no SQL.
+  storage/     SQLite and PostgreSQL, migrations, photo files
+  models/      Embedder, photo describers, judge
+  server/      REST API, MCP tools, web page, settings
+  cli/         Import, export, backup, search from a terminal
 tests/
-  search_quality/   Invented records and queries, scored on every change
+  search_quality/   Invented records and questions, scored on every change
 ```
 
-Dependencies point inwards: `api`, `mcp`, `storage` and `providers` depend on `core`, never the other way round.
+`core` defines the interfaces, and the other crates implement or use them. `core` never depends on the others.
 
 ## Plan
 
-1. **Search core.** Notes, the database, the embedding model and a command line. Compare the embedding models in English and Italian, measure their memory use, and keep the smallest that works.
-2. **API, login and container.** Running on the NAS with backups.
-3. **MCP server at home.** Claude can save and search.
-4. **Items.** Places, counts and photos, with the web page.
-5. **"Do I already own this?"** Including the optional language model.
-6. **Access from outside.** HTTPS and OAuth, for claude.ai and the phone.
+1. **Search core.** Users, workspaces, notes and search on SQLite, with a command line. Measure memory on the NAS.
+2. **PostgreSQL.** The same tests pass on both databases.
+3. **API, login and container.** Running on the NAS with backups and HTTPS.
+4. **MCP server at home.** Claude can save and search.
+5. **Items.** Places, counts and photos, with the web page and location suggestions.
+6. **"Do I already own this?"** Including the optional language models.
+7. **Access from outside.** OAuth, for claude.ai and the phone.
 
-## Open questions
+## Open question
 
-- Will other people in the household have their own private notes? The design assumes one user. Adding an owner to each record is cheap now and awkward later.
-- Which licence should the public repository use?
+Which licence should the public repository use?
