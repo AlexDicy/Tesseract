@@ -26,7 +26,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
-      - run: cargo test --locked -p tesseract-storage -- --ignored
+      - run: cargo test --locked -p tesseract-storage -p tesseract-server -- --ignored
 
   search-quality:
     runs-on: ubuntu-latest
@@ -47,6 +47,14 @@ jobs:
           tar -xzf "$ONNX_RUNTIME.tgz" -C "$RUNNER_TEMP"
           echo "ORT_DYLIB_PATH=$RUNNER_TEMP/$ONNX_RUNTIME/lib/libonnxruntime.so" >> "$GITHUB_ENV"
       - run: cargo test --release --locked --test search_quality -- --ignored --nocapture
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "TESSERACT_WEB_ADDRESS=http://localhost:8080" > .env
+      - run: docker compose up --build --detach --wait --wait-timeout 60
+      - run: docker compose exec -T tesseract tesseract user add ada
 
   secrets:
     runs-on: ubuntu-latest
