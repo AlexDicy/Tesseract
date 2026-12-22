@@ -1,0 +1,3 @@
+[env]
+# For tests that load ONNX Runtime. The program does this itself, see crates/cli/src/main.rs.
+ORT_DISABLE_TELEMETRY = "1"

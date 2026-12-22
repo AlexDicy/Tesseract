@@ -12,27 +12,49 @@ publish = false
 [workspace.dependencies]
 tesseract-core = { path = "crates/core" }
 tesseract-models = { path = "crates/models" }
+tesseract-server = { path = "crates/server" }
 tesseract-storage = { path = "crates/storage" }
+tesseract-testing = { path = "crates/testing" }
 
 anyhow = "1"
 async-trait = "0.1"
+axum = { version = "0.8", features = ["macros"] }
+axum-extra = { version = "0.12", features = ["cookie"] }
+base64 = "0.23"
 bip39 = { version = "3", features = ["italian"] }
 clap = { version = "4", features = ["derive", "env"] }
+http-body-util = "0.1"
+openidconnect = { version = "4", default-features = false }
+passkey-authenticator = "0.6"
+passkey-client = "0.6"
+passkey-crypto = "0.1"
+passkey-types = { version = "0.6", features = ["serialize_bytes_as_base64_string"] }
 pgvector = { version = "0.4", features = ["sqlx"] }
+public-suffix = "0.2"
+rand = "0.10"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 sha2 = "0.11"
 sqlx = { version = "0.9", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "sqlite", "time", "tls-rustls-aws-lc-rs-native-roots", "uuid"] }
 tempfile = "3"
 thiserror = "2"
-time = { version = "0.3", features = ["formatting", "macros"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
+time = { version = "0.3", features = ["formatting", "macros", "parsing", "serde"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokenizers = { version = "1", default-features = false, features = ["bpe", "convert", "normalizers"] }
 toml = "1"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["set-header"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ureq = { version = "3", default-features = false, features = ["platform-verifier", "rustls"] }
 unicode-normalization = "0.1"
 url = "2"
-uuid = { version = "1", features = ["v7"] }
+utoipa = { version = "6", features = ["time", "uuid"] }
+utoipa-axum = "0.3"
+uuid = { version = "1", features = ["serde", "v7"] }
+webauthn-rs = { version = "0.6", default-features = false, features = ["conditional-ui"] }
+webauthn-rs-proto = { version = "0.6", default-features = false }
 
 # Pinned: both are young, and a new version may change results or file formats.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["api-24", "load-dynamic", "std"] }

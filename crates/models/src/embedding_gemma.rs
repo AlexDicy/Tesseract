@@ -10,7 +10,7 @@ use tokenizers::{EncodeOptions, Tokenizer};
 use tokio::sync::OnceCell;
 use tokio::task::spawn_blocking;
 
-use crate::files::ModelFile;
+use crate::files::{DownloadError, ModelFile};
 
 type AnyError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -147,5 +147,10 @@ fn with_length_1(vector: &[f32]) -> Vec<f32> {
 async fn run_blocking<T: Send + 'static>(
     work: impl FnOnce() -> std::result::Result<T, AnyError> + Send + 'static,
 ) -> Result<T> {
-    spawn_blocking(work).await.map_err(Error::model)?.map_err(Error::model)
+    spawn_blocking(work).await.map_err(Error::model)?.map_err(|error| {
+        match error.downcast_ref::<DownloadError>() {
+            Some(DownloadError::Request { .. }) => Error::unavailable(error),
+            _ => Error::model(error),
+        }
+    })
 }

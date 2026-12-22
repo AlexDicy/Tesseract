@@ -1,0 +1,43 @@
+[package]
+name = "tesseract-server"
+description = "The REST API and sign-in."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+axum-extra.workspace = true
+base64.workspace = true
+openidconnect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tesseract-core.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+ureq.workspace = true
+url.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+webauthn-rs.workspace = true
+webauthn-rs-proto.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+http-body-util.workspace = true
+passkey-authenticator.workspace = true
+passkey-client.workspace = true
+passkey-crypto.workspace = true
+passkey-types.workspace = true
+public-suffix.workspace = true
+tesseract-testing.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true

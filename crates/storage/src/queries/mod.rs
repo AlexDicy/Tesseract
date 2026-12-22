@@ -1,8 +1,10 @@
+mod sign_in;
+
 use async_trait::async_trait;
 use sqlx::{FromRow, QueryBuilder, Row as _};
 use tesseract_core::{
-    Embedding, Error, Membership, Record, RecordId, Result, Role, SearchIndex, Similarity, Storage,
-    User, UserId, WordMatch, Workspace, WorkspaceId,
+    Embedding, Error, Member, Membership, Record, RecordId, RecordPosition, Result, Role,
+    SearchIndex, Similarity, Storage, User, UserId, WordMatch, Workspace, WorkspaceId,
 };
 use uuid::Uuid;
 
@@ -13,6 +15,11 @@ const MAX_VALUES: usize = 1_000;
 
 #[async_trait]
 impl Storage for Store {
+    async fn ping(&self) -> Result<()> {
+        sqlx::query("SELECT 1").execute(&self.pool).await.map_err(failure)?;
+        Ok(())
+    }
+
     async fn create_user(&self, user: &User, workspace: &Workspace) -> Result<()> {
         let mut transaction = self.pool.begin().await.map_err(failure)?;
         sqlx::query("INSERT INTO users (id, name, name_lower) VALUES ($1, $2, $3)")
@@ -25,7 +32,9 @@ impl Storage for Store {
                 Some(cause) if cause.is_unique_violation() => Error::AlreadyExists("user"),
                 _ => failure(error),
             })?;
-        insert_workspace(&mut transaction, workspace, user.id).await?;
+        if !insert_workspace(&mut transaction, workspace, user.id).await? {
+            return Err(Error::AlreadyExists("workspace"));
+        }
         transaction.commit().await.map_err(failure)
     }
 
@@ -39,10 +48,11 @@ impl Storage for Store {
         Ok(row.map(|(id, name)| User { id: UserId(id), name }))
     }
 
-    async fn create_workspace(&self, workspace: &Workspace, owner: UserId) -> Result<()> {
+    async fn create_workspace(&self, workspace: &Workspace, owner: UserId) -> Result<bool> {
         let mut transaction = self.pool.begin().await.map_err(failure)?;
-        insert_workspace(&mut transaction, workspace, owner).await?;
-        transaction.commit().await.map_err(failure)
+        let inserted = insert_workspace(&mut transaction, workspace, owner).await?;
+        transaction.commit().await.map_err(failure)?;
+        Ok(inserted)
     }
 
     async fn memberships(&self, user: UserId) -> Result<Vec<Membership>> {
@@ -64,9 +74,37 @@ impl Storage for Store {
             .collect()
     }
 
+    async fn members(&self, workspace: WorkspaceId) -> Result<Vec<Member>> {
+        let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
+            "SELECT users.id, users.name, memberships.role
+             FROM memberships JOIN users ON users.id = memberships.user_id
+             WHERE memberships.workspace_id = $1
+             ORDER BY users.name_lower",
+        )
+        .bind(workspace.0)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(failure)?;
+        rows.into_iter()
+            .map(|(id, name, role)| {
+                Ok(Member { user: User { id: UserId(id), name }, role: role_from_name(&role)? })
+            })
+            .collect()
+    }
+
     async fn set_role(&self, workspace: WorkspaceId, user: UserId, role: Role) -> Result<()> {
         let mut connection = self.pool.acquire().await.map_err(failure)?;
         upsert_role(&mut connection, workspace, user, role).await
+    }
+
+    async fn remove_member(&self, workspace: WorkspaceId, user: UserId) -> Result<()> {
+        sqlx::query("DELETE FROM memberships WHERE workspace_id = $1 AND user_id = $2")
+            .bind(workspace.0)
+            .bind(user.0)
+            .execute(&self.pool)
+            .await
+            .map_err(failure)?;
+        Ok(())
     }
 
     async fn insert_record(
@@ -167,16 +205,23 @@ impl Storage for Store {
         Ok(records)
     }
 
-    async fn recent_records(&self, workspace: WorkspaceId, limit: u32) -> Result<Vec<Record>> {
-        let rows: Vec<RecordRow> = sqlx::query_as(
-            "SELECT id, text, context, created_at, updated_at FROM records
-             WHERE workspace_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2",
-        )
-        .bind(workspace.0)
-        .bind(i64::from(limit))
-        .fetch_all(&self.pool)
-        .await
-        .map_err(failure)?;
+    async fn recent_records(
+        &self,
+        workspace: WorkspaceId,
+        after: Option<RecordPosition>,
+        limit: u32,
+    ) -> Result<Vec<Record>> {
+        let mut query = QueryBuilder::<Database>::new(
+            "SELECT id, text, context, created_at, updated_at FROM records WHERE workspace_id = ",
+        );
+        query.push_bind(workspace.0);
+        if let Some(RecordPosition { created_at, id }) = after {
+            query.push(" AND (created_at, id) < (").push_bind(created_at);
+            query.push(", ").push_bind(id.0).push(")");
+        }
+        query.push(" ORDER BY created_at DESC, id DESC LIMIT ").push_bind(i64::from(limit));
+        let rows: Vec<RecordRow> =
+            query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
         Ok(rows.into_iter().map(|row| row.0).collect())
     }
 
@@ -277,14 +322,20 @@ async fn insert_workspace(
     connection: &mut Connection,
     workspace: &Workspace,
     owner: UserId,
-) -> Result<()> {
-    sqlx::query("INSERT INTO workspaces (id, name) VALUES ($1, $2)")
-        .bind(workspace.id.0)
-        .bind(&workspace.name)
-        .execute(&mut *connection)
-        .await
-        .map_err(failure)?;
-    upsert_role(connection, workspace.id, owner, Role::Owner).await
+) -> Result<bool> {
+    let result = sqlx::query(
+        "INSERT INTO workspaces (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(workspace.id.0)
+    .bind(&workspace.name)
+    .execute(&mut *connection)
+    .await
+    .map_err(failure)?;
+    if result.rows_affected() == 0 {
+        return Ok(false);
+    }
+    upsert_role(connection, workspace.id, owner, Role::Owner).await?;
+    Ok(true)
 }
 
 async fn upsert_role(

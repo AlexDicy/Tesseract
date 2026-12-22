@@ -24,7 +24,7 @@ pub enum Error {
     #[error("storage failed")]
     Storage(#[source] Source),
     /// A temporary failure, such as a lost connection. Trying again may work.
-    #[error("storage cannot be reached right now")]
+    #[error("something Tesseract needs cannot be reached right now")]
     Unavailable(#[source] Source),
     #[error("the embedding model failed")]
     Model(#[source] Source),

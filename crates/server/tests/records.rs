@@ -1,0 +1,84 @@
+mod common;
+
+use axum::http::StatusCode;
+use common::Browser;
+use serde_json::{Value, json};
+use tesseract_core::RecordId;
+use tesseract_testing::TestDatabase;
+
+/// A browser that is signed in, and the address of its workspace.
+async fn signed_in(database: &TestDatabase) -> (Browser, String) {
+    let tesseract = database.open("model").await;
+    let user = tesseract.create_user("Ada").await.unwrap();
+    let mut browser = Browser::new(&tesseract, None).signed_in_as(&tesseract, &user).await;
+    let workspaces = browser.get("/api/workspaces").await.ok();
+    let workspace = format!("/api/workspaces/{}", workspaces[0]["id"].as_str().unwrap());
+    (browser, workspace)
+}
+
+fn note(text: &str) -> Value {
+    json!({ "id": RecordId::generate().to_string(), "text": text })
+}
+
+fn texts(page: &Value) -> Vec<&str> {
+    let records = page["records"].as_array().unwrap();
+    records.iter().map(|record| record["text"].as_str().unwrap()).collect()
+}
+
+#[tokio::test]
+async fn a_note_can_be_saved_found_changed_and_deleted() {
+    let database = TestDatabase::sqlite();
+    let (mut browser, workspace) = signed_in(&database).await;
+    let records = format!("{workspace}/records");
+
+    let new = note("The ladder is in the garage");
+    let saved = browser.post(&records, new.clone()).await.ok();
+    assert_eq!(browser.post(&records, new).await.ok(), saved);
+    browser.post(&records, note("Bins go out on Monday")).await.ok();
+
+    let record = format!("{records}/{}", saved["id"].as_str().unwrap());
+    let change = json!({ "text": "The ladder is in the attic", "context": "For high shelves" });
+    let changed = browser.put(&record, change).await.ok();
+    assert_eq!(changed["created_at"], saved["created_at"]);
+    let question = json!({ "question": "Where is the ladder?", "limit": 1 });
+    let found = browser.post(&format!("{workspace}/search"), question).await.ok();
+    assert_eq!(found["records"], json!([changed]));
+
+    assert_eq!(browser.delete(&record).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(browser.get(&record).await.code(), "not_found");
+}
+
+#[tokio::test]
+async fn pages_follow_each_other() {
+    let database = TestDatabase::sqlite();
+    let (mut browser, workspace) = signed_in(&database).await;
+    let records = format!("{workspace}/records");
+    for text in ["one", "two", "three"] {
+        browser.post(&records, note(text)).await.ok();
+    }
+
+    let first = browser.get(&format!("{records}?limit=2")).await.ok();
+    assert_eq!(texts(&first), ["three", "two"]);
+    let next = first["next"].as_str().unwrap();
+    let second = browser.get(&format!("{records}?limit=2&after={next}")).await.ok();
+    assert_eq!(texts(&second), ["one"]);
+    assert_eq!(second["next"], Value::Null);
+}
+
+#[tokio::test]
+async fn refused_requests_say_why() {
+    let database = TestDatabase::sqlite();
+    let (mut browser, workspace) = signed_in(&database).await;
+    let records = format!("{workspace}/records");
+
+    let key = ["-----BEGIN ", "PRIVATE KEY-----"].concat();
+    assert_eq!(browser.post(&records, note(&key)).await.code(), "contains_secret");
+    assert_eq!(browser.post(&records, json!({ "text": "No id" })).await.code(), "invalid");
+    assert_eq!(browser.get(&format!("{records}?after=x")).await.code(), "invalid");
+    assert_eq!(browser.get("/api/workspaces/x/records").await.code(), "not_found");
+    assert_eq!(browser.get("/api/nothing").await.code(), "not_found");
+
+    browser.origin = Some("https://other.example");
+    assert_eq!(browser.post(&records, note("Hello")).await.code(), "not_allowed");
+    assert_eq!(texts(&browser.get(&records).await.ok()), [""; 0]);
+}

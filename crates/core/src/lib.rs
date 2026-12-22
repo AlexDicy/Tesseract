@@ -1,4 +1,4 @@
-//! Access, saving and searching. Other crates implement [`Storage`] and [`Embedder`].
+//! Sign-in, access, saving and searching. Other crates implement [`Storage`] and [`Embedder`].
 
 mod access;
 mod embedder;
@@ -8,15 +8,21 @@ mod ranking;
 mod retry;
 mod secrets;
 mod service;
+mod sign_in;
 mod storage;
+mod token;
 mod words;
 
 pub use access::WorkspaceAccess;
 pub use embedder::Embedder;
 pub use error::{Error, Result};
 pub use model::{
-    Draft, Membership, Record, RecordId, Role, SearchHit, User, UserId, Workspace, WorkspaceId,
+    Draft, Member, Membership, Record, RecordId, RecordPosition, Role, SearchHit, SessionId,
+    SignInId, User, UserId, Workspace, WorkspaceId,
 };
+pub use retry::retry;
 pub use secrets::SecretKind;
 pub use service::Tesseract;
-pub use storage::{Embedding, SearchIndex, Similarity, Storage, WordMatch};
+pub use sign_in::{Invitation, Session, SignIn, SignInMethod};
+pub use storage::{Embedding, SearchIndex, SignInStorage, Similarity, Storage, WordMatch};
+pub use token::{Token, TokenHash};

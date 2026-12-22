@@ -14,12 +14,14 @@ pgvector.workspace = true
 sqlite-vec.workspace = true
 sqlx.workspace = true
 tesseract-core.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio.workspace = true
-url.workspace = true
+tesseract-testing.workspace = true
 
 [lints]
 workspace = true

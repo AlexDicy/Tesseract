@@ -1,0 +1,84 @@
+mod account;
+mod extract;
+mod records;
+mod sign_in;
+mod sign_ins;
+mod workspaces;
+
+use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
+use utoipa::openapi::{Ref, RefOr, ResponseBuilder, content::ContentBuilder};
+use utoipa::{Modify, OpenApi};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
+use crate::App;
+use crate::error::ErrorBody;
+
+/// Endpoints need a session unless they say `security(())`.
+#[derive(OpenApi)]
+#[openapi(
+    info(title = "Tesseract", description = "See api.md for how to use it."),
+    components(schemas(ErrorBody)),
+    modifiers(&SessionCookie),
+    security(("session" = [])),
+)]
+struct Description;
+
+pub fn all() -> OpenApiRouter<App> {
+    let mut router = OpenApiRouter::with_openapi(Description::openapi())
+        .routes(routes!(account::health))
+        .routes(routes!(sign_in::options))
+        .routes(routes!(sign_in::start_passkey))
+        .routes(routes!(sign_in::finish_passkey))
+        .routes(routes!(sign_in::start_provider))
+        .routes(routes!(sign_in::finish_provider))
+        .routes(routes!(sign_in::sign_out))
+        .routes(routes!(sign_ins::invitation))
+        .routes(routes!(sign_ins::list))
+        .routes(routes!(sign_ins::start_passkey))
+        .routes(routes!(sign_ins::add_passkey))
+        .routes(routes!(sign_ins::start_provider))
+        .routes(routes!(sign_ins::remove))
+        .routes(routes!(account::me))
+        .routes(routes!(account::sessions))
+        .routes(routes!(account::end_session))
+        .routes(routes!(workspaces::list, workspaces::create))
+        .routes(routes!(workspaces::members))
+        .routes(routes!(workspaces::share, workspaces::remove_member))
+        .routes(routes!(records::list, records::save))
+        .routes(routes!(records::read, records::update, records::delete))
+        .routes(routes!(records::search));
+    complete(router.get_openapi_mut());
+    router
+}
+
+struct SessionCookie;
+
+impl Modify for SessionCookie {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        let cookie = ApiKey::Cookie(ApiKeyValue::new("__Host-session"));
+        let components = openapi.components.get_or_insert_default();
+        components.add_security_scheme("session", SecurityScheme::ApiKey(cookie));
+    }
+}
+
+/// Adds what is the same everywhere, and removes names and a licence that were filled in for us.
+fn complete(openapi: &mut utoipa::openapi::OpenApi) {
+    openapi.info.license = None;
+    // Every endpoint can fail in the same ways.
+    let error = ResponseBuilder::new()
+        .description("The request failed")
+        .content(
+            "application/json",
+            ContentBuilder::new().schema(Some(Ref::from_schema_name("Error"))).build(),
+        )
+        .build();
+    let operations = openapi.paths.paths.values_mut().flat_map(|path| {
+        [&mut path.get, &mut path.post, &mut path.put, &mut path.delete].into_iter().flatten()
+    });
+    for operation in operations {
+        // Taken from the functions, which are not unique.
+        operation.operation_id = None;
+        operation.responses.responses.insert("default".to_owned(), RefOr::T(error.clone()));
+    }
+}

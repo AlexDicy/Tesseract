@@ -5,7 +5,7 @@ use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use tesseract_core::{Error, Result};
 
-#[path = "queries.rs"]
+#[path = "queries/mod.rs"]
 mod queries;
 
 type Database = sqlx::Sqlite;
@@ -18,6 +18,7 @@ const SIMILARITIES: &str = "
     FROM records JOIN embeddings ON embeddings.record_id = records.id
     WHERE records.workspace_id = $2 AND embeddings.model = $3";
 
+#[derive(Clone)]
 pub struct SqliteStorage {
     pool: SqlitePool,
 }
@@ -37,6 +38,18 @@ impl SqliteStorage {
             SqlitePoolOptions::new().connect_with(options).await.map_err(queries::failure)?;
         sqlx::migrate!("migrations/sqlite").run(&pool).await.map_err(Error::storage)?;
         Ok(Self { pool })
+    }
+
+    /// Writes a complete copy, which must not exist yet or be empty. Others can keep using the
+    /// database.
+    pub(crate) async fn copy_to(&self, path: &Path) -> Result<()> {
+        let path = path.to_str().ok_or_else(|| Error::storage("the path is not valid UTF-8"))?;
+        sqlx::query("VACUUM INTO $1")
+            .bind(path)
+            .execute(&self.pool)
+            .await
+            .map_err(queries::failure)?;
+        Ok(())
     }
 }
 

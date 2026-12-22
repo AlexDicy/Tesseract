@@ -1,7 +1,10 @@
+use std::net::SocketAddr;
+use std::num::NonZeroUsize;
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use tesseract_core::{RecordId, Role};
+use tesseract_server::WebAddress;
 
 /// Save things in plain words, and find them again in plain words
 #[derive(Parser)]
@@ -21,6 +24,15 @@ pub struct Settings {
     /// A PostgreSQL database with pgvector, instead of SQLite in the data folder
     #[arg(long, env = "TESSERACT_DATABASE_URL", hide_env_values = true, global = true)]
     pub database_url: Option<String>,
+    /// A file with the database URL, such as a Docker secret
+    #[arg(long, env = "TESSERACT_DATABASE_URL_FILE", global = true)]
+    #[arg(conflicts_with = "database_url")]
+    pub database_url_file: Option<PathBuf>,
+    /// Where people open Tesseract in a browser, such as https://tesseract.example
+    ///
+    /// Passkeys only work at the address they were created for.
+    #[arg(long, env = "TESSERACT_WEB_ADDRESS", global = true)]
+    pub web_address: Option<WebAddress>,
     /// The ONNX Runtime library
     #[arg(long, env = "ORT_DYLIB_PATH", default_value = "libonnxruntime.so", global = true)]
     pub onnx_runtime: PathBuf,
@@ -65,6 +77,16 @@ pub enum Command {
     },
     /// Delete a note
     Delete { id: RecordId },
+    /// Answer requests from browsers and other programs
+    Serve(ServeArguments),
+    /// Check that the server on this machine works
+    Health {
+        /// The address that it listens on
+        #[arg(long, env = "TESSERACT_LISTEN", default_value = DEFAULT_LISTEN)]
+        listen: SocketAddr,
+    },
+    /// Copy the SQLite database to the backup folder
+    Backup(BackupArguments),
     /// Prepare all notes for a new embedding model
     Reindex,
     /// Manage users
@@ -75,10 +97,54 @@ pub enum Command {
     Workspace(WorkspaceCommand),
 }
 
+const DEFAULT_LISTEN: &str = "127.0.0.1:8080";
+
+#[derive(Args)]
+pub struct ServeArguments {
+    /// The address to listen on
+    #[arg(long, env = "TESSERACT_LISTEN", default_value = DEFAULT_LISTEN)]
+    pub listen: SocketAddr,
+    #[command(flatten)]
+    pub provider: ProviderArguments,
+    #[command(flatten)]
+    pub backup: BackupArguments,
+}
+
+/// To sign in with an account from an OpenID Connect provider, next to passkeys
+#[derive(Args)]
+pub struct ProviderArguments {
+    /// Turns on signing in with a provider
+    #[arg(long, env = "TESSERACT_PROVIDER_CLIENT_ID")]
+    pub provider_client_id: Option<String>,
+    #[arg(long, env = "TESSERACT_PROVIDER_CLIENT_SECRET", hide_env_values = true)]
+    pub provider_client_secret: Option<String>,
+    /// A file with the client secret, such as a Docker secret
+    #[arg(long, env = "TESSERACT_PROVIDER_CLIENT_SECRET_FILE")]
+    #[arg(conflicts_with = "provider_client_secret")]
+    pub provider_client_secret_file: Option<PathBuf>,
+    #[arg(long, env = "TESSERACT_PROVIDER_ISSUER", default_value = "https://accounts.google.com")]
+    pub provider_issuer: String,
+    /// The name to show to people
+    #[arg(long, env = "TESSERACT_PROVIDER_NAME", default_value = "Google")]
+    pub provider_name: String,
+}
+
+#[derive(Args)]
+pub struct BackupArguments {
+    /// Folder for the copies. By default "backups" in the data folder
+    #[arg(long, env = "TESSERACT_BACKUP_DIR")]
+    pub backup_dir: Option<PathBuf>,
+    /// How many copies to keep. The server makes one a day
+    #[arg(long, env = "TESSERACT_BACKUPS_KEPT", default_value = "14")]
+    pub backups_kept: NonZeroUsize,
+}
+
 #[derive(Subcommand)]
 pub enum UserCommand {
     /// Add a user with a workspace of their own
     Add { name: String },
+    /// Get a new link for a user who cannot sign in any more
+    Invite { name: String },
 }
 
 #[derive(Subcommand)]

@@ -34,6 +34,8 @@ macro_rules! id {
 id!(UserId);
 id!(WorkspaceId);
 id!(RecordId);
+id!(SignInId);
+id!(SessionId);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct User {
@@ -62,6 +64,12 @@ pub struct Membership {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Member {
+    pub user: User,
+    pub role: Role,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     pub id: RecordId,
     pub text: String,
@@ -69,6 +77,19 @@ pub struct Record {
     pub context: Option<String>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
+}
+
+impl Record {
+    pub fn position(&self) -> RecordPosition {
+        RecordPosition { created_at: self.created_at, id: self.id }
+    }
+}
+
+/// Where a record is in the list of all records. Stays valid when the record is deleted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecordPosition {
+    pub created_at: OffsetDateTime,
+    pub id: RecordId,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

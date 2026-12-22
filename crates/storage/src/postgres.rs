@@ -1,10 +1,13 @@
+use std::time::Duration;
+
 use pgvector::Vector;
 use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
 use tesseract_core::{Error, Result};
 
 // The same file as in sqlite.rs, compiled for the types below.
 #[allow(clippy::duplicate_mod)]
-#[path = "queries.rs"]
+#[path = "queries/mod.rs"]
 mod queries;
 
 type Database = sqlx::Postgres;
@@ -17,6 +20,9 @@ const SIMILARITIES: &str = "
     FROM records JOIN embeddings ON embeddings.record_id = records.id
     WHERE records.workspace_id = $2 AND embeddings.model = $3";
 
+/// How long to try to connect. Short, because a person may be waiting.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
 pub struct PostgresStorage {
     pool: PgPool,
 }
@@ -24,7 +30,8 @@ pub struct PostgresStorage {
 impl PostgresStorage {
     /// Updates the tables if needed. The server must have the pgvector extension.
     pub async fn connect(url: &str) -> Result<Self> {
-        let pool = PgPool::connect(url).await.map_err(queries::failure)?;
+        let options = PgPoolOptions::new().acquire_timeout(CONNECT_TIMEOUT);
+        let pool = options.connect(url).await.map_err(queries::failure)?;
         sqlx::migrate!("migrations/postgres").run(&pool).await.map_err(Error::storage)?;
         Ok(Self { pool })
     }

@@ -1,6 +1,10 @@
 use async_trait::async_trait;
+use time::OffsetDateTime;
 
-use crate::{Membership, Record, RecordId, Result, Role, User, UserId, Workspace, WorkspaceId};
+use crate::{
+    Invitation, Member, Membership, Record, RecordId, RecordPosition, Result, Role, Session,
+    SessionId, SignIn, SignInId, TokenHash, User, UserId, Workspace, WorkspaceId,
+};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Embedding<'a> {
@@ -31,15 +35,22 @@ pub struct WordMatch {
 
 /// Access checks and ranking belong to the core, so that every database behaves the same.
 #[async_trait]
-pub trait Storage: Send + Sync {
+pub trait Storage: SignInStorage {
+    /// Checks that the database answers.
+    async fn ping(&self) -> Result<()>;
+
     /// Creates a user as the owner of their first workspace.
     async fn create_user(&self, user: &User, workspace: &Workspace) -> Result<()>;
     /// Ignores case.
     async fn user_by_name(&self, name: &str) -> Result<Option<User>>;
 
-    async fn create_workspace(&self, workspace: &Workspace, owner: UserId) -> Result<()>;
+    /// Returns false, and changes nothing, if the id is taken.
+    async fn create_workspace(&self, workspace: &Workspace, owner: UserId) -> Result<bool>;
     async fn memberships(&self, user: UserId) -> Result<Vec<Membership>>;
+    /// In order of their names.
+    async fn members(&self, workspace: WorkspaceId) -> Result<Vec<Member>>;
     async fn set_role(&self, workspace: WorkspaceId, user: UserId, role: Role) -> Result<()>;
+    async fn remove_member(&self, workspace: WorkspaceId, user: UserId) -> Result<()>;
 
     /// Returns false, and changes nothing, if the id is taken.
     async fn insert_record(
@@ -60,8 +71,13 @@ pub trait Storage: Send + Sync {
     async fn delete_record(&self, workspace: WorkspaceId, record: RecordId) -> Result<bool>;
     /// In any order, without the ids that are not in the workspace.
     async fn records(&self, workspace: WorkspaceId, ids: &[RecordId]) -> Result<Vec<Record>>;
-    /// Newest first.
-    async fn recent_records(&self, workspace: WorkspaceId, limit: u32) -> Result<Vec<Record>>;
+    /// Newest first, starting after the given position.
+    async fn recent_records(
+        &self,
+        workspace: WorkspaceId,
+        after: Option<RecordPosition>,
+        limit: u32,
+    ) -> Result<Vec<Record>>;
 
     async fn count_records(&self, workspace: WorkspaceId) -> Result<u64>;
     /// Leaves out records without a vector of the same model.
@@ -83,4 +99,50 @@ pub trait Storage: Send + Sync {
     async fn set_embedding(&self, record: &Record, embedding: Embedding<'_>) -> Result<()>;
     /// Deletes the vectors of every model but this one.
     async fn delete_other_embeddings(&self, model: &str) -> Result<()>;
+}
+
+/// Functions that take the current time ignore everything that has expired by then.
+#[async_trait]
+pub trait SignInStorage: Send + Sync {
+    /// Replaces the user's earlier invitation.
+    async fn set_invitation(&self, token: &TokenHash, invitation: &Invitation) -> Result<()>;
+    async fn invitation(
+        &self,
+        token: &TokenHash,
+        now: OffsetDateTime,
+    ) -> Result<Option<Invitation>>;
+
+    /// Deletes the invitation, and adds nothing if it is no longer valid.
+    async fn insert_sign_in(
+        &self,
+        user: UserId,
+        sign_in: &SignIn,
+        invitation: Option<&TokenHash>,
+    ) -> Result<()>;
+    /// Oldest first.
+    async fn sign_ins(&self, user: UserId) -> Result<Vec<SignIn>>;
+    async fn sign_in_by_passkey(&self, credential_id: &str) -> Result<Option<(User, SignIn)>>;
+    async fn sign_in_by_account(
+        &self,
+        issuer: &str,
+        subject: &str,
+    ) -> Result<Option<(User, SignIn)>>;
+    /// Also ends the sessions that were started with it. Returns false if nothing was deleted.
+    async fn delete_sign_in_unless_last(&self, user: UserId, id: SignInId) -> Result<bool>;
+
+    /// Also updates when the way to sign in was used and its credential, and deletes sessions
+    /// that have expired.
+    async fn insert_session(
+        &self,
+        token: &TokenHash,
+        session: &Session,
+        sign_in: &SignIn,
+    ) -> Result<()>;
+    async fn session(&self, token: &TokenHash, now: OffsetDateTime) -> Result<Option<Session>>;
+    /// Last used first.
+    async fn sessions(&self, user: &User, now: OffsetDateTime) -> Result<Vec<Session>>;
+    /// Stores when the session was last used and when it expires.
+    async fn extend_session(&self, session: &Session) -> Result<()>;
+    /// Returns false if there is no such session.
+    async fn delete_session(&self, user: UserId, id: SessionId) -> Result<bool>;
 }

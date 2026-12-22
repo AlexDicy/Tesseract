@@ -1,0 +1,79 @@
+use std::fs::{self, DirBuilder};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+use tesseract_core::{Storage, Tesseract, retry};
+use tesseract_models::EmbeddingGemma;
+use tesseract_storage::{Backups, PostgresStorage, SqliteStorage};
+
+use crate::arguments::{BackupArguments, Settings};
+
+pub struct Opened {
+    pub tesseract: Tesseract,
+    /// Unless PostgreSQL is used.
+    sqlite: Option<SqliteStorage>,
+}
+
+impl Opened {
+    pub async fn new(settings: &Settings) -> Result<Self> {
+        Self::open(settings, async |url| PostgresStorage::connect(url).await).await
+    }
+
+    /// Waits for the database server, which may still be starting.
+    pub async fn patiently(settings: &Settings) -> Result<Self> {
+        Self::open(settings, async |url| retry(|| PostgresStorage::connect(url)).await).await
+    }
+
+    async fn open(
+        settings: &Settings,
+        connect: impl AsyncFnOnce(&str) -> tesseract_core::Result<PostgresStorage>,
+    ) -> Result<Self> {
+        create_private_dir(&settings.data_dir)?;
+        let (storage, sqlite): (Arc<dyn Storage>, _) =
+            match secret(&settings.database_url, &settings.database_url_file)? {
+                Some(url) => (Arc::new(connect(&url).await?), None),
+                None => {
+                    let path = settings.data_dir.join("tesseract.db");
+                    let storage = SqliteStorage::open(&path).await?;
+                    (Arc::new(storage.clone()), Some(storage))
+                }
+            };
+        let embedder = EmbeddingGemma::new(tesseract_models::Settings {
+            directory: settings.data_dir.join("models"),
+            onnx_runtime: settings.onnx_runtime.clone(),
+            threads: settings.threads,
+        });
+        Ok(Self { tesseract: Tesseract::new(storage, Arc::new(embedder)), sqlite })
+    }
+
+    /// Nothing for PostgreSQL, which has its own tools for this.
+    pub fn backups(
+        &self,
+        settings: &Settings,
+        arguments: &BackupArguments,
+    ) -> Result<Option<Backups>> {
+        let Some(storage) = self.sqlite.clone() else { return Ok(None) };
+        let directory =
+            arguments.backup_dir.clone().unwrap_or_else(|| settings.data_dir.join("backups"));
+        create_private_dir(&directory)?;
+        Ok(Some(Backups { storage, directory, keep: arguments.backups_kept.get() }))
+    }
+}
+
+/// A setting that is given directly or in a file.
+pub fn secret(value: &Option<String>, file: &Option<PathBuf>) -> Result<Option<String>> {
+    let Some(file) = file else { return Ok(value.clone()) };
+    let content =
+        fs::read_to_string(file).with_context(|| format!("could not read {}", file.display()))?;
+    Ok(Some(content.trim().to_owned()))
+}
+
+/// Other accounts on the machine cannot look inside.
+fn create_private_dir(path: &Path) -> Result<()> {
+    let mut builder = DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path).with_context(|| format!("could not create {}", path.display()))
+}

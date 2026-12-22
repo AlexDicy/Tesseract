@@ -1,45 +1,54 @@
-use std::fs::DirBuilder;
-use std::io;
-use std::path::Path;
-use std::sync::Arc;
-
 use anyhow::{Context, Result, bail};
 use tesseract_core::{
-    Draft, Membership, Record, RecordId, Role, Storage, Tesseract, User, WorkspaceAccess,
+    Draft, Membership, Record, RecordId, Role, Tesseract, User, WorkspaceAccess, WorkspaceId,
 };
-use tesseract_models::EmbeddingGemma;
-use tesseract_storage::{PostgresStorage, SqliteStorage};
+use tesseract_server::WebAddress;
+use time::OffsetDateTime;
 
 use crate::arguments::{Arguments, Command, Settings, UserCommand, WorkspaceCommand};
+use crate::open::Opened;
+use crate::server;
 
 pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
-    let tesseract = open(&settings).await?;
+    let command = match command {
+        Command::Serve(arguments) => return server::serve(&settings, arguments).await,
+        Command::Health { listen } => return server::check_health(listen),
+        command => command,
+    };
+    let opened = Opened::new(&settings).await?;
+    let tesseract = &opened.tesseract;
     match command {
+        Command::Serve(_) | Command::Health { .. } => unreachable!("handled above"),
+        Command::Backup(arguments) => {
+            let backups = opened.backups(&settings, &arguments)?;
+            let backups = backups.context("back up PostgreSQL with its own tools")?;
+            println!("Saved {}", backups.create(OffsetDateTime::now_utc()).await?.display());
+        }
         Command::Save { text, context } => {
-            let access = workspace(&tesseract, &settings).await?;
+            let access = workspace(tesseract, &settings).await?;
             let record =
                 tesseract.save(&access, RecordId::generate(), Draft { text, context }).await?;
             println!("Saved {}", record.id);
         }
         Command::Search { question, limit } => {
-            let access = workspace(&tesseract, &settings).await?;
+            let access = workspace(tesseract, &settings).await?;
             for hit in tesseract.search(&access, &question, limit).await? {
                 print_record(&hit.record);
             }
         }
         Command::List { limit } => {
-            let access = workspace(&tesseract, &settings).await?;
-            for record in tesseract.recent(&access, limit).await? {
+            let access = workspace(tesseract, &settings).await?;
+            for record in tesseract.recent(&access, None, limit).await? {
                 print_record(&record);
             }
         }
         Command::Edit { id, text, context } => {
-            let access = workspace(&tesseract, &settings).await?;
+            let access = workspace(tesseract, &settings).await?;
             tesseract.update(&access, id, Draft { text, context }).await?;
             println!("Changed {id}");
         }
         Command::Delete { id } => {
-            let access = workspace(&tesseract, &settings).await?;
+            let access = workspace(tesseract, &settings).await?;
             tesseract.delete(&access, id).await?;
             println!("Deleted {id}");
         }
@@ -49,20 +58,29 @@ pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
         Command::User(UserCommand::Add { name }) => {
             let user = tesseract.create_user(&name).await?;
             println!("Added {}", user.name);
+            match &settings.web_address {
+                Some(address) => invite(tesseract, &user, address).await?,
+                None => println!("Set TESSERACT_WEB_ADDRESS to get a link for signing in"),
+            }
+        }
+        Command::User(UserCommand::Invite { name }) => {
+            let address = settings.web_address.as_ref().context("set TESSERACT_WEB_ADDRESS")?;
+            invite(tesseract, &tesseract.user_by_name(&name).await?, address).await?;
         }
         Command::Workspace(WorkspaceCommand::Add { name }) => {
-            let user = user(&tesseract, &settings).await?;
-            let workspace = tesseract.create_workspace(&user, &name).await?;
+            let user = user(tesseract, &settings).await?;
+            let id = WorkspaceId::generate();
+            let Membership { workspace, .. } = tesseract.create_workspace(&user, id, &name).await?;
             println!("Added {} ({})", workspace.name, workspace.id);
         }
         Command::Workspace(WorkspaceCommand::List) => {
-            let user = user(&tesseract, &settings).await?;
+            let user = user(tesseract, &settings).await?;
             for Membership { workspace, role } in tesseract.workspaces(&user).await? {
                 println!("{}  {} ({})", workspace.id, workspace.name, describe(role));
             }
         }
         Command::Workspace(WorkspaceCommand::Share { with, role }) => {
-            let access = workspace(&tesseract, &settings).await?;
+            let access = workspace(tesseract, &settings).await?;
             let with = tesseract.user_by_name(&with).await?;
             tesseract.share_workspace(&access, &with, role.into()).await?;
             println!("Shared {} with {}", access.workspace().name, with.name);
@@ -71,28 +89,11 @@ pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
     Ok(())
 }
 
-async fn open(settings: &Settings) -> Result<Tesseract> {
-    create_private_dir(&settings.data_dir)
-        .with_context(|| format!("could not create {}", settings.data_dir.display()))?;
-    let storage: Arc<dyn Storage> = match &settings.database_url {
-        Some(url) => Arc::new(PostgresStorage::connect(url).await?),
-        None => Arc::new(SqliteStorage::open(&settings.data_dir.join("tesseract.db")).await?),
-    };
-    let embedder = EmbeddingGemma::new(tesseract_models::Settings {
-        directory: settings.data_dir.join("models"),
-        onnx_runtime: settings.onnx_runtime.clone(),
-        threads: settings.threads,
-    });
-    Ok(Tesseract::new(storage, Arc::new(embedder)))
-}
-
-/// Other accounts on the machine cannot look inside.
-fn create_private_dir(path: &Path) -> io::Result<()> {
-    let mut builder = DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(path)
+async fn invite(tesseract: &Tesseract, user: &User, address: &WebAddress) -> Result<()> {
+    let (token, invitation) = tesseract.invite(user).await?;
+    println!("{}", address.invitation_link(&token));
+    println!("This link works once, until {} UTC", invitation.expires_at.date());
+    Ok(())
 }
 
 async fn user(tesseract: &Tesseract, settings: &Settings) -> Result<User> {

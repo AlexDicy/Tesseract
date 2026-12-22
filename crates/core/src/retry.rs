@@ -10,7 +10,7 @@ const MAX_RETRIES: u32 = 8;
 
 /// Repeats an operation after temporary failures, for up to about two minutes.
 ///
-/// Only for operations that may run twice.
+/// Only for operations that may run twice, and not while a person waits for the answer.
 pub async fn retry<T, F>(mut operation: impl FnMut() -> F) -> Result<T>
 where
     F: Future<Output = Result<T>>,

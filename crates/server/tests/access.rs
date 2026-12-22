@@ -1,0 +1,90 @@
+//! Goes through the API's own description, so new endpoints are covered as well.
+
+mod common;
+
+use axum::http::{Method, StatusCode};
+use common::Browser;
+use serde_json::{Value, json};
+use tesseract_core::{Draft, RecordId};
+use tesseract_testing::{TestDatabase, test_on_each_database};
+
+test_on_each_database!(everything_else_needs_a_session, other_workspaces_do_not_exist);
+
+struct Endpoint {
+    method: Method,
+    path: String,
+    is_public: bool,
+}
+
+fn endpoints() -> Vec<Endpoint> {
+    let description = serde_json::to_value(tesseract_server::openapi()).unwrap();
+    let paths = description["paths"].as_object().unwrap();
+    let endpoints = paths.iter().flat_map(|(path, operations)| {
+        operations.as_object().unwrap().iter().map(|(method, operation)| Endpoint {
+            method: method.to_uppercase().parse().unwrap(),
+            path: path.clone(),
+            is_public: operation["security"] == json!([{}]),
+        })
+    });
+    endpoints.collect()
+}
+
+async fn everything_else_needs_a_session(database: &TestDatabase) {
+    const PUBLIC: [&str; 8] = [
+        "/api/health",
+        "/api/invitation",
+        "/api/sign-in",
+        "/api/sign-in/passkey",
+        "/api/sign-in/passkey/options",
+        "/api/sign-in/provider",
+        "/api/sign-in/provider/callback",
+        "/api/sign-out",
+    ];
+    let mut stranger = Browser::new(&database.open("model").await, None);
+    for Endpoint { method, path, is_public } in endpoints() {
+        assert_eq!(is_public, PUBLIC.contains(&path.as_str()), "{path}");
+        // Finishing a passkey needs the secret of an attempt that somebody was allowed to start.
+        if is_public || path == "/api/sign-ins/passkey" {
+            continue;
+        }
+        let answer = stranger.send(method.clone(), &path, Some(json!({}))).await;
+        assert_eq!(answer.status, StatusCode::UNAUTHORIZED, "{method} {path}");
+    }
+}
+
+async fn other_workspaces_do_not_exist(database: &TestDatabase) {
+    let tesseract = database.open("model").await;
+    let ada = tesseract.create_user("Ada").await.unwrap();
+    let ben = tesseract.create_user("Ben").await.unwrap();
+    let workspace = tesseract.workspaces(&ada).await.unwrap().remove(0).workspace;
+    let access = tesseract.open_workspace(&ada, workspace.id).await.unwrap();
+    let draft = Draft { text: "Party on Friday".to_owned(), context: None };
+    let record = tesseract.save(&access, RecordId::generate(), draft).await.unwrap();
+
+    let browser = Browser::new(&tesseract, None);
+    let mut ada = browser.signed_in_as(&tesseract, &ada).await;
+    let mut ben = browser.signed_in_as(&tesseract, &ben).await;
+    let body = json!({
+        "id": RecordId::generate().to_string(),
+        "text": "No party",
+        "question": "party",
+        "role": "owner",
+    });
+    let mut endpoints = endpoints();
+    endpoints.retain(|endpoint| endpoint.path.contains("{workspace_id}"));
+    assert!(!endpoints.is_empty());
+    for Endpoint { method, path, .. } in endpoints {
+        let path = path
+            .replace("{workspace_id}", &workspace.id.to_string())
+            .replace("{record_id}", &record.id.to_string())
+            .replace("{user_name}", "Ben");
+        let answer = ben.send(method.clone(), &path, Some(body.clone())).await;
+        assert_eq!(answer.status, StatusCode::NOT_FOUND, "{method} {path}");
+        assert_eq!(answer.body["message"], "workspace not found", "{method} {path}");
+    }
+
+    let path = format!("/api/workspaces/{}/records", workspace.id);
+    let records: Value = ada.get(&path).await.ok();
+    assert_eq!(records["records"][0]["text"], "Party on Friday");
+    assert_eq!(records["records"].as_array().unwrap().len(), 1);
+}

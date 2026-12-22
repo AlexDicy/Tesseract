@@ -8,8 +8,9 @@ use crate::retry::retry;
 use crate::secrets::find_secret;
 use crate::words::{key_words, words};
 use crate::{
-    Draft, Embedder, Embedding, Error, Membership, Record, RecordId, Result, Role, SearchHit,
-    SearchIndex, Storage, User, UserId, Workspace, WorkspaceAccess, WorkspaceId,
+    Draft, Embedder, Embedding, Error, Member, Membership, Record, RecordId, RecordPosition,
+    Result, Role, SearchHit, SearchIndex, Storage, User, UserId, Workspace, WorkspaceAccess,
+    WorkspaceId,
 };
 
 const FIRST_WORKSPACE: &str = "Personal";
@@ -21,13 +22,18 @@ const REFRESH_BATCH: u32 = 64;
 /// Everything Tesseract can do, for the command line, the API and the MCP server.
 #[derive(Clone)]
 pub struct Tesseract {
-    storage: Arc<dyn Storage>,
+    pub(crate) storage: Arc<dyn Storage>,
     embedder: Arc<dyn Embedder>,
 }
 
 impl Tesseract {
     pub fn new(storage: Arc<dyn Storage>, embedder: Arc<dyn Embedder>) -> Self {
         Self { storage, embedder }
+    }
+
+    /// Fails if the database cannot be reached.
+    pub async fn check(&self) -> Result<()> {
+        self.storage.ping().await
     }
 
     /// Also creates a workspace for the user.
@@ -42,10 +48,18 @@ impl Tesseract {
         self.storage.user_by_name(name.trim()).await?.ok_or(Error::NotFound("user"))
     }
 
-    pub async fn create_workspace(&self, owner: &User, name: &str) -> Result<Workspace> {
-        let workspace = Workspace { id: WorkspaceId::generate(), name: valid_name(name)? };
-        self.storage.create_workspace(&workspace, owner.id).await?;
-        Ok(workspace)
+    /// Can be repeated with the same id, like [`save`](Self::save).
+    pub async fn create_workspace(
+        &self,
+        owner: &User,
+        id: WorkspaceId,
+        name: &str,
+    ) -> Result<Membership> {
+        let workspace = Workspace { id, name: valid_name(name)? };
+        if self.storage.create_workspace(&workspace, owner.id).await? {
+            return Ok(Membership { workspace, role: Role::Owner });
+        }
+        self.membership(owner, id).await?.ok_or(Error::AlreadyExists("workspace"))
     }
 
     pub async fn workspaces(&self, user: &User) -> Result<Vec<Membership>> {
@@ -53,12 +67,19 @@ impl Tesseract {
     }
 
     pub async fn open_workspace(&self, user: &User, id: WorkspaceId) -> Result<WorkspaceAccess> {
-        self.workspaces(user)
+        self.membership(user, id)
             .await?
-            .into_iter()
-            .find(|membership| membership.workspace.id == id)
             .map(|membership| WorkspaceAccess::new(membership.workspace, membership.role))
             .ok_or(Error::NotFound("workspace"))
+    }
+
+    async fn membership(&self, user: &User, id: WorkspaceId) -> Result<Option<Membership>> {
+        let workspaces = self.workspaces(user).await?;
+        Ok(workspaces.into_iter().find(|membership| membership.workspace.id == id))
+    }
+
+    pub async fn members(&self, access: &WorkspaceAccess) -> Result<Vec<Member>> {
+        self.storage.members(access.id()).await
     }
 
     /// Also changes the role of someone who already has access.
@@ -69,14 +90,24 @@ impl Tesseract {
         role: Role,
     ) -> Result<()> {
         access.require(Role::Owner)?;
-        let is_owner = self.workspaces(user).await?.into_iter().any(|membership| {
-            membership.workspace.id == access.id() && membership.role == Role::Owner
-        });
-        if is_owner {
-            // Otherwise a workspace could be left without an owner.
-            return Err(Error::Invalid("an owner's role cannot be changed"));
-        }
+        self.require_not_owner(access, user).await?;
         self.storage.set_role(access.id(), user.id, role).await
+    }
+
+    pub async fn remove_member(&self, access: &WorkspaceAccess, user: &User) -> Result<()> {
+        access.require(Role::Owner)?;
+        self.require_not_owner(access, user).await?;
+        self.storage.remove_member(access.id(), user.id).await
+    }
+
+    /// Otherwise a workspace could be left without an owner.
+    async fn require_not_owner(&self, access: &WorkspaceAccess, user: &User) -> Result<()> {
+        match self.membership(user, access.id()).await? {
+            Some(Membership { role: Role::Owner, .. }) => {
+                Err(Error::Invalid("an owner cannot be changed or removed"))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// The caller chooses the id, so that repeating a save after a lost answer returns the
@@ -144,9 +175,14 @@ impl Tesseract {
         found.pop().ok_or(Error::NotFound("record"))
     }
 
-    /// Newest first.
-    pub async fn recent(&self, access: &WorkspaceAccess, limit: u32) -> Result<Vec<Record>> {
-        self.storage.recent_records(access.id(), limit).await
+    /// Newest first, starting after the given position.
+    pub async fn recent(
+        &self,
+        access: &WorkspaceAccess,
+        after: Option<RecordPosition>,
+        limit: u32,
+    ) -> Result<Vec<Record>> {
+        self.storage.recent_records(access.id(), after, limit).await
     }
 
     /// Best first. There is always a best one, even if nothing answers the question.
@@ -179,6 +215,12 @@ impl Tesseract {
             .collect())
     }
 
+    /// Loads the model, so that the first person does not have to wait for it.
+    pub async fn warm_up(&self) -> Result<()> {
+        retry(|| self.embedder.embed_question("ready?")).await?;
+        Ok(())
+    }
+
     /// Moves every record to the current model, and returns how many needed a new vector.
     ///
     /// Can be interrupted and started again. The old vectors stay until the new ones are complete.
@@ -206,7 +248,7 @@ impl Tesseract {
 }
 
 /// In microseconds, which every database can keep.
-fn now() -> OffsetDateTime {
+pub(crate) fn now() -> OffsetDateTime {
     OffsetDateTime::now_utc().truncate_to_microsecond()
 }
 
@@ -218,7 +260,7 @@ fn searchable_text(record: &Record) -> String {
     }
 }
 
-fn valid_name(name: &str) -> Result<String> {
+pub(crate) fn valid_name(name: &str) -> Result<String> {
     let name = name.trim();
     if name.is_empty() {
         Err(Error::Invalid("the name is empty"))

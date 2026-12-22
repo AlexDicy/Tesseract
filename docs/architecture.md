@@ -1,6 +1,6 @@
 # Architecture
 
-Status: steps 1 and 2 of [the plan](#plan) are built. Last changed on 22 December 2026.
+Status: steps 1 to 3 of [the plan](#plan) are built. Last changed on 23 December 2026.
 
 ## Summary
 
@@ -62,7 +62,9 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 | Table | Holds |
 |---|---|
 | `users` | Accounts |
+| `invitations` | Links for new users, and for users who lost their passkeys |
 | `sign_ins` | A user's passkeys and linked accounts |
+| `sessions` | The browsers that are signed in |
 | `workspaces` | Separate collections, each with its own records, places and photos |
 | `memberships` | Who can use which workspace, as owner, editor or reader |
 | `records` | Every entry: its kind (`note` or `item`), the user's text, its context, language and dates |
@@ -90,13 +92,13 @@ Tesseract never stores a password. There are two ways to sign in:
 - **Passkeys** are the main way. The device confirms who you are with a fingerprint, face or PIN.
 - **An OpenID Connect provider,** such as Google, can be turned on by whoever runs the install. Everything works without it.
 
-**Accounts are by invitation.** `tesseract user add` will print a link that works once and expires. It lets the new user create a passkey or link their provider account. Signing in with a provider account that nobody linked is refused, because otherwise anyone with a Google account could get in. The link is to the provider's permanent account id, not the email address, which can change hands.
+**Accounts are by invitation.** `tesseract user add` prints a link that works once and expires after three days. It lets the new user create a passkey or link their provider account. Signing in with a provider account that nobody linked is refused, because otherwise anyone with a Google account could get in. The link is to the provider's permanent account id, not the email address, which can change hands.
 
-**Losing a passkey.** Users can add several passkeys, and the page suggests a second one. If all are lost, whoever runs the install creates a new link from the command line. There is no recovery by email, which would need a mail server and would be the weakest way in.
+**Losing a passkey.** Users can add several passkeys, and the page suggests a second one. If all are lost, whoever runs the install creates a new link with `tesseract user invite`. There is no recovery by email, which would need a mail server and would be the weakest way in.
 
 **Requirements.** Both ways need HTTPS and a fixed domain name, which the install sets as its address. A passkey [only works on the domain it was created for](https://web.dev/articles/webauthn-rp-id), so changing the domain later means that everyone needs a new link. Google [does not accept IP addresses or made-up domain endings](https://support.google.com/cloud/answer/15549257).
 
-Sessions are kept in the database and can be ended from the settings page. AI apps use access tokens instead, see [below](#claude-and-other-ai-apps).
+Sessions are kept in the database, end after 90 days without use, and can be ended from the settings page. Removing a passkey also ends the sessions that were started with it, so a lost phone is signed out in one step. AI apps use access tokens instead, see [below](#claude-and-other-ai-apps).
 
 ## Places
 
@@ -155,6 +157,7 @@ Chrome's [built-in Gemini Nano](https://developer.chrome.com/docs/ai/prompt-api)
 | Photo describer | Off, local through Ollama, or Claude | Loaded only when a photo arrives |
 | API | [axum](https://github.com/tokio-rs/axum) | Widely used and small |
 | Sign-in | [webauthn-rs](https://github.com/kanidm/webauthn-rs) for passkeys, [openidconnect](https://github.com/ramosbugs/openidconnect-rs) for providers | Security code we should not write ourselves |
+| API description | [utoipa](https://github.com/juhaku/utoipa) | Generated from the code, so that the web page can rely on it |
 | MCP | [rmcp](https://github.com/modelcontextprotocol/rust-sdk), the official Rust library | Served by the same program as the API |
 | Web page | Vue, TypeScript and Tailwind CSS, built with Vite | See [Web page](#web-page) |
 | Packaging | Docker Compose, for x86 and ARM | What most NAS systems support |
@@ -188,7 +191,9 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 | What fails | What happens | |
 |---|---|---|
 | The database restarts during background work | The step is repeated until the database is back | Built |
+| The database server starts later than Tesseract | Tesseract waits for it | Built |
 | Tesseract stops during a model change | The next run continues with the records that are left | Built |
+| A backup fails or is interrupted | It is tried again after ten minutes. An incomplete copy never replaces a good one | Built |
 | A record is edited while its new vector is calculated | The outdated vector is dropped and calculated again | Built |
 | The model download breaks off | It continues where it stopped, and the file is used only if its checksum is right | Built |
 | The answer to a save gets lost | The app chooses the record's id, so sending the save again does not add a second record | Built |
@@ -214,17 +219,19 @@ The reference machine is a home-built NAS with about 6 GB of memory to spare. Th
 | Part | When it uses memory | Size |
 |---|---|---|
 | Command line, with the embedding model | Once a question or note needs the model | 244 MB at its peak, measured |
-| Server | Always | Not built yet. Goal: under 500 MB in total with the model |
+| Server | Always | 265 MB, measured. The longest possible note needs about 100 MB more for a moment |
 | Local photo describer, if turned on | Only while describing photos, then unloaded | About 4 GB, estimated from the 3.3 GB download of [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b) |
 
 - **Describing a photo is the only heavy job.** Without a GPU it can take [10 seconds to over a minute](https://docs.photoprism.app/user-guide/ai/ollama-models/) for each photo. It runs in the background, one photo at a time, with a limit on CPU cores, so it does not disturb other services.
 - **A GPU can be turned on.** It would make photo descriptions faster and move their memory use to the card, but costs power. Ollama [supports cards as old as the GTX 10 series](https://docs.ollama.com/gpu).
 - **An SQLite database must be on the NAS's own disks.** Its write-ahead log [does not work over a network share](https://www.sqlite.org/wal.html).
-- **Nightly backups** use the database's own backup command, because copying a live database file can produce a broken copy.
+- **Long notes take longer to save.** A short one takes about 50 ms, one of the maximum length up to 10 seconds on two cores of a cloud machine. Searches wait in the meantime.
+- **Daily backups** are made by the server, which keeps the newest 14. They use the database's own backup command, because copying a live database file can produce a broken copy. This covers SQLite. PostgreSQL has its own tools, and whoever runs it usually has a routine for them.
+- **The container has few rights.** It runs without root and can only write to its data and backup folders.
 
 ## Optional cloud services
 
-Models sit behind small interfaces, `Embedder`, `PhotoDescriber` and `Judge`, chosen in the settings. The default configuration makes no calls to outside services after the embedding model is downloaded.
+Models sit behind small interfaces, `Embedder`, `PhotoDescriber` and `Judge`, chosen in the settings. The default configuration makes no calls to outside services after the embedding model is downloaded. ONNX Runtime would report its use to Microsoft by default, so Tesseract switches that off.
 
 If you turn on Claude for photos, only the photo and the instruction are sent, never your notes. If you also turn it on for "do I already own this?", the closest items are sent too. Anthropic [does not offer an embedding model](https://platform.claude.com/docs/en/build-with-claude/embeddings), so cloud embeddings would need another provider. We leave them out until someone needs them.
 
@@ -256,12 +263,15 @@ crates/
   core/        Records, workspaces, saving, searching. No HTTP, no SQL.
   storage/     SQLite and PostgreSQL
   models/      Embedding model, later photo describers and judge
-  cli/         Command line
-  server/      REST API, sign-in, MCP tools (planned)
+  server/      REST API and sign-in, later MCP tools
+  cli/         The program: runs the server, or works from the command line
+  testing/     Lets the same tests run on both databases
 web/           Web page (planned)
 tests/
   search_quality/   Invented records and questions, scored on every change
 ```
+
+[api.md](api.md) describes the REST API.
 
 `core` defines the interfaces, and the other crates implement or use them. `core` never depends on the others.
 
@@ -269,7 +279,7 @@ tests/
 
 1. ~~**Search core.** Users, workspaces, notes and search on SQLite, with a command line.~~
 2. ~~**PostgreSQL.** The same tests pass on both databases.~~
-3. **API, sign-in and container.** Running on the NAS with backups.
+3. ~~**API, sign-in and container.** Running on the NAS with backups.~~
 4. **Web page.** Notes and search.
 5. **MCP server at home.** Claude can save and search.
 6. **Items.** Places, counts and photos, with location suggestions.

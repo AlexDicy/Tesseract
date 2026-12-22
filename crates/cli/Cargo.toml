@@ -1,6 +1,6 @@
 [package]
 name = "tesseract-cli"
-description = "Save and search from a terminal."
+description = "The program: runs the server, or saves and searches from a terminal."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,8 +16,13 @@ anyhow.workspace = true
 clap.workspace = true
 tesseract-core.workspace = true
 tesseract-models.workspace = true
+tesseract-server.workspace = true
 tesseract-storage.workspace = true
+time.workspace = true
 tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+ureq.workspace = true
 
 [lints]
 workspace = true
