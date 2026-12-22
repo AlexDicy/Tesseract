@@ -23,6 +23,9 @@ pub enum Error {
     ContainsSecret(SecretKind),
     #[error("storage failed")]
     Storage(#[source] Source),
+    /// A temporary failure, such as a lost connection. Trying again may work.
+    #[error("storage cannot be reached right now")]
+    Unavailable(#[source] Source),
     #[error("the embedding model failed")]
     Model(#[source] Source),
 }
@@ -30,6 +33,10 @@ pub enum Error {
 impl Error {
     pub fn storage(source: impl Into<Source>) -> Self {
         Self::Storage(source.into())
+    }
+
+    pub fn unavailable(source: impl Into<Source>) -> Self {
+        Self::Unavailable(source.into())
     }
 
     pub fn model(source: impl Into<Source>) -> Self {

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::Deserialize;
-use tesseract_core::{Draft, Tesseract};
+use tesseract_core::{Draft, RecordId, Tesseract};
 use tesseract_models::{EmbeddingGemma, Settings};
 use tesseract_storage::SqliteStorage;
 
@@ -45,7 +45,9 @@ async fn finds_the_right_record() {
     let records: BTreeMap<String, TestRecord> = toml::from_str(RECORDS).unwrap();
     let mut ids = BTreeMap::new();
     for (name, TestRecord { text, context }) in records {
-        ids.insert(name, tesseract.save(&access, Draft { text, context }).await.unwrap().id);
+        let id = RecordId::generate();
+        tesseract.save(&access, id, Draft { text, context }).await.unwrap();
+        ids.insert(name, id);
     }
 
     let groups: BTreeMap<String, Group> = toml::from_str(QUESTIONS).unwrap();

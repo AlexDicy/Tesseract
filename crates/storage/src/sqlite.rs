@@ -33,10 +33,19 @@ impl SqliteStorage {
             .create_if_missing(true)
             .journal_mode(SqliteJournalMode::Wal)
             .foreign_keys(true);
-        let pool = SqlitePoolOptions::new().connect_with(options).await.map_err(Error::storage)?;
+        let pool =
+            SqlitePoolOptions::new().connect_with(options).await.map_err(queries::failure)?;
         sqlx::migrate!("migrations/sqlite").run(&pool).await.map_err(Error::storage)?;
         Ok(Self { pool })
     }
+}
+
+/// Another process is writing.
+fn is_temporary(code: &str) -> bool {
+    const SQLITE_BUSY: i32 = 5;
+    const SQLITE_LOCKED: i32 = 6;
+    // The lowest byte is the general code.
+    code.parse::<i32>().is_ok_and(|code| matches!(code & 0xff, SQLITE_BUSY | SQLITE_LOCKED))
 }
 
 /// The format of sqlite-vec.

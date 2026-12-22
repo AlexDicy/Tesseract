@@ -6,7 +6,7 @@ use tesseract_core::{
 };
 use uuid::Uuid;
 
-use super::{Connection, Database, Row, SIMILARITIES, Store, vector_value};
+use super::{Connection, Database, Row, SIMILARITIES, Store, is_temporary, vector_value};
 
 /// Databases limit the number of values in one query.
 const MAX_VALUES: usize = 1_000;
@@ -14,7 +14,7 @@ const MAX_VALUES: usize = 1_000;
 #[async_trait]
 impl Storage for Store {
     async fn create_user(&self, user: &User, workspace: &Workspace) -> Result<()> {
-        let mut transaction = self.pool.begin().await.map_err(Error::storage)?;
+        let mut transaction = self.pool.begin().await.map_err(failure)?;
         sqlx::query("INSERT INTO users (id, name, name_lower) VALUES ($1, $2, $3)")
             .bind(user.id.0)
             .bind(&user.name)
@@ -23,10 +23,10 @@ impl Storage for Store {
             .await
             .map_err(|error| match error.as_database_error() {
                 Some(cause) if cause.is_unique_violation() => Error::AlreadyExists("user"),
-                _ => Error::storage(error),
+                _ => failure(error),
             })?;
         insert_workspace(&mut transaction, workspace, user.id).await?;
-        transaction.commit().await.map_err(Error::storage)
+        transaction.commit().await.map_err(failure)
     }
 
     async fn user_by_name(&self, name: &str) -> Result<Option<User>> {
@@ -35,14 +35,14 @@ impl Storage for Store {
                 .bind(name.to_lowercase())
                 .fetch_optional(&self.pool)
                 .await
-                .map_err(Error::storage)?;
+                .map_err(failure)?;
         Ok(row.map(|(id, name)| User { id: UserId(id), name }))
     }
 
     async fn create_workspace(&self, workspace: &Workspace, owner: UserId) -> Result<()> {
-        let mut transaction = self.pool.begin().await.map_err(Error::storage)?;
+        let mut transaction = self.pool.begin().await.map_err(failure)?;
         insert_workspace(&mut transaction, workspace, owner).await?;
-        transaction.commit().await.map_err(Error::storage)
+        transaction.commit().await.map_err(failure)
     }
 
     async fn memberships(&self, user: UserId) -> Result<Vec<Membership>> {
@@ -55,7 +55,7 @@ impl Storage for Store {
         .bind(user.0)
         .fetch_all(&self.pool)
         .await
-        .map_err(Error::storage)?;
+        .map_err(failure)?;
         rows.into_iter()
             .map(|(id, name, role)| {
                 let workspace = Workspace { id: WorkspaceId(id), name };
@@ -65,7 +65,7 @@ impl Storage for Store {
     }
 
     async fn set_role(&self, workspace: WorkspaceId, user: UserId, role: Role) -> Result<()> {
-        let mut connection = self.pool.acquire().await.map_err(Error::storage)?;
+        let mut connection = self.pool.acquire().await.map_err(failure)?;
         upsert_role(&mut connection, workspace, user, role).await
     }
 
@@ -74,11 +74,12 @@ impl Storage for Store {
         workspace: WorkspaceId,
         record: &Record,
         index: SearchIndex<'_>,
-    ) -> Result<()> {
-        let mut transaction = self.pool.begin().await.map_err(Error::storage)?;
-        sqlx::query(
+    ) -> Result<bool> {
+        let mut transaction = self.pool.begin().await.map_err(failure)?;
+        let result = sqlx::query(
             "INSERT INTO records (id, workspace_id, text, context, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (id) DO NOTHING",
         )
         .bind(record.id.0)
         .bind(workspace.0)
@@ -88,10 +89,14 @@ impl Storage for Store {
         .bind(record.updated_at)
         .execute(&mut *transaction)
         .await
-        .map_err(Error::storage)?;
+        .map_err(failure)?;
+        if result.rows_affected() == 0 {
+            return Ok(false);
+        }
         insert_words(&mut transaction, workspace, record.id, index.words).await?;
-        upsert_embedding(&mut transaction, record.id, index.embedding).await?;
-        transaction.commit().await.map_err(Error::storage)
+        upsert_embedding(&mut transaction, record, index.embedding).await?;
+        transaction.commit().await.map_err(failure)?;
+        Ok(true)
     }
 
     async fn update_record(
@@ -100,7 +105,7 @@ impl Storage for Store {
         record: &Record,
         index: SearchIndex<'_>,
     ) -> Result<bool> {
-        let mut transaction = self.pool.begin().await.map_err(Error::storage)?;
+        let mut transaction = self.pool.begin().await.map_err(failure)?;
         let result = sqlx::query(
             "UPDATE records SET text = $1, context = $2, updated_at = $3
              WHERE id = $4 AND workspace_id = $5",
@@ -112,7 +117,7 @@ impl Storage for Store {
         .bind(workspace.0)
         .execute(&mut *transaction)
         .await
-        .map_err(Error::storage)?;
+        .map_err(failure)?;
         if result.rows_affected() == 0 {
             return Ok(false);
         }
@@ -124,11 +129,11 @@ impl Storage for Store {
                 .bind(record.id.0)
                 .execute(&mut *transaction)
                 .await
-                .map_err(Error::storage)?;
+                .map_err(failure)?;
         }
         insert_words(&mut transaction, workspace, record.id, index.words).await?;
-        upsert_embedding(&mut transaction, record.id, index.embedding).await?;
-        transaction.commit().await.map_err(Error::storage)?;
+        upsert_embedding(&mut transaction, record, index.embedding).await?;
+        transaction.commit().await.map_err(failure)?;
         Ok(true)
     }
 
@@ -138,7 +143,7 @@ impl Storage for Store {
             .bind(workspace.0)
             .execute(&self.pool)
             .await
-            .map_err(Error::storage)?;
+            .map_err(failure)?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -156,23 +161,22 @@ impl Storage for Store {
             }
             query.push(")");
             let rows: Vec<RecordRow> =
-                query.build_query_as().fetch_all(&self.pool).await.map_err(Error::storage)?;
+                query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
             records.extend(rows.into_iter().map(|row| row.0));
         }
         Ok(records)
     }
 
     async fn recent_records(&self, workspace: WorkspaceId, limit: u32) -> Result<Vec<Record>> {
-        // Ids sort by creation time.
         let rows: Vec<RecordRow> = sqlx::query_as(
             "SELECT id, text, context, created_at, updated_at FROM records
-             WHERE workspace_id = $1 ORDER BY id DESC LIMIT $2",
+             WHERE workspace_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2",
         )
         .bind(workspace.0)
         .bind(i64::from(limit))
         .fetch_all(&self.pool)
         .await
-        .map_err(Error::storage)?;
+        .map_err(failure)?;
         Ok(rows.into_iter().map(|row| row.0).collect())
     }
 
@@ -181,7 +185,7 @@ impl Storage for Store {
             .bind(workspace.0)
             .fetch_one(&self.pool)
             .await
-            .map_err(Error::storage)?;
+            .map_err(failure)?;
         Ok(count.unsigned_abs())
     }
 
@@ -196,7 +200,7 @@ impl Storage for Store {
             .bind(question.model)
             .fetch_all(&self.pool)
             .await
-            .map_err(Error::storage)?;
+            .map_err(failure)?;
         Ok(rows
             .into_iter()
             .map(|(id, value)| Similarity { record: RecordId(id), value: value as f32 })
@@ -220,7 +224,7 @@ impl Storage for Store {
             }
             query.push(")");
             let rows: Vec<(String, Uuid)> =
-                query.build_query_as().fetch_all(&self.pool).await.map_err(Error::storage)?;
+                query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
             matches.extend(
                 rows.into_iter().map(|(word, id)| WordMatch { word, record: RecordId(id) }),
             );
@@ -241,12 +245,12 @@ impl Storage for Store {
         .bind(i64::from(limit))
         .fetch_all(&self.pool)
         .await
-        .map_err(Error::storage)?;
+        .map_err(failure)?;
         Ok(rows.into_iter().map(|row| row.0).collect())
     }
 
-    async fn set_embedding(&self, record: RecordId, embedding: Embedding<'_>) -> Result<()> {
-        let mut connection = self.pool.acquire().await.map_err(Error::storage)?;
+    async fn set_embedding(&self, record: &Record, embedding: Embedding<'_>) -> Result<()> {
+        let mut connection = self.pool.acquire().await.map_err(failure)?;
         upsert_embedding(&mut connection, record, embedding).await
     }
 
@@ -255,9 +259,18 @@ impl Storage for Store {
             .bind(model)
             .execute(&self.pool)
             .await
-            .map_err(Error::storage)?;
+            .map_err(failure)?;
         Ok(())
     }
+}
+
+pub fn failure(error: sqlx::Error) -> Error {
+    let temporary = match &error {
+        sqlx::Error::Io(_) | sqlx::Error::PoolTimedOut => true,
+        sqlx::Error::Database(cause) => cause.code().is_some_and(|code| is_temporary(&code)),
+        _ => false,
+    };
+    if temporary { Error::unavailable(error) } else { Error::storage(error) }
 }
 
 async fn insert_workspace(
@@ -270,7 +283,7 @@ async fn insert_workspace(
         .bind(&workspace.name)
         .execute(&mut *connection)
         .await
-        .map_err(Error::storage)?;
+        .map_err(failure)?;
     upsert_role(connection, workspace.id, owner, Role::Owner).await
 }
 
@@ -289,7 +302,7 @@ async fn upsert_role(
     .bind(role_name(role))
     .execute(connection)
     .await
-    .map_err(Error::storage)?;
+    .map_err(failure)?;
     Ok(())
 }
 
@@ -307,7 +320,7 @@ async fn insert_words(
             .build()
             .execute(&mut *connection)
             .await
-            .map_err(Error::storage)?;
+            .map_err(failure)?;
     }
     Ok(())
 }
@@ -315,20 +328,21 @@ async fn insert_words(
 /// Does nothing if the record was deleted in the meantime.
 async fn upsert_embedding(
     connection: &mut Connection,
-    record: RecordId,
+    record: &Record,
     embedding: Embedding<'_>,
 ) -> Result<()> {
     sqlx::query(
         "INSERT INTO embeddings (record_id, model, vector)
-         SELECT id, $1, $2 FROM records WHERE id = $3
+         SELECT id, $1, $2 FROM records WHERE id = $3 AND updated_at = $4
          ON CONFLICT (record_id, model) DO UPDATE SET vector = excluded.vector",
     )
     .bind(embedding.model)
     .bind(vector_value(embedding.vector))
-    .bind(record.0)
+    .bind(record.id.0)
+    .bind(record.updated_at)
     .execute(connection)
     .await
-    .map_err(Error::storage)?;
+    .map_err(failure)?;
     Ok(())
 }
 

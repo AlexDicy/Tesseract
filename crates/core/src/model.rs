@@ -10,8 +10,7 @@ macro_rules! id {
         pub struct $name(pub Uuid);
 
         impl $name {
-            /// Ids sort by creation time.
-            pub(crate) fn generate() -> Self {
+            pub fn generate() -> Self {
                 Self(Uuid::now_v7())
             }
         }

@@ -25,7 +25,7 @@ CREATE TABLE records (
     updated_at   TEXT NOT NULL
 ) STRICT;
 
-CREATE INDEX records_by_workspace ON records (workspace_id, id);
+CREATE INDEX records_by_workspace ON records (workspace_id, created_at, id);
 
 CREATE TABLE record_words (
     workspace_id BLOB NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,

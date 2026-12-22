@@ -41,12 +41,13 @@ pub trait Storage: Send + Sync {
     async fn memberships(&self, user: UserId) -> Result<Vec<Membership>>;
     async fn set_role(&self, workspace: WorkspaceId, user: UserId, role: Role) -> Result<()>;
 
+    /// Returns false, and changes nothing, if the id is taken.
     async fn insert_record(
         &self,
         workspace: WorkspaceId,
         record: &Record,
         index: SearchIndex<'_>,
-    ) -> Result<()>;
+    ) -> Result<bool>;
     /// Also deletes vectors of other models, which no longer fit the text. Returns false if there
     /// is no such record.
     async fn update_record(
@@ -78,8 +79,8 @@ pub trait Storage: Send + Sync {
 
     /// From any workspace.
     async fn records_without_embedding(&self, model: &str, limit: u32) -> Result<Vec<Record>>;
-    /// Does nothing if the record is gone.
-    async fn set_embedding(&self, record: RecordId, embedding: Embedding<'_>) -> Result<()>;
+    /// Does nothing if the record was changed or deleted in the meantime.
+    async fn set_embedding(&self, record: &Record, embedding: Embedding<'_>) -> Result<()>;
     /// Deletes the vectors of every model but this one.
     async fn delete_other_embeddings(&self, model: &str) -> Result<()>;
 }

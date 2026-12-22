@@ -13,8 +13,12 @@ bip39.workspace = true
 regex.workspace = true
 thiserror.workspace = true
 time.workspace = true
+tokio = { workspace = true, features = ["time"] }
 unicode-normalization.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use time::OffsetDateTime;
 
 use crate::ranking::rank;
+use crate::retry::retry;
 use crate::secrets::find_secret;
 use crate::words::{key_words, words};
 use crate::{
@@ -78,12 +79,19 @@ impl Tesseract {
         self.storage.set_role(access.id(), user.id, role).await
     }
 
-    pub async fn save(&self, access: &WorkspaceAccess, draft: Draft) -> Result<Record> {
+    /// The caller chooses the id, so that repeating a save after a lost answer returns the
+    /// record that is already there instead of adding another.
+    pub async fn save(
+        &self,
+        access: &WorkspaceAccess,
+        id: RecordId,
+        draft: Draft,
+    ) -> Result<Record> {
         access.require(Role::Editor)?;
         let draft = valid_draft(draft)?;
         let now = now();
         let record = Record {
-            id: RecordId::generate(),
+            id,
             text: draft.text,
             context: draft.context,
             created_at: now,
@@ -93,8 +101,14 @@ impl Tesseract {
         let words = Vec::from_iter(words(&text));
         let vector = self.embedder.embed_record(&text).await?;
         let index = SearchIndex { words: &words, embedding: self.embedding(&vector) };
-        self.storage.insert_record(access.id(), &record, index).await?;
-        Ok(record)
+        if self.storage.insert_record(access.id(), &record, index).await? {
+            return Ok(record);
+        }
+        self.record(access, id).await.map_err(|error| match error {
+            // The id belongs to another workspace.
+            Error::NotFound(_) => Error::AlreadyExists("record"),
+            error => error,
+        })
     }
 
     pub async fn update(
@@ -169,19 +183,18 @@ impl Tesseract {
     ///
     /// Can be interrupted and started again. The old vectors stay until the new ones are complete.
     pub async fn refresh_embeddings(&self) -> Result<usize> {
+        let model = self.embedder.model();
         let mut refreshed = 0;
         loop {
-            let records = self
-                .storage
-                .records_without_embedding(self.embedder.model(), REFRESH_BATCH)
-                .await?;
+            let records =
+                retry(|| self.storage.records_without_embedding(model, REFRESH_BATCH)).await?;
             if records.is_empty() {
-                self.storage.delete_other_embeddings(self.embedder.model()).await?;
+                retry(|| self.storage.delete_other_embeddings(model)).await?;
                 return Ok(refreshed);
             }
             for record in &records {
                 let vector = self.embedder.embed_record(&searchable_text(record)).await?;
-                self.storage.set_embedding(record.id, self.embedding(&vector)).await?;
+                retry(|| self.storage.set_embedding(record, self.embedding(&vector))).await?;
             }
             refreshed += records.len();
         }

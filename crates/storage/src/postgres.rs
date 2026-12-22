@@ -24,10 +24,18 @@ pub struct PostgresStorage {
 impl PostgresStorage {
     /// Updates the tables if needed. The server must have the pgvector extension.
     pub async fn connect(url: &str) -> Result<Self> {
-        let pool = PgPool::connect(url).await.map_err(Error::storage)?;
+        let pool = PgPool::connect(url).await.map_err(queries::failure)?;
         sqlx::migrate!("migrations/postgres").run(&pool).await.map_err(Error::storage)?;
         Ok(Self { pool })
     }
+}
+
+fn is_temporary(code: &str) -> bool {
+    let connection_failure = code.starts_with("08");
+    let shutting_down_or_starting = code.starts_with("57P0");
+    let too_many_connections = code == "53300";
+    let conflict = matches!(code, "40001" | "40P01");
+    connection_failure || shutting_down_or_starting || too_many_connections || conflict
 }
 
 fn vector_value(vector: &[f32]) -> Vector {

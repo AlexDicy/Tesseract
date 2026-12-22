@@ -4,7 +4,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use tesseract_core::{Draft, Membership, Record, Role, Storage, Tesseract, User, WorkspaceAccess};
+use tesseract_core::{
+    Draft, Membership, Record, RecordId, Role, Storage, Tesseract, User, WorkspaceAccess,
+};
 use tesseract_models::EmbeddingGemma;
 use tesseract_storage::{PostgresStorage, SqliteStorage};
 
@@ -15,7 +17,8 @@ pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
     match command {
         Command::Save { text, context } => {
             let access = workspace(&tesseract, &settings).await?;
-            let record = tesseract.save(&access, Draft { text, context }).await?;
+            let record =
+                tesseract.save(&access, RecordId::generate(), Draft { text, context }).await?;
             println!("Saved {}", record.id);
         }
         Command::Search { question, limit } => {

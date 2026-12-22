@@ -5,6 +5,7 @@ mod embedder;
 mod error;
 mod model;
 mod ranking;
+mod retry;
 mod secrets;
 mod service;
 mod storage;
