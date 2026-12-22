@@ -1,0 +1,47 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+  search-quality:
+    runs-on: ubuntu-latest
+    env:
+      ONNX_RUNTIME: onnxruntime-linux-x64-1.32.0
+      ONNX_RUNTIME_SHA256: bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v6
+        with:
+          path: data/models
+          key: models-${{ hashFiles('crates/models/src/embedding_gemma.rs') }}
+      - name: Install ONNX Runtime
+        run: |
+          curl -fsSLO "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/$ONNX_RUNTIME.tgz"
+          echo "$ONNX_RUNTIME_SHA256  $ONNX_RUNTIME.tgz" | sha256sum --check
+          tar -xzf "$ONNX_RUNTIME.tgz" -C "$RUNNER_TEMP"
+          echo "ORT_DYLIB_PATH=$RUNNER_TEMP/$ONNX_RUNTIME/lib/libonnxruntime.so" >> "$GITHUB_ENV"
+      - run: cargo test --release --locked --test search_quality -- --ignored --nocapture
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact

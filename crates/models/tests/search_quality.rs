@@ -1,0 +1,69 @@
+//! Asks the real model the questions in `tests/search_quality`.
+//!
+//! Needs ONNX Runtime and downloads the model:
+//! `ORT_DYLIB_PATH=… cargo test --release --test search_quality -- --ignored --nocapture`
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use serde::Deserialize;
+use tesseract_core::{Draft, Tesseract};
+use tesseract_models::{EmbeddingGemma, Settings};
+use tesseract_storage::SqliteStorage;
+
+const RECORDS: &str = include_str!("../../../tests/search_quality/records.toml");
+const QUESTIONS: &str = include_str!("../../../tests/search_quality/questions.toml");
+
+#[derive(Deserialize)]
+struct TestRecord {
+    text: String,
+    context: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Group {
+    minimum: f64,
+    questions: Vec<(String, String)>,
+}
+
+#[tokio::test]
+#[ignore = "downloads the model"]
+async fn finds_the_right_record() {
+    let directory = tempfile::tempdir().unwrap();
+    let storage = SqliteStorage::open(&directory.path().join("test.db")).await.unwrap();
+    let embedder = EmbeddingGemma::new(Settings {
+        directory: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/models"),
+        onnx_runtime: std::env::var_os("ORT_DYLIB_PATH").expect("ORT_DYLIB_PATH is set").into(),
+        threads: 4,
+    });
+    let tesseract = Tesseract::new(Arc::new(storage), Arc::new(embedder));
+    let user = tesseract.create_user("Ada").await.unwrap();
+    let workspace = tesseract.workspaces(&user).await.unwrap().remove(0).workspace;
+    let access = tesseract.open_workspace(&user, workspace.id).await.unwrap();
+
+    let records: BTreeMap<String, TestRecord> = toml::from_str(RECORDS).unwrap();
+    let mut ids = BTreeMap::new();
+    for (name, TestRecord { text, context }) in records {
+        ids.insert(name, tesseract.save(&access, Draft { text, context }).await.unwrap().id);
+    }
+
+    let groups: BTreeMap<String, Group> = toml::from_str(QUESTIONS).unwrap();
+    let mut too_low = Vec::new();
+    for (name, Group { minimum, questions }) in groups {
+        let mut found = 0;
+        for (question, expected) in &questions {
+            let hits = tesseract.search(&access, question, 1).await.unwrap();
+            if hits[0].record.id == ids[expected] {
+                found += 1;
+            } else {
+                println!("  {question} -> {}", hits[0].record.text);
+            }
+        }
+        println!("{name}: {found} of {}", questions.len());
+        if f64::from(found) < minimum * questions.len() as f64 {
+            too_low.push(name);
+        }
+    }
+    assert!(too_low.is_empty(), "search got worse: {too_low:?}");
+}

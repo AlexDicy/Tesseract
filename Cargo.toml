@@ -1,0 +1,46 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+repository = "https://github.com/AlexDicy/Tesseract"
+publish = false
+
+[workspace.dependencies]
+tesseract-core = { path = "crates/core" }
+tesseract-models = { path = "crates/models" }
+tesseract-storage = { path = "crates/storage" }
+
+anyhow = "1"
+async-trait = "0.1"
+bip39 = { version = "3", features = ["italian"] }
+clap = { version = "4", features = ["derive", "env"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
+sqlx = { version = "0.9", default-features = false, features = ["macros", "migrate", "runtime-tokio", "sqlite", "time", "uuid"] }
+tempfile = "3"
+thiserror = "2"
+time = { version = "0.3", features = ["formatting", "macros"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
+tokenizers = { version = "1", default-features = false, features = ["bpe", "convert", "normalizers"] }
+toml = "1"
+ureq = { version = "3", default-features = false, features = ["platform-verifier", "rustls"] }
+uuid = { version = "1", features = ["v7"] }
+
+# Pinned: both are young, and a new version may change results or file formats.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["api-24", "load-dynamic", "std"] }
+sqlite-vec = "=0.1.9"
+
+# Must stay within the range that sqlx accepts, so that both use the same SQLite.
+libsqlite3-sys = ">=0.30.1, <0.41.0"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }

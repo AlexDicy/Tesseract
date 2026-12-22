@@ -1,0 +1,23 @@
+[package]
+name = "tesseract-cli"
+description = "Save and search from a terminal."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "tesseract"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+tesseract-core.workspace = true
+tesseract-models.workspace = true
+tesseract-storage.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,168 @@
+# Invented records. The names tie them to questions.toml.
+
+[concert]
+text = "The concert tickets I bought together with Nadia are in the blue folder"
+
+[savings]
+text = "Opened a savings account for the holiday money"
+
+[remote]
+text = "The spare remote control is empty, it needs two AAA batteries"
+
+[jacket]
+text = "My rain jacket has a coffee stain on the sleeve"
+
+[passport]
+text = "Passport is in the blue folder in the desk drawer, expires in 2031"
+
+[wifi]
+text = "The router for the guest network is behind the TV"
+
+[dentist]
+text = "Dentist said to come back in six months to check the upper left molar"
+
+[tyres]
+text = "Winter tyres are stored at the garage on the ring road until November"
+
+[allergy]
+text = "Nadia is allergic to peanuts"
+
+[borrowed]
+text = "Tom lent me his ladder, I have to give it back before Easter"
+
+[gift]
+text = "Birthday present idea for Tom: a good pair of walking boots"
+
+[boiler]
+text = "The boiler was serviced in October, the technician left the report in the kitchen cabinet"
+
+[wine]
+text = "The red wine we liked at the restaurant was a Montepulciano"
+
+[paint]
+text = "The living room walls are painted with a warm white, leftover can in the garage"
+
+[photos]
+text = "Old photos are scanned on the external hard drive"
+
+[insurance]
+text = "House insurance renews every March, policy is in my email"
+
+[spare]
+text = "Spare house keys are with the neighbour on the second floor"
+
+[bike]
+text = "The bike lock combination is written in the password manager"
+
+[recipe]
+text = "The lasagna needs two hours in the oven at low heat"
+
+[nas]
+text = "Backups of the laptop run every night to the NAS in the closet"
+
+[hammer]
+text = "Claw hammer, storage room, first shelf on the right"
+context = "Steel head hand tool with wooden handle. Used for driving and pulling nails, striking, breaking and crushing hard things."
+
+[mallet]
+text = "Rubber mallet, storage room, second shelf"
+context = "Soft-faced striking tool. Used for tapping tiles, wood joints and tent pegs without leaving marks."
+
+[phillips]
+text = "Phillips screwdriver, toolbox"
+context = "Cross-head hand tool. Used for tightening and loosening screws, assembling furniture."
+
+[drill]
+text = "Bosch cordless drill, garage cabinet"
+context = "Battery powered tool. Used for making holes in walls, wood and metal and driving screws."
+
+[tape]
+text = "Tape measure 5 m, toolbox"
+context = "Retractable ruler. Used for measuring lengths, rooms and furniture."
+
+[level]
+text = "Spirit level, garage wall"
+context = "Long bar with a bubble. Used for checking that shelves and pictures are straight and horizontal."
+
+[pliers]
+text = "Needle nose pliers, toolbox"
+context = "Gripping hand tool. Used for holding, bending and cutting wire and reaching small parts."
+
+[wrench]
+text = "Adjustable wrench, toolbox"
+context = "Gripping tool with movable jaw. Used for turning nuts and bolts and plumbing fittings."
+
+[saw]
+text = "Hand saw, garage wall"
+context = "Toothed blade with handle. Used for cutting wood, planks and branches."
+
+[glue]
+text = "Hot glue gun, craft box"
+context = "Heated applicator that melts glue sticks. Used for sticking crafts, fabric and plastic together."
+
+[multimeter]
+text = "Multimeter, electronics drawer"
+context = "Electrical test instrument. Used for measuring voltage, current and checking if a battery is dead."
+
+[solder]
+text = "Soldering iron, electronics drawer"
+context = "Heated tool that melts tin. Used for joining wires and electronic components."
+
+[ladder]
+text = "Folding ladder, balcony"
+context = "Step ladder. Used for reaching high places, ceilings and changing light bulbs."
+
+[flash]
+text = "Head torch, camping box"
+context = "Wearable light on a strap. Used for seeing in the dark with free hands."
+
+[pump]
+text = "Bicycle pump, bike corner"
+context = "Hand air pump. Used for inflating flat tyres and balls."
+
+[knife]
+text = "Utility knife, craft box"
+context = "Retractable blade cutter. Used for opening boxes and cutting cardboard and carpet."
+
+[vac]
+text = "Wet and dry vacuum, garage"
+context = "Workshop vacuum cleaner. Used for sucking up water, dust and debris."
+
+[clamp]
+text = "Wood clamps, garage cabinet"
+context = "Adjustable holding tool. Used for pressing pieces together while glue dries."
+
+[allen]
+text = "Set of Allen keys, toolbox"
+context = "Hexagonal L-shaped keys. Used for hex socket screws and flat-pack furniture."
+
+[stapler]
+text = "Staple gun, craft box"
+context = "Spring loaded tool. Used for fixing fabric, upholstery and paper to wood."
+
+[it_int]
+text = "Il contratto internet scade a giugno, poi il prezzo aumenta"
+
+[it_oil]
+text = "L'olio nuovo è in cantina, dietro le damigiane"
+
+[it_vet]
+text = "Il gatto deve fare il vaccino a settembre"
+
+[it_tax]
+text = "Le ricevute per la dichiarazione dei redditi sono nel raccoglitore rosso"
+
+[it_med]
+text = "Il medico ha detto di prendere la vitamina D una volta a settimana"
+
+[it_tent]
+text = "Tenda da campeggio per tre persone, soffitta"
+context = "Riparo portatile. Serve per dormire all'aperto."
+
+[it_iron]
+text = "Ferro da stiro, ripostiglio"
+context = "Piccolo elettrodomestico. Serve per togliere le pieghe dai vestiti."
+
+[it_sew]
+text = "Scatola del cucito, armadio in camera"
+context = "Aghi e fili. Serve per rammendare e attaccare bottoni."

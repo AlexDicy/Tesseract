@@ -1,0 +1,86 @@
+# Each group lists questions and the record that should come first.
+# `minimum` is the share of questions that must succeed, a little below what the model reaches,
+# so that the test fails when search gets worse.
+
+[other_words]
+minimum = 0.8
+questions = [
+    ["where are the seats for the show I'm going to with my friend", "concert"],
+    ["some hard tool I can use to smash these nuts", "hammer"],
+    ["what do I need for hanging a picture perfectly straight", "level"],
+    ["something to see at night while keeping my hands free", "flash"],
+    ["my tyre is flat", "pump"],
+    ["how do I know if this battery still has charge", "multimeter"],
+    ["I need to get to the ceiling lamp", "ladder"],
+    ["open this parcel", "knife"],
+    ["the basement flooded, how do I clean it up", "vac"],
+    ["make a hole in the wall", "drill"],
+    ["who can let me in if I'm locked out", "spare"],
+    ["travel document", "passport"],
+    ["what food should I avoid giving my friend", "allergy"],
+    ["when was the heating last checked", "boiler"],
+    ["what can I give Tom", "gift"],
+    ["what colour is the lounge", "paint"],
+    ["fix two electric cables together permanently", "solder"],
+    ["tighten a bolt", "wrench"],
+]
+
+[same_words]
+minimum = 1.0
+questions = [
+    ["tape measure", "tape"],
+    ["house insurance", "insurance"],
+    ["Montepulciano", "wine"],
+    ["Bosch", "drill"],
+    ["NAS backups", "nas"],
+    ["concert tickets", "concert"],
+]
+
+[typos]
+minimum = 0.8
+questions = [
+    ["scredriver philips", "phillips"],
+    ["multimetr", "multimeter"],
+    ["pasport", "passport"],
+    ["solderng iron", "solder"],
+    ["lasagan", "recipe"],
+    ["montepulcano", "wine"],
+]
+
+[italian_about_english_records]
+minimum = 0.6
+questions = [
+    ["dove sono i posti per lo spettacolo con la mia amica", "concert"],
+    ["un attrezzo duro per schiacciare queste noci", "hammer"],
+    ["cosa mi serve per appendere un quadro perfettamente dritto", "level"],
+    ["qualcosa per vedere di notte tenendo le mani libere", "flash"],
+    ["ho una gomma a terra", "pump"],
+    ["come faccio a sapere se questa batteria è ancora carica", "multimeter"],
+    ["devo arrivare alla lampada sul soffitto", "ladder"],
+    ["aprire questo pacco", "knife"],
+    ["si è allagata la cantina, come la pulisco", "vac"],
+    ["fare un buco nel muro", "drill"],
+    ["chi può farmi entrare se resto chiuso fuori", "spare"],
+    ["documento per viaggiare", "passport"],
+    ["quale cibo devo evitare di dare alla mia amica", "allergy"],
+    ["quando è stato controllato l'ultima volta il riscaldamento", "boiler"],
+    ["cosa posso regalare a Tom", "gift"],
+    ["di che colore è il soggiorno", "paint"],
+    ["unire due cavi elettrici in modo permanente", "solder"],
+    ["stringere un bullone", "wrench"],
+]
+
+[about_italian_records]
+minimum = 0.7
+questions = [
+    ["quando mi costerà di più la connessione", "it_int"],
+    ["dove sono le carte per il commercialista", "it_tax"],
+    ["mi si è staccato un bottone", "it_sew"],
+    ["la camicia è tutta stropicciata", "it_iron"],
+    ["ogni quanto devo prendere l'integratore", "it_med"],
+    ["where did I put the papers for my tax return", "it_tax"],
+    ["when does my pet need a shot", "it_vet"],
+    ["somewhere to sleep outdoors", "it_tent"],
+    ["what do I cook with that is stored downstairs", "it_oil"],
+    ["my shirt is wrinkled", "it_iron"],
+]

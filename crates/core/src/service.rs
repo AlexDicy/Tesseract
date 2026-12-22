@@ -1,0 +1,234 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use time::OffsetDateTime;
+
+use crate::ranking::rank;
+use crate::secrets::find_secret;
+use crate::words::key_words;
+use crate::{
+    Draft, Embedder, Embedding, Error, Membership, Record, RecordId, Result, Role, SearchHit,
+    Storage, User, UserId, Workspace, WorkspaceAccess, WorkspaceId,
+};
+
+const FIRST_WORKSPACE: &str = "Personal";
+const MAX_NAME_CHARS: usize = 64;
+/// About as much as the embedding model can read.
+const MAX_TEXT_CHARS: usize = 6_000;
+const REFRESH_BATCH: u32 = 64;
+
+/// Everything Tesseract can do, for the command line, the API and the MCP server.
+#[derive(Clone)]
+pub struct Tesseract {
+    storage: Arc<dyn Storage>,
+    embedder: Arc<dyn Embedder>,
+}
+
+impl Tesseract {
+    pub fn new(storage: Arc<dyn Storage>, embedder: Arc<dyn Embedder>) -> Self {
+        Self { storage, embedder }
+    }
+
+    /// Also creates a workspace for the user.
+    pub async fn create_user(&self, name: &str) -> Result<User> {
+        let user = User { id: UserId::generate(), name: valid_name(name)? };
+        let workspace = Workspace { id: WorkspaceId::generate(), name: FIRST_WORKSPACE.to_owned() };
+        self.storage.create_user(&user, &workspace).await?;
+        Ok(user)
+    }
+
+    pub async fn user_by_name(&self, name: &str) -> Result<User> {
+        self.storage.user_by_name(name.trim()).await?.ok_or(Error::NotFound("user"))
+    }
+
+    pub async fn create_workspace(&self, owner: &User, name: &str) -> Result<Workspace> {
+        let workspace = Workspace { id: WorkspaceId::generate(), name: valid_name(name)? };
+        self.storage.create_workspace(&workspace, owner.id).await?;
+        Ok(workspace)
+    }
+
+    pub async fn workspaces(&self, user: &User) -> Result<Vec<Membership>> {
+        self.storage.memberships(user.id).await
+    }
+
+    pub async fn open_workspace(&self, user: &User, id: WorkspaceId) -> Result<WorkspaceAccess> {
+        self.workspaces(user)
+            .await?
+            .into_iter()
+            .find(|membership| membership.workspace.id == id)
+            .map(|membership| WorkspaceAccess::new(membership.workspace, membership.role))
+            .ok_or(Error::NotFound("workspace"))
+    }
+
+    /// Also changes the role of someone who already has access.
+    pub async fn share_workspace(
+        &self,
+        access: &WorkspaceAccess,
+        user: &User,
+        role: Role,
+    ) -> Result<()> {
+        access.require(Role::Owner)?;
+        let is_owner = self.workspaces(user).await?.into_iter().any(|membership| {
+            membership.workspace.id == access.id() && membership.role == Role::Owner
+        });
+        if is_owner {
+            // Otherwise a workspace could be left without an owner.
+            return Err(Error::Invalid("an owner's role cannot be changed"));
+        }
+        self.storage.set_role(access.id(), user.id, role).await
+    }
+
+    pub async fn save(&self, access: &WorkspaceAccess, draft: Draft) -> Result<Record> {
+        access.require(Role::Editor)?;
+        let draft = valid_draft(draft)?;
+        let now = now();
+        let record = Record {
+            id: RecordId::generate(),
+            text: draft.text,
+            context: draft.context,
+            created_at: now,
+            updated_at: now,
+        };
+        let vector = self.embedder.embed_record(&searchable_text(&record)).await?;
+        self.storage.insert_record(access.id(), &record, self.embedding(&vector)).await?;
+        Ok(record)
+    }
+
+    pub async fn update(
+        &self,
+        access: &WorkspaceAccess,
+        id: RecordId,
+        draft: Draft,
+    ) -> Result<Record> {
+        access.require(Role::Editor)?;
+        let draft = valid_draft(draft)?;
+        let record = Record {
+            text: draft.text,
+            context: draft.context,
+            updated_at: now(),
+            ..self.record(access, id).await?
+        };
+        let vector = self.embedder.embed_record(&searchable_text(&record)).await?;
+        let updated =
+            self.storage.update_record(access.id(), &record, self.embedding(&vector)).await?;
+        updated.then_some(record).ok_or(Error::NotFound("record"))
+    }
+
+    pub async fn delete(&self, access: &WorkspaceAccess, id: RecordId) -> Result<()> {
+        access.require(Role::Editor)?;
+        let deleted = self.storage.delete_record(access.id(), id).await?;
+        deleted.then_some(()).ok_or(Error::NotFound("record"))
+    }
+
+    pub async fn record(&self, access: &WorkspaceAccess, id: RecordId) -> Result<Record> {
+        let mut found = self.storage.records(access.id(), &[id]).await?;
+        found.pop().ok_or(Error::NotFound("record"))
+    }
+
+    /// Newest first.
+    pub async fn recent(&self, access: &WorkspaceAccess, limit: u32) -> Result<Vec<Record>> {
+        self.storage.recent_records(access.id(), limit).await
+    }
+
+    /// Best first. There is always a best one, even if nothing answers the question.
+    pub async fn search(
+        &self,
+        access: &WorkspaceAccess,
+        question: &str,
+        limit: usize,
+    ) -> Result<Vec<SearchHit>> {
+        let question = valid_text(question, "the question is empty")?;
+        let vector = self.embedder.embed_question(question).await?;
+        let similarities = self.storage.similarities(access.id(), self.embedding(&vector)).await?;
+        let matches = self.storage.records_with_words(access.id(), &key_words(question)).await?;
+        let record_count = self.storage.count_records(access.id()).await?;
+
+        let mut best = rank(&similarities, &matches, record_count);
+        best.truncate(limit);
+
+        let ids: Vec<RecordId> = best.iter().map(|(id, _)| *id).collect();
+        let records = self.storage.records(access.id(), &ids).await?;
+        let mut records: HashMap<RecordId, Record> =
+            records.into_iter().map(|record| (record.id, record)).collect();
+        Ok(best
+            .into_iter()
+            .filter_map(|(id, score)| {
+                let record = records.remove(&id)?;
+                Some(SearchHit { record, score })
+            })
+            .collect())
+    }
+
+    /// Calculates missing vectors, such as after changing the model, and returns how many.
+    pub async fn refresh_embeddings(&self) -> Result<usize> {
+        let mut refreshed = 0;
+        loop {
+            let records = self
+                .storage
+                .records_without_embedding(self.embedder.model(), REFRESH_BATCH)
+                .await?;
+            if records.is_empty() {
+                return Ok(refreshed);
+            }
+            for record in &records {
+                let vector = self.embedder.embed_record(&searchable_text(record)).await?;
+                self.storage.set_embedding(record.id, self.embedding(&vector)).await?;
+            }
+            refreshed += records.len();
+        }
+    }
+
+    fn embedding<'a>(&'a self, vector: &'a [f32]) -> Embedding<'a> {
+        Embedding { model: self.embedder.model(), vector }
+    }
+}
+
+/// In microseconds, which every database can keep.
+fn now() -> OffsetDateTime {
+    OffsetDateTime::now_utc().truncate_to_microsecond()
+}
+
+/// One vector for text and context together finds more than one for each.
+fn searchable_text(record: &Record) -> String {
+    match &record.context {
+        Some(context) => format!("{}. {context}", record.text.trim_end_matches('.')),
+        None => record.text.clone(),
+    }
+}
+
+fn valid_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        Err(Error::Invalid("the name is empty"))
+    } else if name.chars().count() > MAX_NAME_CHARS {
+        Err(Error::Invalid("the name is longer than 64 characters"))
+    } else if name.chars().any(char::is_control) {
+        Err(Error::Invalid("the name contains invisible characters"))
+    } else {
+        Ok(name.to_owned())
+    }
+}
+
+fn valid_draft(draft: Draft) -> Result<Draft> {
+    let text = valid_text(&draft.text, "the text is empty")?.to_owned();
+    let context = draft
+        .context
+        .map(|context| context.trim().to_owned())
+        .filter(|context| !context.is_empty());
+
+    let length = text.chars().count() + context.as_deref().map_or(0, |c| c.chars().count());
+    if length > MAX_TEXT_CHARS {
+        return Err(Error::Invalid("text and context are longer than 6,000 characters together"));
+    }
+    for part in [Some(&text), context.as_ref()].into_iter().flatten() {
+        if let Some(kind) = find_secret(part) {
+            return Err(Error::ContainsSecret(kind));
+        }
+    }
+    Ok(Draft { text, context })
+}
+
+fn valid_text<'a>(text: &'a str, if_empty: &'static str) -> Result<&'a str> {
+    let text = text.trim();
+    if text.is_empty() { Err(Error::Invalid(if_empty)) } else { Ok(text) }
+}
