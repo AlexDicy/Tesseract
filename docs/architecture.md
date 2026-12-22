@@ -104,7 +104,7 @@ The confirmation matters because a model can misread a photo, and a wrong count 
 | MCP | Official [Python SDK](https://py.sdk.modelcontextprotocol.io/), over HTTP | Served by the same process as the API |
 | Packaging | Docker Compose, for x86 and ARM | What most NAS systems support |
 
-**Why not PostgreSQL with pgvector?** It is a good option, and the one to move to if Tesseract ever serves many users. For one household it adds a second service to run, upgrade and back up. sqlite-vec compares the query with every vector, which took about 16 ms for 10,000 records and 160 ms for 100,000 on a 4-core cloud machine. A NAS will be slower, but a personal collection is likely to be nearer the first number. All database code sits behind one module, so the move stays possible.
+**Why not PostgreSQL with pgvector?** It is a good option, and the one to move to if Tesseract ever serves many users. For one household it adds a second service to run, upgrade and back up. sqlite-vec compares the query with every vector, which took about 16 ms for 10,000 records and 160 ms for 100,000 on a 4-core cloud machine. A low-power NAS will be slower, but a personal collection is likely to be nearer the first number. All database code sits behind one module, so the move stays possible.
 
 **sqlite-vec is young** (0.1.9 is the current stable version). We pin its version. Vectors can always be recalculated from the text, so it never holds the only copy of anything.
 
