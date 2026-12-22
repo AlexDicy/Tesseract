@@ -4,9 +4,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use tesseract_core::{Draft, Membership, Record, Role, Tesseract, User, WorkspaceAccess};
+use tesseract_core::{Draft, Membership, Record, Role, Storage, Tesseract, User, WorkspaceAccess};
 use tesseract_models::EmbeddingGemma;
-use tesseract_storage::SqliteStorage;
+use tesseract_storage::{PostgresStorage, SqliteStorage};
 
 use crate::arguments::{Arguments, Command, Settings, UserCommand, WorkspaceCommand};
 
@@ -71,13 +71,16 @@ pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
 async fn open(settings: &Settings) -> Result<Tesseract> {
     create_private_dir(&settings.data_dir)
         .with_context(|| format!("could not create {}", settings.data_dir.display()))?;
-    let storage = SqliteStorage::open(&settings.data_dir.join("tesseract.db")).await?;
+    let storage: Arc<dyn Storage> = match &settings.database_url {
+        Some(url) => Arc::new(PostgresStorage::connect(url).await?),
+        None => Arc::new(SqliteStorage::open(&settings.data_dir.join("tesseract.db")).await?),
+    };
     let embedder = EmbeddingGemma::new(tesseract_models::Settings {
         directory: settings.data_dir.join("models"),
         onnx_runtime: settings.onnx_runtime.clone(),
         threads: settings.threads,
     });
-    Ok(Tesseract::new(Arc::new(storage), Arc::new(embedder)))
+    Ok(Tesseract::new(storage, Arc::new(embedder)))
 }
 
 /// Other accounts on the machine cannot look inside.

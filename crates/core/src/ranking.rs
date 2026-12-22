@@ -1,27 +1,32 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use crate::{RecordId, Similarity};
+use crate::{RecordId, Similarity, WordMatch};
 
 /// What a record gains by containing every key word of the question.
 ///
 /// Small on purpose: words only settle close calls. A larger bonus gave worse results.
 const WORD_BONUS: f32 = 0.1;
 
-/// Orders records from best to worst. `matches` has the records that contain each key word.
+/// Orders records from best to worst.
 pub fn rank(
     similarities: &[Similarity],
-    matches: &[HashSet<RecordId>],
+    words: &[String],
+    matches: &[WordMatch],
     record_count: u64,
 ) -> Vec<(RecordId, f32)> {
     let mut scores: HashMap<RecordId, f32> =
         similarities.iter().map(|s| (s.record, s.value)).collect();
 
-    let weights: Vec<f32> =
-        matches.iter().map(|records| rarity(records.len(), record_count)).collect();
-    let total: f32 = weights.iter().sum();
-    for (records, weight) in matches.iter().zip(&weights) {
+    let mut records_by_word: HashMap<&str, Vec<RecordId>> =
+        words.iter().map(|word| (word.as_str(), Vec::new())).collect();
+    for WordMatch { word, record } in matches {
+        records_by_word.entry(word).or_default().push(*record);
+    }
+    let weight = |records: &[RecordId]| rarity(records.len(), record_count);
+    let total: f32 = records_by_word.values().map(|records| weight(records)).sum();
+    for records in records_by_word.values() {
         for record in records {
-            *scores.entry(*record).or_default() += WORD_BONUS * weight / total;
+            *scores.entry(*record).or_default() += WORD_BONUS * weight(records) / total;
         }
     }
 
@@ -48,36 +53,41 @@ mod tests {
         Similarity { record, value }
     }
 
-    fn order(ranked: &[(RecordId, f32)]) -> Vec<RecordId> {
-        ranked.iter().map(|(id, _)| *id).collect()
+    /// Ranks for a question with the words "saw" and "4711".
+    fn order<const N: usize>(
+        similarities: &[Similarity],
+        matches: [(&str, RecordId); N],
+    ) -> Vec<RecordId> {
+        let words = ["saw", "4711"].map(str::to_owned);
+        let matches = matches.map(|(word, record)| WordMatch { word: word.to_owned(), record });
+        rank(similarities, &words, &matches, 100).into_iter().map(|(id, _)| id).collect()
     }
 
     #[test]
     fn meaning_decides_when_it_is_clear() {
         let [near, far] = ids();
-        let ranked = rank(&[similar(near, 0.6), similar(far, 0.3)], &[HashSet::from([far])], 2);
-        assert_eq!(order(&ranked), [near, far]);
+        let similarities = [similar(near, 0.6), similar(far, 0.3)];
+        assert_eq!(order(&similarities, [("saw", far), ("4711", far)]), [near, far]);
     }
 
     #[test]
     fn words_settle_close_calls() {
         let [first, second] = ids();
-        let ranked =
-            rank(&[similar(first, 0.45), similar(second, 0.42)], &[HashSet::from([second])], 2);
-        assert_eq!(order(&ranked), [second, first]);
+        let similarities = [similar(first, 0.45), similar(second, 0.42)];
+        assert_eq!(order(&similarities, [("saw", second)]), [second, first]);
     }
 
     #[test]
     fn rare_words_count_more() {
-        let [common, rare, other] = ids();
-        let similarities = [common, rare, other].map(|id| similar(id, 0.4));
-        let matches = [HashSet::from([common, other]), HashSet::from([rare])];
-        assert_eq!(order(&rank(&similarities, &matches, 100))[0], rare);
+        let [rare, common, other] = ids();
+        let similarities = [rare, common, other].map(|id| similar(id, 0.4));
+        let matches = [("4711", rare), ("saw", common), ("saw", other)];
+        assert_eq!(order(&similarities, matches)[0], rare);
     }
 
     #[test]
     fn finds_records_without_a_vector() {
         let [record] = ids();
-        assert_eq!(order(&rank(&[], &[HashSet::from([record])], 1)), [record]);
+        assert_eq!(order(&[], [("saw", record)]), [record]);
     }
 }

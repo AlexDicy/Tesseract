@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use async_trait::async_trait;
 
 use crate::{Membership, Record, RecordId, Result, Role, User, UserId, Workspace, WorkspaceId};
@@ -17,11 +15,26 @@ pub struct Similarity {
     pub value: f32,
 }
 
+/// What a record is found by.
+#[derive(Clone, Copy, Debug)]
+pub struct SearchIndex<'a> {
+    /// Distinct, in lower case and without accents.
+    pub words: &'a [String],
+    pub embedding: Embedding<'a>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WordMatch {
+    pub word: String,
+    pub record: RecordId,
+}
+
 /// Access checks and ranking belong to the core, so that every database behaves the same.
 #[async_trait]
 pub trait Storage: Send + Sync {
     /// Creates a user as the owner of their first workspace.
     async fn create_user(&self, user: &User, workspace: &Workspace) -> Result<()>;
+    /// Ignores case.
     async fn user_by_name(&self, name: &str) -> Result<Option<User>>;
 
     async fn create_workspace(&self, workspace: &Workspace, owner: UserId) -> Result<()>;
@@ -32,14 +45,15 @@ pub trait Storage: Send + Sync {
         &self,
         workspace: WorkspaceId,
         record: &Record,
-        embedding: Embedding<'_>,
+        index: SearchIndex<'_>,
     ) -> Result<()>;
-    /// Returns false if there is no such record.
+    /// Also deletes vectors of other models, which no longer fit the text. Returns false if there
+    /// is no such record.
     async fn update_record(
         &self,
         workspace: WorkspaceId,
         record: &Record,
-        embedding: Embedding<'_>,
+        index: SearchIndex<'_>,
     ) -> Result<bool>;
     /// Returns false if there is no such record.
     async fn delete_record(&self, workspace: WorkspaceId, record: RecordId) -> Result<bool>;
@@ -55,15 +69,17 @@ pub trait Storage: Send + Sync {
         workspace: WorkspaceId,
         question: Embedding<'_>,
     ) -> Result<Vec<Similarity>>;
-    /// For each word, the records that contain it, ignoring case and accents.
-    async fn records_with_words(
+    /// The records that contain any of these words, once for each word.
+    async fn word_matches(
         &self,
         workspace: WorkspaceId,
         words: &[String],
-    ) -> Result<Vec<HashSet<RecordId>>>;
+    ) -> Result<Vec<WordMatch>>;
 
     /// From any workspace.
     async fn records_without_embedding(&self, model: &str, limit: u32) -> Result<Vec<Record>>;
     /// Does nothing if the record is gone.
     async fn set_embedding(&self, record: RecordId, embedding: Embedding<'_>) -> Result<()>;
+    /// Deletes the vectors of every model but this one.
+    async fn delete_other_embeddings(&self, model: &str) -> Result<()>;
 }

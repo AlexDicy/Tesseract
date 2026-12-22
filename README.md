@@ -23,15 +23,18 @@ tesseract save "Claw hammer, storage room, first shelf on the right" --context "
 tesseract search "something hard to smash these nuts"
 ```
 
-`tesseract --help` lists all commands and settings. Everything is kept in the `data` folder unless you set `TESSERACT_DATA_DIR`.
+`tesseract --help` lists all commands and settings. Everything is kept in the `data` folder unless you set `TESSERACT_DATA_DIR`. To use PostgreSQL with [pgvector](https://github.com/pgvector/pgvector) instead of SQLite, set `TESSERACT_DATABASE_URL`.
 
-The command line works directly on the database and does not ask for a password: anyone who can read the data folder can act as any user.
+The command line works directly on the database and does not ask for a password: anyone with access to the database can act as any user.
 
 ## Development
 
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+
+# The storage tests on PostgreSQL. Each test creates its own database and removes it.
+TEST_POSTGRES_URL=postgres://user:password@localhost/postgres cargo test -p tesseract-storage -- --ignored
+
+# Asks the real model the questions in tests/search_quality, and fails if search gets worse.
 cargo test --release --test search_quality -- --ignored --nocapture
 ```
-
-The second line asks the real model the questions in [tests/search_quality](tests/search_quality), and fails if search gets worse.

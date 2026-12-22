@@ -1,14 +1,16 @@
 //! The core and the database together. Meaning is covered by the search quality test.
 
-use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use sqlx::{AssertSqlSafe, PgPool};
 use tempfile::TempDir;
 use tesseract_core::{
-    Draft, Embedder, Error, Record, Result, Role, Tesseract, User, WorkspaceAccess,
+    Draft, Embedder, Error, Record, Result, Role, Storage, Tesseract, User, WorkspaceAccess,
 };
-use tesseract_storage::SqliteStorage;
+use tesseract_storage::{PostgresStorage, SqliteStorage};
+use url::Url;
+use uuid::Uuid;
 
 /// Finds everything equally similar, so that only words make a difference.
 struct SameForAll {
@@ -30,16 +32,80 @@ impl Embedder for SameForAll {
     }
 }
 
-async fn open(directory: &Path, model: &'static str) -> Tesseract {
-    let storage = SqliteStorage::open(&directory.join("test.db")).await.unwrap();
-    Tesseract::new(Arc::new(storage), Arc::new(SameForAll { model }))
+/// An empty database, removed after the test.
+enum TestDatabase {
+    Sqlite(TempDir),
+    Postgres { server: PgPool, name: String },
 }
 
-async fn start() -> (TempDir, Tesseract) {
-    let directory = tempfile::tempdir().unwrap();
-    let tesseract = open(directory.path(), "test").await;
-    (directory, tesseract)
+impl TestDatabase {
+    fn sqlite() -> Self {
+        Self::Sqlite(tempfile::tempdir().unwrap())
+    }
+
+    async fn postgres() -> Self {
+        let server = PgPool::connect(&postgres_url()).await.unwrap();
+        let name = format!("test_{}", Uuid::now_v7().simple());
+        let create = AssertSqlSafe(format!("CREATE DATABASE {name}"));
+        sqlx::query(create).execute(&server).await.unwrap();
+        Self::Postgres { server, name }
+    }
+
+    async fn open(&self, model: &'static str) -> Tesseract {
+        let storage: Arc<dyn Storage> = match self {
+            Self::Sqlite(directory) => {
+                let path = directory.path().join("test.db");
+                Arc::new(SqliteStorage::open(&path).await.unwrap())
+            }
+            Self::Postgres { name, .. } => {
+                let mut url = Url::parse(&postgres_url()).unwrap();
+                url.set_path(name);
+                Arc::new(PostgresStorage::connect(url.as_str()).await.unwrap())
+            }
+        };
+        Tesseract::new(storage, Arc::new(SameForAll { model }))
+    }
+
+    async fn remove(self) {
+        if let Self::Postgres { server, name } = self {
+            let drop = AssertSqlSafe(format!("DROP DATABASE {name} WITH (FORCE)"));
+            sqlx::query(drop).execute(&server).await.unwrap();
+        }
+    }
 }
+
+fn postgres_url() -> String {
+    std::env::var("TEST_POSTGRES_URL").expect("TEST_POSTGRES_URL is set")
+}
+
+macro_rules! test_on_each_database {
+    ($($test:ident),+ $(,)?) => {
+        mod sqlite {
+            $(#[tokio::test]
+            async fn $test() {
+                super::$test(&super::TestDatabase::sqlite()).await;
+            })+
+        }
+
+        mod postgres {
+            $(#[tokio::test]
+            #[ignore = "needs a PostgreSQL server at TEST_POSTGRES_URL"]
+            async fn $test() {
+                let database = super::TestDatabase::postgres().await;
+                super::$test(&database).await;
+                database.remove().await;
+            })+
+        }
+    };
+}
+
+test_on_each_database!(
+    workspaces_are_separate,
+    roles_limit_what_a_member_can_do,
+    words_follow_every_change,
+    a_new_model_gets_new_vectors,
+    refuses_what_it_should_not_store,
+);
 
 async fn user_with_workspace(tesseract: &Tesseract, name: &str) -> (User, WorkspaceAccess) {
     let user = tesseract.create_user(name).await.unwrap();
@@ -57,9 +123,8 @@ async fn best(tesseract: &Tesseract, access: &WorkspaceAccess, question: &str) -
     hits.pop().expect("a record").record
 }
 
-#[tokio::test]
-async fn workspaces_are_separate() {
-    let (_directory, tesseract) = start().await;
+async fn workspaces_are_separate(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
     let (_, ada) = user_with_workspace(&tesseract, "Ada").await;
     let (ben_user, ben) = user_with_workspace(&tesseract, "Ben").await;
     let secret = tesseract.save(&ada, note("Party on Friday")).await.unwrap();
@@ -79,9 +144,8 @@ async fn workspaces_are_separate() {
     assert_eq!(tesseract.record(&ada, secret.id).await.unwrap(), secret);
 }
 
-#[tokio::test]
-async fn roles_limit_what_a_member_can_do() {
-    let (_directory, tesseract) = start().await;
+async fn roles_limit_what_a_member_can_do(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
     let (ada_user, ada) = user_with_workspace(&tesseract, "Ada").await;
     let (ben_user, _) = user_with_workspace(&tesseract, "Ben").await;
     let id = ada.workspace().id;
@@ -105,9 +169,8 @@ async fn roles_limit_what_a_member_can_do() {
     assert!(matches!(demoted, Err(Error::Invalid(_))));
 }
 
-#[tokio::test]
-async fn words_follow_every_change() {
-    let (_directory, tesseract) = start().await;
+async fn words_follow_every_change(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
     let (_, access) = user_with_workspace(&tesseract, "Ada").await;
     let coffee = Draft {
         text: "The good espresso place".to_owned(),
@@ -129,23 +192,24 @@ async fn words_follow_every_change() {
     assert_eq!(best(&tesseract, &access, "tea").await, other);
 }
 
-#[tokio::test]
-async fn a_new_model_gets_new_vectors() {
-    let (directory, old) = start().await;
-    let (user, access) = user_with_workspace(&old, "Ada").await;
+async fn a_new_model_gets_new_vectors(database: &TestDatabase) {
+    let old = database.open("old").await;
+    let (_, access) = user_with_workspace(&old, "Ada").await;
     old.save(&access, note("Spare fuses are in the hall")).await.unwrap();
-    assert_eq!(old.refresh_embeddings().await.unwrap(), 0);
+    // No word in common, so only a vector can find the note.
+    let finds = async |tesseract: &Tesseract| {
+        !tesseract.search(&access, "electricity", 1).await.unwrap().is_empty()
+    };
 
-    let new = open(directory.path(), "better").await;
-    let access = new.open_workspace(&user, access.workspace().id).await.unwrap();
-    assert!(new.search(&access, "electricity", 1).await.unwrap().is_empty());
+    let new = database.open("new").await;
+    assert!(finds(&old).await && !finds(&new).await);
     assert_eq!(new.refresh_embeddings().await.unwrap(), 1);
-    assert_eq!(new.search(&access, "electricity", 1).await.unwrap().len(), 1);
+    assert!(finds(&new).await && !finds(&old).await);
+    assert_eq!(new.refresh_embeddings().await.unwrap(), 0);
 }
 
-#[tokio::test]
-async fn refuses_what_it_should_not_store() {
-    let (_directory, tesseract) = start().await;
+async fn refuses_what_it_should_not_store(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
     let (_, access) = user_with_workspace(&tesseract, "Ada").await;
 
     let phrase = Draft { text: "Backup".to_owned(), context: Some("abandon ".repeat(12)) };

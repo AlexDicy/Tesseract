@@ -1,6 +1,7 @@
 CREATE TABLE users (
-    id   BLOB PRIMARY KEY NOT NULL,
-    name TEXT NOT NULL UNIQUE COLLATE NOCASE
+    id         BLOB PRIMARY KEY NOT NULL,
+    name       TEXT NOT NULL,
+    name_lower TEXT NOT NULL UNIQUE
 ) STRICT;
 
 CREATE TABLE workspaces (
@@ -13,12 +14,10 @@ CREATE TABLE memberships (
     workspace_id BLOB NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     role         TEXT NOT NULL CHECK (role IN ('reader', 'editor', 'owner')),
     PRIMARY KEY (user_id, workspace_id)
-) STRICT, WITHOUT ROWID;
+) STRICT;
 
--- SQLite may renumber rows without an explicit number, which would mix up record_words.
 CREATE TABLE records (
-    number       INTEGER PRIMARY KEY,
-    id           BLOB NOT NULL UNIQUE,
+    id           BLOB PRIMARY KEY NOT NULL,
     workspace_id BLOB NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     text         TEXT NOT NULL,
     context      TEXT,
@@ -28,32 +27,19 @@ CREATE TABLE records (
 
 CREATE INDEX records_by_workspace ON records (workspace_id, id);
 
-CREATE TABLE embeddings (
-    record_id BLOB PRIMARY KEY NOT NULL REFERENCES records (id) ON DELETE CASCADE,
-    model     TEXT NOT NULL,
-    vector    BLOB NOT NULL
+CREATE TABLE record_words (
+    workspace_id BLOB NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    word         TEXT NOT NULL,
+    record_id    BLOB NOT NULL REFERENCES records (id) ON DELETE CASCADE,
+    PRIMARY KEY (workspace_id, word, record_id)
 ) STRICT;
 
--- Reads the text from records. The triggers keep it up to date.
-CREATE VIRTUAL TABLE record_words USING fts5 (
-    text,
-    context,
-    content = 'records',
-    content_rowid = 'number',
-    tokenize = 'unicode61 remove_diacritics 2'
-);
+CREATE INDEX record_words_by_record ON record_words (record_id);
 
-CREATE TRIGGER record_words_insert AFTER INSERT ON records BEGIN
-    INSERT INTO record_words (rowid, text, context) VALUES (new.number, new.text, new.context);
-END;
-
-CREATE TRIGGER record_words_delete AFTER DELETE ON records BEGIN
-    INSERT INTO record_words (record_words, rowid, text, context)
-    VALUES ('delete', old.number, old.text, old.context);
-END;
-
-CREATE TRIGGER record_words_update AFTER UPDATE OF text, context ON records BEGIN
-    INSERT INTO record_words (record_words, rowid, text, context)
-    VALUES ('delete', old.number, old.text, old.context);
-    INSERT INTO record_words (rowid, text, context) VALUES (new.number, new.text, new.context);
-END;
+-- A record has vectors of two models while the model is being changed.
+CREATE TABLE embeddings (
+    record_id BLOB NOT NULL REFERENCES records (id) ON DELETE CASCADE,
+    model     TEXT NOT NULL,
+    vector    BLOB NOT NULL,
+    PRIMARY KEY (record_id, model)
+) STRICT;

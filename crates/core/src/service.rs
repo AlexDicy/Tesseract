@@ -5,10 +5,10 @@ use time::OffsetDateTime;
 
 use crate::ranking::rank;
 use crate::secrets::find_secret;
-use crate::words::key_words;
+use crate::words::{key_words, words};
 use crate::{
     Draft, Embedder, Embedding, Error, Membership, Record, RecordId, Result, Role, SearchHit,
-    Storage, User, UserId, Workspace, WorkspaceAccess, WorkspaceId,
+    SearchIndex, Storage, User, UserId, Workspace, WorkspaceAccess, WorkspaceId,
 };
 
 const FIRST_WORKSPACE: &str = "Personal";
@@ -89,8 +89,11 @@ impl Tesseract {
             created_at: now,
             updated_at: now,
         };
-        let vector = self.embedder.embed_record(&searchable_text(&record)).await?;
-        self.storage.insert_record(access.id(), &record, self.embedding(&vector)).await?;
+        let text = searchable_text(&record);
+        let words = Vec::from_iter(words(&text));
+        let vector = self.embedder.embed_record(&text).await?;
+        let index = SearchIndex { words: &words, embedding: self.embedding(&vector) };
+        self.storage.insert_record(access.id(), &record, index).await?;
         Ok(record)
     }
 
@@ -108,9 +111,11 @@ impl Tesseract {
             updated_at: now(),
             ..self.record(access, id).await?
         };
-        let vector = self.embedder.embed_record(&searchable_text(&record)).await?;
-        let updated =
-            self.storage.update_record(access.id(), &record, self.embedding(&vector)).await?;
+        let text = searchable_text(&record);
+        let words = Vec::from_iter(words(&text));
+        let vector = self.embedder.embed_record(&text).await?;
+        let index = SearchIndex { words: &words, embedding: self.embedding(&vector) };
+        let updated = self.storage.update_record(access.id(), &record, index).await?;
         updated.then_some(record).ok_or(Error::NotFound("record"))
     }
 
@@ -140,10 +145,11 @@ impl Tesseract {
         let question = valid_text(question, "the question is empty")?;
         let vector = self.embedder.embed_question(question).await?;
         let similarities = self.storage.similarities(access.id(), self.embedding(&vector)).await?;
-        let matches = self.storage.records_with_words(access.id(), &key_words(question)).await?;
+        let words = key_words(question);
+        let matches = self.storage.word_matches(access.id(), &words).await?;
         let record_count = self.storage.count_records(access.id()).await?;
 
-        let mut best = rank(&similarities, &matches, record_count);
+        let mut best = rank(&similarities, &words, &matches, record_count);
         best.truncate(limit);
 
         let ids: Vec<RecordId> = best.iter().map(|(id, _)| *id).collect();
@@ -159,7 +165,9 @@ impl Tesseract {
             .collect())
     }
 
-    /// Calculates missing vectors, such as after changing the model, and returns how many.
+    /// Moves every record to the current model, and returns how many needed a new vector.
+    ///
+    /// Can be interrupted and started again. The old vectors stay until the new ones are complete.
     pub async fn refresh_embeddings(&self) -> Result<usize> {
         let mut refreshed = 0;
         loop {
@@ -168,6 +176,7 @@ impl Tesseract {
                 .records_without_embedding(self.embedder.model(), REFRESH_BATCH)
                 .await?;
             if records.is_empty() {
+                self.storage.delete_other_embeddings(self.embedder.model()).await?;
                 return Ok(refreshed);
             }
             for record in &records {
@@ -221,6 +230,10 @@ fn valid_draft(draft: Draft) -> Result<Draft> {
         return Err(Error::Invalid("text and context are longer than 6,000 characters together"));
     }
     for part in [Some(&text), context.as_ref()].into_iter().flatten() {
+        if part.contains('\0') {
+            // PostgreSQL cannot store it.
+            return Err(Error::Invalid("the text contains an invalid character"));
+        }
         if let Some(kind) = find_secret(part) {
             return Err(Error::ContainsSecret(kind));
         }

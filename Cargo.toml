@@ -18,10 +18,11 @@ anyhow = "1"
 async-trait = "0.1"
 bip39 = { version = "3", features = ["italian"] }
 clap = { version = "4", features = ["derive", "env"] }
+pgvector = { version = "0.4", features = ["sqlx"] }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
-sqlx = { version = "0.9", default-features = false, features = ["macros", "migrate", "runtime-tokio", "sqlite", "time", "uuid"] }
+sqlx = { version = "0.9", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "sqlite", "time", "tls-rustls-aws-lc-rs-native-roots", "uuid"] }
 tempfile = "3"
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "macros"] }
@@ -29,6 +30,8 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 tokenizers = { version = "1", default-features = false, features = ["bpe", "convert", "normalizers"] }
 toml = "1"
 ureq = { version = "3", default-features = false, features = ["platform-verifier", "rustls"] }
+unicode-normalization = "0.1"
+url = "2"
 uuid = { version = "1", features = ["v7"] }
 
 # Pinned: both are young, and a new version may change results or file formats.

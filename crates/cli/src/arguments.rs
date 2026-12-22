@@ -15,9 +15,12 @@ pub struct Arguments {
 
 #[derive(Args)]
 pub struct Settings {
-    /// Folder for the database and the model
+    /// Folder for the SQLite database and the model
     #[arg(long, env = "TESSERACT_DATA_DIR", default_value = "data", global = true)]
     pub data_dir: PathBuf,
+    /// A PostgreSQL database with pgvector, instead of SQLite in the data folder
+    #[arg(long, env = "TESSERACT_DATABASE_URL", hide_env_values = true, global = true)]
+    pub database_url: Option<String>,
     /// The ONNX Runtime library
     #[arg(long, env = "ORT_DYLIB_PATH", default_value = "libonnxruntime.so", global = true)]
     pub onnx_runtime: PathBuf,

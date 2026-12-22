@@ -18,4 +18,4 @@ pub use model::{
 };
 pub use secrets::SecretKind;
 pub use service::Tesseract;
-pub use storage::{Embedding, Similarity, Storage};
+pub use storage::{Embedding, SearchIndex, Similarity, Storage, WordMatch};

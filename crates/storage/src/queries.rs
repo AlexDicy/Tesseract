@@ -1,0 +1,364 @@
+use async_trait::async_trait;
+use sqlx::{FromRow, QueryBuilder, Row as _};
+use tesseract_core::{
+    Embedding, Error, Membership, Record, RecordId, Result, Role, SearchIndex, Similarity, Storage,
+    User, UserId, WordMatch, Workspace, WorkspaceId,
+};
+use uuid::Uuid;
+
+use super::{Connection, Database, Row, SIMILARITIES, Store, vector_value};
+
+/// Databases limit the number of values in one query.
+const MAX_VALUES: usize = 1_000;
+
+#[async_trait]
+impl Storage for Store {
+    async fn create_user(&self, user: &User, workspace: &Workspace) -> Result<()> {
+        let mut transaction = self.pool.begin().await.map_err(Error::storage)?;
+        sqlx::query("INSERT INTO users (id, name, name_lower) VALUES ($1, $2, $3)")
+            .bind(user.id.0)
+            .bind(&user.name)
+            .bind(user.name.to_lowercase())
+            .execute(&mut *transaction)
+            .await
+            .map_err(|error| match error.as_database_error() {
+                Some(cause) if cause.is_unique_violation() => Error::AlreadyExists("user"),
+                _ => Error::storage(error),
+            })?;
+        insert_workspace(&mut transaction, workspace, user.id).await?;
+        transaction.commit().await.map_err(Error::storage)
+    }
+
+    async fn user_by_name(&self, name: &str) -> Result<Option<User>> {
+        let row: Option<(Uuid, String)> =
+            sqlx::query_as("SELECT id, name FROM users WHERE name_lower = $1")
+                .bind(name.to_lowercase())
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(Error::storage)?;
+        Ok(row.map(|(id, name)| User { id: UserId(id), name }))
+    }
+
+    async fn create_workspace(&self, workspace: &Workspace, owner: UserId) -> Result<()> {
+        let mut transaction = self.pool.begin().await.map_err(Error::storage)?;
+        insert_workspace(&mut transaction, workspace, owner).await?;
+        transaction.commit().await.map_err(Error::storage)
+    }
+
+    async fn memberships(&self, user: UserId) -> Result<Vec<Membership>> {
+        let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
+            "SELECT workspaces.id, workspaces.name, memberships.role
+             FROM memberships JOIN workspaces ON workspaces.id = memberships.workspace_id
+             WHERE memberships.user_id = $1
+             ORDER BY workspaces.id",
+        )
+        .bind(user.0)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Error::storage)?;
+        rows.into_iter()
+            .map(|(id, name, role)| {
+                let workspace = Workspace { id: WorkspaceId(id), name };
+                Ok(Membership { workspace, role: role_from_name(&role)? })
+            })
+            .collect()
+    }
+
+    async fn set_role(&self, workspace: WorkspaceId, user: UserId, role: Role) -> Result<()> {
+        let mut connection = self.pool.acquire().await.map_err(Error::storage)?;
+        upsert_role(&mut connection, workspace, user, role).await
+    }
+
+    async fn insert_record(
+        &self,
+        workspace: WorkspaceId,
+        record: &Record,
+        index: SearchIndex<'_>,
+    ) -> Result<()> {
+        let mut transaction = self.pool.begin().await.map_err(Error::storage)?;
+        sqlx::query(
+            "INSERT INTO records (id, workspace_id, text, context, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(record.id.0)
+        .bind(workspace.0)
+        .bind(&record.text)
+        .bind(&record.context)
+        .bind(record.created_at)
+        .bind(record.updated_at)
+        .execute(&mut *transaction)
+        .await
+        .map_err(Error::storage)?;
+        insert_words(&mut transaction, workspace, record.id, index.words).await?;
+        upsert_embedding(&mut transaction, record.id, index.embedding).await?;
+        transaction.commit().await.map_err(Error::storage)
+    }
+
+    async fn update_record(
+        &self,
+        workspace: WorkspaceId,
+        record: &Record,
+        index: SearchIndex<'_>,
+    ) -> Result<bool> {
+        let mut transaction = self.pool.begin().await.map_err(Error::storage)?;
+        let result = sqlx::query(
+            "UPDATE records SET text = $1, context = $2, updated_at = $3
+             WHERE id = $4 AND workspace_id = $5",
+        )
+        .bind(&record.text)
+        .bind(&record.context)
+        .bind(record.updated_at)
+        .bind(record.id.0)
+        .bind(workspace.0)
+        .execute(&mut *transaction)
+        .await
+        .map_err(Error::storage)?;
+        if result.rows_affected() == 0 {
+            return Ok(false);
+        }
+        for outdated in [
+            "DELETE FROM record_words WHERE record_id = $1",
+            "DELETE FROM embeddings WHERE record_id = $1",
+        ] {
+            sqlx::query(outdated)
+                .bind(record.id.0)
+                .execute(&mut *transaction)
+                .await
+                .map_err(Error::storage)?;
+        }
+        insert_words(&mut transaction, workspace, record.id, index.words).await?;
+        upsert_embedding(&mut transaction, record.id, index.embedding).await?;
+        transaction.commit().await.map_err(Error::storage)?;
+        Ok(true)
+    }
+
+    async fn delete_record(&self, workspace: WorkspaceId, record: RecordId) -> Result<bool> {
+        let result = sqlx::query("DELETE FROM records WHERE id = $1 AND workspace_id = $2")
+            .bind(record.0)
+            .bind(workspace.0)
+            .execute(&self.pool)
+            .await
+            .map_err(Error::storage)?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    async fn records(&self, workspace: WorkspaceId, ids: &[RecordId]) -> Result<Vec<Record>> {
+        let mut records = Vec::with_capacity(ids.len());
+        for ids in ids.chunks(MAX_VALUES) {
+            let mut query = QueryBuilder::<Database>::new(
+                "SELECT id, text, context, created_at, updated_at FROM records
+                 WHERE workspace_id = ",
+            );
+            query.push_bind(workspace.0).push(" AND id IN (");
+            let mut list = query.separated(", ");
+            for id in ids {
+                list.push_bind(id.0);
+            }
+            query.push(")");
+            let rows: Vec<RecordRow> =
+                query.build_query_as().fetch_all(&self.pool).await.map_err(Error::storage)?;
+            records.extend(rows.into_iter().map(|row| row.0));
+        }
+        Ok(records)
+    }
+
+    async fn recent_records(&self, workspace: WorkspaceId, limit: u32) -> Result<Vec<Record>> {
+        // Ids sort by creation time.
+        let rows: Vec<RecordRow> = sqlx::query_as(
+            "SELECT id, text, context, created_at, updated_at FROM records
+             WHERE workspace_id = $1 ORDER BY id DESC LIMIT $2",
+        )
+        .bind(workspace.0)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Error::storage)?;
+        Ok(rows.into_iter().map(|row| row.0).collect())
+    }
+
+    async fn count_records(&self, workspace: WorkspaceId) -> Result<u64> {
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM records WHERE workspace_id = $1")
+            .bind(workspace.0)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(Error::storage)?;
+        Ok(count.unsigned_abs())
+    }
+
+    async fn similarities(
+        &self,
+        workspace: WorkspaceId,
+        question: Embedding<'_>,
+    ) -> Result<Vec<Similarity>> {
+        let rows: Vec<(Uuid, f64)> = sqlx::query_as(SIMILARITIES)
+            .bind(vector_value(question.vector))
+            .bind(workspace.0)
+            .bind(question.model)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(Error::storage)?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, value)| Similarity { record: RecordId(id), value: value as f32 })
+            .collect())
+    }
+
+    async fn word_matches(
+        &self,
+        workspace: WorkspaceId,
+        words: &[String],
+    ) -> Result<Vec<WordMatch>> {
+        let mut matches = Vec::new();
+        for words in words.chunks(MAX_VALUES) {
+            let mut query = QueryBuilder::<Database>::new(
+                "SELECT word, record_id FROM record_words WHERE workspace_id = ",
+            );
+            query.push_bind(workspace.0).push(" AND word IN (");
+            let mut list = query.separated(", ");
+            for word in words {
+                list.push_bind(word);
+            }
+            query.push(")");
+            let rows: Vec<(String, Uuid)> =
+                query.build_query_as().fetch_all(&self.pool).await.map_err(Error::storage)?;
+            matches.extend(
+                rows.into_iter().map(|(word, id)| WordMatch { word, record: RecordId(id) }),
+            );
+        }
+        Ok(matches)
+    }
+
+    async fn records_without_embedding(&self, model: &str, limit: u32) -> Result<Vec<Record>> {
+        let rows: Vec<RecordRow> = sqlx::query_as(
+            "SELECT id, text, context, created_at, updated_at FROM records
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM embeddings
+                 WHERE embeddings.record_id = records.id AND embeddings.model = $1
+             )
+             LIMIT $2",
+        )
+        .bind(model)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Error::storage)?;
+        Ok(rows.into_iter().map(|row| row.0).collect())
+    }
+
+    async fn set_embedding(&self, record: RecordId, embedding: Embedding<'_>) -> Result<()> {
+        let mut connection = self.pool.acquire().await.map_err(Error::storage)?;
+        upsert_embedding(&mut connection, record, embedding).await
+    }
+
+    async fn delete_other_embeddings(&self, model: &str) -> Result<()> {
+        sqlx::query("DELETE FROM embeddings WHERE model <> $1")
+            .bind(model)
+            .execute(&self.pool)
+            .await
+            .map_err(Error::storage)?;
+        Ok(())
+    }
+}
+
+async fn insert_workspace(
+    connection: &mut Connection,
+    workspace: &Workspace,
+    owner: UserId,
+) -> Result<()> {
+    sqlx::query("INSERT INTO workspaces (id, name) VALUES ($1, $2)")
+        .bind(workspace.id.0)
+        .bind(&workspace.name)
+        .execute(&mut *connection)
+        .await
+        .map_err(Error::storage)?;
+    upsert_role(connection, workspace.id, owner, Role::Owner).await
+}
+
+async fn upsert_role(
+    connection: &mut Connection,
+    workspace: WorkspaceId,
+    user: UserId,
+    role: Role,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO memberships (user_id, workspace_id, role) VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, workspace_id) DO UPDATE SET role = excluded.role",
+    )
+    .bind(user.0)
+    .bind(workspace.0)
+    .bind(role_name(role))
+    .execute(connection)
+    .await
+    .map_err(Error::storage)?;
+    Ok(())
+}
+
+async fn insert_words(
+    connection: &mut Connection,
+    workspace: WorkspaceId,
+    record: RecordId,
+    words: &[String],
+) -> Result<()> {
+    for words in words.chunks(MAX_VALUES) {
+        QueryBuilder::<Database>::new("INSERT INTO record_words (workspace_id, word, record_id) ")
+            .push_values(words, |mut row, word| {
+                row.push_bind(workspace.0).push_bind(word).push_bind(record.0);
+            })
+            .build()
+            .execute(&mut *connection)
+            .await
+            .map_err(Error::storage)?;
+    }
+    Ok(())
+}
+
+/// Does nothing if the record was deleted in the meantime.
+async fn upsert_embedding(
+    connection: &mut Connection,
+    record: RecordId,
+    embedding: Embedding<'_>,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO embeddings (record_id, model, vector)
+         SELECT id, $1, $2 FROM records WHERE id = $3
+         ON CONFLICT (record_id, model) DO UPDATE SET vector = excluded.vector",
+    )
+    .bind(embedding.model)
+    .bind(vector_value(embedding.vector))
+    .bind(record.0)
+    .execute(connection)
+    .await
+    .map_err(Error::storage)?;
+    Ok(())
+}
+
+struct RecordRow(Record);
+
+impl FromRow<'_, Row> for RecordRow {
+    fn from_row(row: &Row) -> sqlx::Result<Self> {
+        Ok(Self(Record {
+            id: RecordId(row.try_get("id")?),
+            text: row.try_get("text")?,
+            context: row.try_get("context")?,
+            created_at: row.try_get("created_at")?,
+            updated_at: row.try_get("updated_at")?,
+        }))
+    }
+}
+
+fn role_name(role: Role) -> &'static str {
+    match role {
+        Role::Reader => "reader",
+        Role::Editor => "editor",
+        Role::Owner => "owner",
+    }
+}
+
+fn role_from_name(name: &str) -> Result<Role> {
+    match name {
+        "reader" => Ok(Role::Reader),
+        "editor" => Ok(Role::Editor),
+        "owner" => Ok(Role::Owner),
+        _ => Err(Error::storage(format!("unknown role: {name}"))),
+    }
+}
