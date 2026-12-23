@@ -136,6 +136,14 @@ pub struct NewItem {
     limit: Option<u32>,
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct NewNote {
+    text: String,
+    /// 10 if left out
+    #[schema(minimum = 1, maximum = 100)]
+    limit: Option<u32>,
+}
+
 /// Best first
 #[derive(Serialize, ToSchema)]
 pub struct SearchResult {
@@ -206,6 +214,8 @@ pub async fn read(
 }
 
 /// Replace a record
+///
+/// What it said before is kept as a version.
 #[utoipa::path(put, path = "/api/workspaces/{workspace_id}/records/{record_id}", tag = "records",
     params(("workspace_id" = Uuid, Path), ("record_id" = Uuid, Path)),
     request_body = Draft,
@@ -299,6 +309,21 @@ pub async fn similar_items(
 ) -> Result<Json<SearchResult>> {
     let accesses = tesseract.open_workspaces(&session.user).await?;
     Ok(Json(tesseract.similar_items(&accesses, &name, hit_limit(limit)).await?.into()))
+}
+
+/// Find the notes in all of your workspaces that may be about the same thing as a new one
+///
+/// So that an outdated note can be updated. Empty if all of them are clearly about something else.
+#[utoipa::path(post, path = "/api/similar-notes", tag = "records",
+    request_body = NewNote,
+    responses((status = OK, body = SearchResult)))]
+pub async fn similar_notes(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+    Body(NewNote { text, limit }): Body<NewNote>,
+) -> Result<Json<SearchResult>> {
+    let accesses = tesseract.open_workspaces(&session.user).await?;
+    Ok(Json(tesseract.similar_notes(&accesses, &text, hit_limit(limit)).await?.into()))
 }
 
 async fn find(

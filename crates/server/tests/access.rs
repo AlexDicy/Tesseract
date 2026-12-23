@@ -115,6 +115,8 @@ async fn other_workspaces_do_not_exist(database: &TestDatabase) {
         assert_eq!(answer.body["message"], "workspace not found", "{method} {path}");
     }
 
+    assert_eq!(ben.get(&format!("/api/places/{place}")).await.code(), "not_found");
+
     // Nor can they be named next to one's own.
     let own = format!("/api/workspaces/{}", bens_workspace.as_str().unwrap());
     let note = json!({ "id": RecordId::generate().to_string(), "text": "No party" });

@@ -4,7 +4,7 @@ import { beforeEach, expect, test } from "vitest"
 
 import type { Place } from "@/api/types"
 import { openPage } from "@/testing/open-page"
-import { FAMILY, failure, note, server } from "@/testing/server"
+import { FAMILY, failure, note, PERSONAL, server, SHED } from "@/testing/server"
 
 const PLACES: Place[] = [
   { id: "house", name: "House", parent_id: null, has_location: false },
@@ -16,6 +16,9 @@ const PLACES: Place[] = [
 beforeEach(() => {
   server.use(
     http.get("/api/workspaces/:workspace/places", () => HttpResponse.json(PLACES)),
+    http.get("/api/workspaces/:workspace/item-counts", () =>
+      HttpResponse.json([{ place_id: "house", items: 1 }]),
+    ),
     http.get("/api/workspaces/:workspace/records", ({ request }) => {
       const isHere = new URL(request.url).searchParams.get("place_id") === "cellar"
       const jam = { ...note("1", "Jam"), stock: [{ count: 3, place_id: "shelf" }] }
@@ -26,12 +29,42 @@ beforeEach(() => {
 
 test("shows what is in a place and in the places inside it", async () => {
   const { user, path } = await openPage("/places")
-  await user.click(await screen.findByRole("link", { name: "House" }))
-  await user.click(await screen.findByRole("link", { name: "Cellar" }))
-  expect(path()).toBe("/places/cellar")
-  expect(await screen.findByRole("link", { name: /Jam/ })).toHaveTextContent(
-    "3 in House › Cellar › Shelf",
+  expect(await screen.findByRole("link", { name: /Shed.*No items/ })).toBeVisible()
+  await user.click(screen.getByRole("link", { name: /House.*1 item/ }))
+  await user.click(await screen.findByRole("link", { name: /Cellar/ }))
+  expect(path()).toBe("/workspaces/w1/places/cellar")
+  expect(await screen.findByRole("link", { name: /Jam/ })).toHaveTextContent("3 in Shelf")
+  await user.click(screen.getByRole("link", { name: "House" }))
+  expect(path()).toBe("/workspaces/w1/places/house")
+})
+
+test("saves a new item in the place, also in another workspace", async () => {
+  const stock = [{ count: 1, place_id: "cellar" }]
+  let saved: unknown
+  server.use(
+    http.get("/api/workspaces", () => HttpResponse.json([PERSONAL, SHED])),
+    http.post("/api/workspaces/w3/records", async ({ request }) => {
+      saved = await request.json()
+      return HttpResponse.json({ ...note("2", "Drill"), stock })
+    }),
   )
+  const { user } = await openPage("/workspaces/w3/places/cellar")
+  await user.click(await screen.findByRole("link", { name: "New item here" }))
+  expect(await screen.findByRole("button", { name: "House › Cellar" })).toBeVisible()
+  await user.type(screen.getByLabelText("Name"), "Drill")
+  await user.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(saved).toMatchObject({ text: "Drill", stock }))
+})
+
+test("finds the workspace of a place", async () => {
+  server.use(
+    http.get("/api/places/cellar", () => HttpResponse.json({ ...PLACES[1], workspace_id: "w3" })),
+    http.get("/api/places/gone", () => failure("not_found", 404)),
+  )
+  const { path } = await openPage("/places/cellar")
+  await waitFor(() => expect(path()).toBe("/workspaces/w3/places/cellar"))
+  await openPage("/places/gone")
+  expect(await screen.findByText(/This place was removed/)).toBeVisible()
 })
 
 test("moves a place, but never into itself", async () => {
@@ -42,8 +75,8 @@ test("moves a place, but never into itself", async () => {
       return HttpResponse.json(PLACES[1])
     }),
   )
-  const { user } = await openPage("/places/cellar")
-  const inside = await screen.findByLabelText("Inside")
+  const user = await editCellar()
+  const inside = screen.getByLabelText("Inside")
   const options = within(inside).getAllByRole("option")
   expect(options.map((option) => option.textContent?.trim())).toEqual([
     "Nothing else",
@@ -57,15 +90,25 @@ test("moves a place, but never into itself", async () => {
 
 test("says why a place can't be removed", async () => {
   server.use(http.delete("/api/workspaces/w1/places/cellar", () => failure("place_not_empty", 409)))
-  const { user } = await openPage("/places/cellar")
-  await user.click(await screen.findByRole("button", { name: "Remove" }))
-  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }))
+  const user = await editCellar()
+  await user.click(screen.getByRole("button", { name: "Remove" }))
+  const question = screen.getByRole("dialog", { name: "Remove Cellar?" })
+  await user.click(within(question).getByRole("button", { name: "Remove" }))
   expect(await screen.findByRole("alert")).toHaveTextContent("still things in this place")
 })
 
 test("readers can only look", async () => {
   server.use(http.get("/api/workspaces", () => HttpResponse.json([FAMILY])))
-  await openPage("/places/cellar")
+  const { user } = await openPage("/workspaces/w2/places/cellar")
   expect(await screen.findByRole("link", { name: /Jam/ })).toBeVisible()
-  expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+  expect(screen.queryByRole("link", { name: "New item here" })).not.toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: "More actions" }))
+  expect(screen.queryByRole("button", { name: "Edit place…" })).not.toBeInTheDocument()
 })
+
+async function editCellar() {
+  const { user } = await openPage("/workspaces/w1/places/cellar")
+  await user.click(await screen.findByRole("button", { name: "More actions" }))
+  await user.click(screen.getByRole("button", { name: "Edit place…" }))
+  return user
+}

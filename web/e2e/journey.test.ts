@@ -38,6 +38,28 @@ test("saves a note, finds it by its meaning, changes, deletes and restores it", 
   await expect(page.getByLabel("Note", { exact: true })).toHaveValue("Claw hammer, garage")
 })
 
+test("updates a saved note while writing about the same thing, and restores it", async ({
+  page,
+}) => {
+  await save(page, "The spare keys are with the neighbour on the second floor")
+  await page.getByRole("link", { name: "New note" }).click()
+  const newText = "The neighbour moved out, the spare keys are with my sister"
+  await page.getByLabel("Note", { exact: true }).fill(newText)
+  await page.getByRole("button", { name: "Update this note" }).click()
+  const dialog = page.getByRole("dialog", { name: "Update this note" })
+  await dialog.getByRole("button", { name: "Use the new text" }).click()
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByLabel("Note", { exact: true })).toHaveValue(newText)
+
+  await page.getByRole("button", { name: "More actions" }).click()
+  await page.getByRole("button", { name: "Earlier versions" }).click()
+  await page.getByRole("button", { name: "Restore this version" }).click()
+  await expect(page.getByLabel("Note", { exact: true })).toHaveValue(/second floor/)
+  await page.getByRole("button", { name: "Back" }).click()
+  await expect(page.getByRole("listitem")).toHaveCount(1)
+})
+
 test("finds an item by what it is for, and adds more of it", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"])
   await context.setGeolocation({ latitude: 10, longitude: 20 })
@@ -79,6 +101,33 @@ test("finds an item by what it is for, and adds more of it", async ({ page, cont
   await page.getByRole("button", { name: "Back" }).click()
   await expect(result).toHaveCount(1)
   await expect(result).toContainText("3 in House › Storage room")
+})
+
+test("opens a place with its label after signing in, and adds an item", async ({ page }) => {
+  await page.getByRole("link", { name: "Places" }).click()
+  await page.getByLabel("New place").fill("Box of cables")
+  await page.getByRole("button", { name: "Add" }).click()
+  await page.getByRole("link", { name: "Box of cables" }).click()
+  await page.getByRole("button", { name: "More actions" }).click()
+  await page.getByRole("button", { name: "Print labels…" }).click()
+  const label = page.locator(".label-sheets svg")
+  const address = await label.getAttribute("aria-label")
+  await page.emulateMedia({ media: "print" })
+  await expect(label).toBeVisible()
+  await expect(page.getByRole("heading")).toBeHidden()
+  await page.emulateMedia({ media: null })
+
+  await page.goto("/settings")
+  await page.getByRole("button", { name: "Sign out" }).click()
+  await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible()
+  await page.goto(address!)
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click()
+  await page.getByRole("link", { name: "New item here" }).click()
+  await page.getByLabel("Name").fill("HDMI cable")
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("heading", { name: "Box of cables" })).toBeVisible()
+  await expect(page.getByRole("listitem")).toContainText("HDMI cable")
+  await expect(page.getByRole("listitem")).toContainText("1 here")
 })
 
 test("changes the name, signs out, and in again with the passkey", async ({ page }) => {

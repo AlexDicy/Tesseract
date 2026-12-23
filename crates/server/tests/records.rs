@@ -66,6 +66,32 @@ async fn a_note_can_be_saved_found_changed_deleted_and_restored() {
 }
 
 #[tokio::test]
+async fn an_existing_note_can_be_updated_and_returned_to_an_earlier_version() {
+    let database = TestDatabase::sqlite();
+    let (mut browser, workspace) = signed_in(&database).await;
+    let records = format!("{workspace}/records");
+    let saved = browser.post(&records, note("The ladder is in the garage")).await.ok();
+
+    let new = json!({ "text": "Lent the ladder to Tom" });
+    let similar = browser.post("/api/similar-notes", new.clone()).await.ok();
+    assert_eq!(similar["records"], json!([saved]));
+    let record = format!("{records}/{}", saved["id"].as_str().unwrap());
+    browser.put(&record, new).await.ok();
+
+    let versions = browser.get(&format!("{record}/versions")).await.ok();
+    let earlier = json!({
+        "id": versions[0]["id"],
+        "text": saved["text"],
+        "context": null,
+        "stock": [],
+        "saved_at": saved["updated_at"],
+    });
+    assert_eq!(versions, json!([earlier]));
+    let restore = format!("{record}/versions/{}/restore", versions[0]["id"].as_str().unwrap());
+    assert_eq!(browser.post(&restore, json!({})).await.ok()["text"], saved["text"]);
+}
+
+#[tokio::test]
 async fn a_note_is_found_from_every_workspace_and_can_move() {
     let database = TestDatabase::sqlite();
     let (mut browser, personal) = signed_in(&database).await;

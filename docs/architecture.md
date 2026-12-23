@@ -70,6 +70,7 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 | `workspaces` | Separate collections, each with its own records, places and photos |
 | `memberships` | Who can use which workspace, as owner, editor or reader |
 | `records` | Every note and item: the text or name, its context and dates, and when it was moved to the trash |
+| `record_versions` | What a record said before each change |
 | `places` | Places inside places, such as a house > storage room > first shelf on the right. A house can have coordinates |
 | `stock` | How many of an item are in each place. A record with stock is an item |
 | `photos` | The record that a photo belongs to, and whether its upload has finished and its codes were read. The photo itself is in a folder |
@@ -117,6 +118,10 @@ Sessions are kept in the database, end after 90 days without use, and can be end
 
 When you add a house, you can say that you are there now. From then on, the web page asks the browser for your location when you add an item, and suggests the known house within a kilometre. You then pick the room and shelf, or add new ones. Choosing the house by hand always works too.
 
+**Browsing.** Opening a place shows what is directly inside it, how many items each of those has, and all items in it at any depth. An item added from there is already in that place.
+
+**Labels.** A printed label has the name of a box, shelf or other place, and a QR code that opens it: scan it with the phone's camera to see what is inside or to add something. The code holds only the address of the install and the id of the place, `/places/{id}`. So it keeps working when the place is renamed or moved, and tells a stranger nothing, because the page asks them to sign in and then says that there is no such place. It stops working if the install changes its address. Labels are made in the browser, for common label sheets or plain paper.
+
 A place can be renamed, or moved with everything in it, such as a toolbox that goes to another room. It can only be removed when it is empty.
 
 **Why the browser and not the photo?** Phones often remove the location from a photo before a web page receives it. Android's [photo picker strips it](https://www.androidauthority.com/android-photo-picker-location-3683074/), and iPhones leave it out unless you [choose to include it](https://bugs.webkit.org/show_bug.cgi?id=257534) when picking the photo. If a photo does contain a location, Tesseract suggests the house at that location instead.
@@ -141,6 +146,16 @@ A place can be renamed, or moved with everything in it, such as a toolbox that g
 The confirmation matters because a model can misread a photo, and a wrong count or name would be trusted later. Without a photo describer, you type the name and context yourself and everything else works the same.
 
 **A photo** is kept exactly as it was uploaded, next to two smaller copies for the page, which are upright and contain nothing but the picture. JPEG, PNG and WebP work, up to 40 MB. A photo that belongs to no record is deleted a week after its upload, so a photo that you remove may stay on the disk until then.
+
+**New information about a saved note** should change that note, because search could otherwise show the outdated one first. While you write, the page shows the closest notes. "Update this note" opens one next to your new text. Nothing is merged by itself: Tesseract can tell that two notes are similar, but not which one is right.
+
+**Earlier versions** make every change safe, also one by an AI app. When the text, context or stock changes, the record keeps what it said before, with the date.
+
+- Restoring a version is a change too, so nothing gets lost by it.
+- Search never finds versions.
+- They belong to the record: they move to another workspace with it, stay with it in the trash, and are deleted with it for good.
+- They hold no photos. Restoring one leaves the photos as they are.
+- A version knows the names of its places. A place that was removed since is added again when the version is restored.
 
 ## Codes in photos
 
@@ -172,6 +187,8 @@ Photos of a record that is gone for good are deleted like other unused ones. The
 4. Add a larger bonus to items if the names of their places match. The vectors leave places out, so renaming or moving a place takes effect at once. In our tests this found the right item for 10 of 11 questions about a place, and changed nothing for the others.
 5. Put items first if the question contains a [code from their photos](#codes-in-photos), or at least six characters of it with a digit. Spaces and dashes do not matter. Shorter parts, which can also be a year or a size, count like a matching word, unless they are the whole question.
 6. Return the best results with their place, count and photo.
+
+**"Did I write this down before?"** compares the text of a new note with the notes in all of your workspaces, leaving out items. In our test, the note about the same thing came first for all 28 new notes, in English and Italian. It scored 0.42 or more, so notes below 0.35 are not shown. For 10 of 12 new notes about something else, that left nothing to show.
 
 **"Do I already own this?"** compares the name of a new item with the items in all of your workspaces, leaving out notes and the names of places. Among 23 test items, it put the right one first for 17 of 18 names in the same or other words. Across languages it is weaker: for 15 Italian names of mostly English items, the right one was among the first three 11 times.
 

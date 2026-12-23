@@ -30,6 +30,56 @@
   }
 }
 
+.label-sheets {
+  @apply hidden bg-[#fff] text-[#000];
+}
+
+@media print {
+  body:has(> .label-sheets) {
+    @apply min-h-0;
+    > :not(.label-sheets) {
+      @apply hidden;
+    }
+  }
+
+  .label-sheets {
+    @apply block;
+    > * {
+      @apply grid break-after-page place-content-center overflow-hidden last:break-after-auto;
+    }
+  }
+
+  .label-sheet-a4 {
+    page: a4;
+    height: 297mm;
+  }
+
+  .label-sheet-letter {
+    page: letter;
+    height: 11in;
+  }
+
+  /* Fits on A4 and Letter. */
+  .label-sheet-plain {
+    page: plain;
+    height: 254mm;
+  }
+
+  @page a4 {
+    size: A4;
+    margin: 0;
+  }
+
+  @page letter {
+    size: letter;
+    margin: 0;
+  }
+
+  @page plain {
+    margin: 10mm;
+  }
+}
+
 /* Most answers are quicker than this, and a flash of text would only distract. */
 @utility appear-late {
   animation: appear 200ms 400ms both;

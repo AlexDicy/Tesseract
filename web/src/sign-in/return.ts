@@ -3,10 +3,12 @@ import type { Router } from "vue-router"
 /** In the session storage, because signing in may lead over the website of a provider. */
 const KEY = "page-after-sign-in"
 
-/** An app that waits for an answer, and what someone shared, are still there after signing in. */
+/** The pages that people reach from outside, through an app, by sharing or with a label. */
+const FROM_OUTSIDE = /^\/(authorize$|shared\/|places\/)/
+
 export function askToSignIn(router: Router) {
   const { path, fullPath } = router.currentRoute.value
-  if (path === "/authorize" || path.startsWith("/shared/")) sessionStorage.setItem(KEY, fullPath)
+  if (FROM_OUTSIDE.test(path)) sessionStorage.setItem(KEY, fullPath)
   return router.replace("/sign-in")
 }
 

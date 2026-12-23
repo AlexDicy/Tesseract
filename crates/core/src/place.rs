@@ -1,7 +1,9 @@
 //! Houses, the rooms in them and the shelves in those.
 
+use std::collections::{HashMap, HashSet};
+
 use crate::service::valid_name;
-use crate::{Error, PlaceId, Result, Role, Tesseract, WorkspaceAccess};
+use crate::{Error, PlaceId, RecordId, Result, Role, Tesseract, WorkspaceAccess};
 
 /// Further away is somewhere else.
 const NEARBY_KM: f64 = 1.0;
@@ -69,14 +71,14 @@ impl Places {
 
     /// The names from the outermost place to this one, such as house, room and shelf.
     pub fn path(&self, id: PlaceId) -> Vec<&str> {
-        let mut path = Vec::new();
-        let mut next = self.get(id);
-        while let Some(place) = next {
-            path.push(place.name.as_str());
-            next = place.parent.and_then(|parent| self.get(parent));
-        }
+        let mut path = Vec::from_iter(self.around(id).map(|place| place.name.as_str()));
         path.reverse();
         path
+    }
+
+    /// The place itself and everything that it is inside of, outermost last.
+    fn around(&self, id: PlaceId) -> impl Iterator<Item = &Place> {
+        std::iter::successors(self.get(id), |place| self.get(place.parent?))
     }
 
     /// The place itself and everything inside it.
@@ -105,6 +107,34 @@ impl Tesseract {
     /// In order of their names.
     pub async fn places(&self, access: &WorkspaceAccess) -> Result<Places> {
         Ok(Places::new(self.storage.places(access.id()).await?))
+    }
+
+    /// Finds out which of the workspaces a place is in.
+    pub async fn find_place<'a>(
+        &self,
+        accesses: &'a [WorkspaceAccess],
+        id: PlaceId,
+    ) -> Result<(&'a WorkspaceAccess, Place)> {
+        for access in accesses {
+            if let Some(place) = self.places(access).await?.get(id) {
+                return Ok((access, place.clone()));
+            }
+        }
+        Err(Error::NotFound("place"))
+    }
+
+    /// How many different items are in each place and in the places inside it. Leaves out places
+    /// without any.
+    pub async fn item_counts(&self, access: &WorkspaceAccess) -> Result<HashMap<PlaceId, usize>> {
+        let places = self.places(access).await?;
+        let ids = Vec::from_iter(places.iter().map(|place| place.id));
+        let mut items: HashMap<PlaceId, HashSet<RecordId>> = HashMap::new();
+        for (place, item) in self.storage.records_in_places(access.id(), &ids).await? {
+            for outer in places.around(place) {
+                items.entry(outer.id).or_default().insert(item);
+            }
+        }
+        Ok(items.into_iter().map(|(place, items)| (place, items.len())).collect())
     }
 
     /// Can be repeated with the same id, like [`save`](Self::save).

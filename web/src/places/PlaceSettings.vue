@@ -5,9 +5,7 @@ import { describeError, hasCode } from "@/api/errors"
 import type { Place } from "@/api/types"
 import AppButton from "@/components/AppButton.vue"
 import ConfirmButton from "@/components/ConfirmButton.vue"
-import { useGoBack } from "@/components/go-back"
 import MutationStatus from "@/components/MutationStatus.vue"
-import PageSection from "@/components/PageSection.vue"
 import TextField from "@/components/TextField.vue"
 
 import {
@@ -23,12 +21,12 @@ const { workspaceId, place, places } = defineProps<{
   place: Place
   places: Place[]
 }>()
+const emit = defineEmits<{ saved: []; removed: [] }>()
 
 const change = useChangePlace(workspaceId, place.id)
 const setLocation = useSetPlaceLocation(workspaceId, place.id)
 const forgetLocation = useForgetPlaceLocation(workspaceId, place.id)
 const remove = useRemovePlace(workspaceId, place.id)
-const goBack = useGoBack()
 
 const name = ref(place.name)
 const parentId = ref(place.parent_id ?? null)
@@ -38,6 +36,9 @@ const possibleParents = computed(() =>
   places.filter(({ id }) => !pathOf(places, id).some((outer) => outer.id === place.id)),
 )
 
+const save = () =>
+  change.mutate({ name: name.value, parent_id: parentId.value }, { onSuccess: () => emit("saved") })
+
 const describe = (error: unknown) =>
   hasCode(error, "already_exists")
     ? "There is already a place with this name there."
@@ -45,8 +46,8 @@ const describe = (error: unknown) =>
 </script>
 
 <template>
-  <PageSection title="About this place">
-    <form class="space-y-3" @submit.prevent="change.mutate({ name, parent_id: parentId })">
+  <div class="space-y-3">
+    <form class="space-y-3" @submit.prevent="save">
       <TextField v-model="name" label="Name" required maxlength="64" autocomplete="off" />
       <div v-if="possibleParents.length > 0">
         <label :for="parentFieldId" class="mb-1 block text-sm text-muted">Inside</label>
@@ -70,7 +71,7 @@ const describe = (error: unknown) =>
           label="Remove"
           :question="`Remove ${place.name}?`"
           :pending="remove.isPending.value"
-          @confirm="remove.mutate(undefined, { onSuccess: goBack })"
+          @confirm="remove.mutate(undefined, { onSuccess: () => emit('removed') })"
         />
       </div>
     </form>
@@ -99,5 +100,5 @@ const describe = (error: unknown) =>
       <MutationStatus :mutation="setLocation" />
       <MutationStatus :mutation="forgetLocation" />
     </div>
-  </PageSection>
+  </div>
 </template>

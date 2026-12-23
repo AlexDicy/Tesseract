@@ -8,7 +8,12 @@ import { useWorkspaces } from "@/workspaces/queries"
 import { addressOf } from "./address"
 import NoteSummary from "./NoteSummary.vue"
 
-const { showWorkspace } = defineProps<{ notes: Note[]; showWorkspace?: boolean }>()
+const { showWorkspace, seenFrom = undefined } = defineProps<{
+  notes: Note[]
+  showWorkspace?: boolean
+  /** The place whose page this is on. */
+  seenFrom?: string
+}>()
 
 const { data: workspaces } = useWorkspaces()
 
@@ -26,7 +31,7 @@ const detailsOf = (note: Note) =>
   <ul class="-mx-4 divide-y divide-line">
     <li v-for="note in notes" :key="addressOf(note)">
       <RouterLink :to="addressOf(note)" class="block px-4 py-4 hover:bg-raised">
-        <NoteSummary :note :details="detailsOf(note)" />
+        <NoteSummary :note :details="detailsOf(note)" :seen-from="seenFrom" />
       </RouterLink>
     </li>
   </ul>

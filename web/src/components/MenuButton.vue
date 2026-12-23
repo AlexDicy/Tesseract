@@ -24,7 +24,7 @@ onKeyStroke("Escape", () => {
     <IconButton :label icon="more" :aria-expanded="isOpen" @click="isOpen = !isOpen" />
     <ul
       v-if="isOpen"
-      class="absolute top-full right-0 z-10 min-w-48 rounded-xl border border-line bg-page py-1.5 shadow-lg"
+      class="absolute top-full right-0 z-10 max-w-[calc(100vw-2rem)] min-w-48 rounded-xl border border-line bg-page py-1.5 shadow-lg"
       @click="close"
     >
       <slot />

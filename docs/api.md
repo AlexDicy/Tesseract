@@ -96,15 +96,17 @@ const { records } = await post("/api/search", { question: "How do I reach the at
 
 - **Searching** covers all of the person's workspaces, and each record says which one it is from. `/api/workspaces/{workspace_id}/search` covers only one. The best record comes first. There is always a best one, even if nothing answers the question, so show results as suggestions.
 - **Similar items.** Send the name of a new item to `/api/similar-items` before saving it, to show the closest ones that the person already has. The best one may still be something else.
+- **Similar notes.** `/api/similar-notes` does the same with the `text` of a new note, so that the person can update an existing one instead. It leaves out notes that are clearly about something else, so the answer can be empty.
 - **Listing** returns the newest records first, in pages. Pass `next` as `after` to get the next page.
 - **Changing** a record replaces everything in it. Leaving out the context, `stock` or `photo_ids` removes them.
+- **Earlier versions.** Every change to the text, context or stock keeps what was there before. `GET ${workspace}/records/{record_id}/versions` returns these versions, newest first, and `POST` on `/versions/{version_id}/restore` changes the record back. Photos are not part of a version.
 - **Moving** a record with `POST ${workspace}/records/{record_id}/move` and the other `workspace_id` takes its photos along, and keeps an item in the places with the same names.
 - **Deleting** a record moves it to the trash for 30 days. `GET /api/trash` lists what was deleted in all of the person's workspaces, except where they are a reader, in pages like above. `POST ${workspace}/trash/{record_id}/restore` brings a record back, and `DELETE ${workspace}/trash/{record_id}` deletes it for good.
 - **An item** is a record with `stock`, which says how many there are in each place: `[{ count: 3, place_id }]`. The place is null if it is unknown.
 
 ## Places
 
-A place is inside another one, or outermost, such as a house. `GET` on `/places` returns all of them as a flat list, in which `parent_id` makes the tree. `?place_id=` on the list of records shows the items in a place and in everything inside it.
+A place is inside another one, or outermost, such as a house. `GET` on `/places` returns all of them as a flat list, in which `parent_id` makes the tree. `?place_id=` on the list of records shows the items in a place and in everything inside it, and `/item-counts` says how many different ones each place has. `GET /api/places/{place_id}` finds out which of the person's workspaces a place is in. The page `/places/{place_id}` needs that, because printed labels only have the id. That address must never change.
 
 An outermost place can have a location. The API never returns it, only `has_location`. Send where the person is to `/place-at-location` to get the known place there, or null.
 

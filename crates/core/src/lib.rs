@@ -21,6 +21,7 @@ mod storage;
 mod text_reader;
 mod token;
 mod trash;
+mod version;
 mod words;
 
 pub use access::{AppAccess, WorkspaceAccess};
@@ -30,9 +31,9 @@ pub use connected_app::{AppTokens, ConnectedApp};
 pub use embedder::Embedder;
 pub use error::{Error, Result};
 pub use model::{
-    AccessTokenId, CodeId, Draft, Member, Membership, PhotoId, PlaceId, Record, RecordId,
-    RecordPosition, Role, SearchHit, SessionId, SignInId, Stock, User, UserId, Workspace,
-    WorkspaceId,
+    AccessTokenId, CodeId, Draft, Member, Membership, PastPlace, PastStock, PhotoId, PlaceId,
+    Record, RecordId, RecordPosition, Role, SearchHit, SessionId, SignInId, Stock, User, UserId,
+    Version, VersionId, Workspace, WorkspaceId,
 };
 pub use people::Person;
 pub use photo::{Checksum, Photo, PhotoFiles, PhotoSize};

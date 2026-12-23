@@ -1,0 +1,58 @@
+# New notes, each with the saved note about the same thing. It should be among the few that are
+# shown. `minimum` is as in questions.toml.
+
+[updated_notes]
+minimum = 0.9
+questions = [
+    ["Moved the concert tickets to the drawer in the hall", "concert"],
+    ["Closed the savings account for the holidays", "savings"],
+    ["Put new batteries in the spare remote", "remote"],
+    ["The stain on my jacket came out in the wash", "jacket"],
+    ["Got a new passport, valid until 2036", "passport"],
+    ["Moved the guest wifi router to the hallway", "wifi"],
+    ["Next dentist appointment is on 12 May at 9:30", "dentist"],
+    ["Winter tyres are in our own cellar now", "tyres"],
+    ["Nadia can't have cashews either", "allergy"],
+    ["Gave the ladder back to Tom", "borrowed"],
+    ["Bought Tom the boots for his birthday", "gift"],
+    ["Heating was checked again, next service in two years", "boiler"],
+    ["We painted the living room light grey", "paint"],
+    ["The old pictures are now on the NAS instead of the external disk", "photos"],
+    ["Switched the home insurance to another company, renews in June", "insurance"],
+    ["The neighbour moved out, the spare keys are with my sister", "spare"],
+    ["Lasagna turned out better with one and a half hours at higher heat", "recipe"],
+    ["Laptop backups now run once a week", "nas"],
+]
+
+[italian_updated_notes]
+minimum = 0.8
+questions = [
+    ["Nuovo contratto internet, scade a dicembre", "it_int"],
+    ["Ho spostato l'olio nella dispensa", "it_oil"],
+    ["Il gatto ha fatto il vaccino, il prossimo tra un anno", "it_vet"],
+    ["Le ricevute delle tasse ora sono nel raccoglitore verde", "it_tax"],
+    ["Vitamina D: ora basta una volta al mese", "it_med"],
+    ["Il passaporto nuovo scade nel 2036", "passport"],
+    ["Ho restituito la scala a Tommaso", "borrowed"],
+    ["Le chiavi di riserva ora sono da mia sorella", "spare"],
+    ["Le gomme invernali adesso sono in cantina", "tyres"],
+    ["Prossimo appuntamento dal dentista il 12 maggio", "dentist"],
+]
+
+# None of the saved notes should be shown.
+[unrelated_notes]
+minimum = 0.6
+questions = [
+    ["The code of the office alarm changed to a new one", ""],
+    ["Aunt Marta arrives by train on Saturday", ""],
+    ["The plumber is called Rossi, he fixed the bathroom sink", ""],
+    ["Good podcast about the Roman empire", ""],
+    ["The washing machine filter is behind the lower flap", ""],
+    ["Parking is free on Sundays near the stadium", ""],
+    ["Shoe size of my nephew is 34", ""],
+    ["Water the lemon tree twice a week in summer", ""],
+    ["La riunione di condominio è il primo martedì del mese", ""],
+    ["La farmacia di turno è in via Garibaldi", ""],
+    ["Il codice del cancello è cambiato", ""],
+    ["Marco preferisce il vino bianco", ""],
+]

@@ -17,8 +17,9 @@ use tesseract_storage::SqliteStorage;
 const RECORDS: &str = include_str!("../../../tests/search_quality/records.toml");
 const QUESTIONS: &str = include_str!("../../../tests/search_quality/questions.toml");
 const NEW_ITEMS: &str = include_str!("../../../tests/search_quality/new_items.toml");
+const NEW_NOTES: &str = include_str!("../../../tests/search_quality/new_notes.toml");
 /// As many as the web page shows.
-const SIMILAR_ITEMS: usize = 3;
+const SIMILAR: usize = 3;
 
 #[derive(Deserialize)]
 struct TestRecord {
@@ -31,7 +32,7 @@ struct TestRecord {
 #[derive(Deserialize)]
 struct Group {
     minimum: f64,
-    /// Each with the names of the records that are right.
+    /// Each with the names of the records that are right, or nothing if none should be found.
     questions: Vec<(String, String)>,
 }
 
@@ -77,7 +78,13 @@ async fn finds_the_right_record() {
     .await;
     too_low.extend(
         check(NEW_ITEMS, &ids, async |name| {
-            tesseract.similar_items(accesses, name, SIMILAR_ITEMS).await.unwrap()
+            tesseract.similar_items(accesses, name, SIMILAR).await.unwrap()
+        })
+        .await,
+    );
+    too_low.extend(
+        check(NEW_NOTES, &ids, async |text| {
+            tesseract.similar_notes(accesses, text, SIMILAR).await.unwrap()
         })
         .await,
     );
@@ -99,10 +106,10 @@ async fn check(
             let is_right = |hit: &SearchHit| {
                 expected.split_whitespace().any(|name| hit.record.id == ids[name])
             };
-            if hits.iter().any(is_right) {
+            if hits.iter().any(is_right) || (hits.is_empty() && expected.is_empty()) {
                 found += 1;
             } else {
-                println!("  {question} -> {}", hits[0].record.text);
+                println!("  {question} -> {:?}", hits.first().map(|hit| &hit.record.text));
             }
         }
         println!("{name}: {found} of {}", questions.len());

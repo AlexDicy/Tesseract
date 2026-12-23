@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::extract::{InWorkspace, Json as Body, Path};
 use crate::error::Result;
+use crate::session::SignedIn;
 
 /// A house, a room, a shelf, or anything else that things are in
 #[derive(Serialize, ToSchema)]
@@ -71,6 +72,20 @@ pub struct KnownPlace {
     place_id: Option<Uuid>,
 }
 
+#[derive(Serialize, ToSchema)]
+pub struct FoundPlace {
+    workspace_id: Uuid,
+    #[serde(flatten)]
+    place: Place,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ItemCount {
+    place_id: Uuid,
+    /// How many different items there are, also in the places inside it
+    items: usize,
+}
+
 #[derive(Deserialize)]
 pub struct PlacePath {
     place_id: Uuid,
@@ -86,6 +101,35 @@ pub async fn list(
 ) -> Result<Json<Vec<Place>>> {
     let places = tesseract.places(&access).await?;
     Ok(Json(places.iter().cloned().map(Into::into).collect()))
+}
+
+/// Find out which of your workspaces a place is in
+#[utoipa::path(get, path = "/api/places/{place_id}", tag = "places",
+    params(("place_id" = Uuid, Path)),
+    responses((status = OK, body = FoundPlace)))]
+pub async fn find(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+    Path(PlacePath { place_id }): Path<PlacePath>,
+) -> Result<Json<FoundPlace>> {
+    let accesses = tesseract.open_workspaces(&session.user).await?;
+    let (access, place) = tesseract.find_place(&accesses, PlaceId(place_id)).await?;
+    Ok(Json(FoundPlace { workspace_id: access.workspace().id.0, place: place.into() }))
+}
+
+/// Count the items in each place
+///
+/// Leaves out places without any.
+#[utoipa::path(get, path = "/api/workspaces/{workspace_id}/item-counts", tag = "places",
+    params(("workspace_id" = Uuid, Path)),
+    responses((status = OK, body = Vec<ItemCount>)))]
+pub async fn item_counts(
+    State(tesseract): State<Tesseract>,
+    InWorkspace(access): InWorkspace,
+) -> Result<Json<Vec<ItemCount>>> {
+    let counts = tesseract.item_counts(&access).await?;
+    let counts = counts.into_iter().map(|(place, items)| ItemCount { place_id: place.0, items });
+    Ok(Json(counts.collect()))
 }
 
 /// Add a place

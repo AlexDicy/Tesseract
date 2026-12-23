@@ -37,7 +37,8 @@ function save() {
     @save="save"
   >
     <p v-if="changedElsewhere" role="status">
-      This was changed somewhere else after you began. Saving replaces that version.
+      This was changed somewhere else after you began. Saving replaces that text, which stays in the
+      earlier versions.
     </p>
     <MutationStatus :mutation="update" />
 

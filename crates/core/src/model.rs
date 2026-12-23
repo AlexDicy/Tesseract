@@ -40,6 +40,7 @@ id!(AccessTokenId);
 id!(PlaceId);
 id!(PhotoId);
 id!(CodeId);
+id!(VersionId);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct User {
@@ -99,6 +100,33 @@ pub struct Stock {
     pub count: u32,
     /// Nothing if it is unknown.
     pub place: Option<PlaceId>,
+}
+
+/// What a record said before it was changed. Search never finds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Version {
+    pub id: VersionId,
+    pub text: String,
+    pub context: Option<String>,
+    pub stock: Vec<PastStock>,
+    /// When the record was saved like this.
+    pub saved_at: OffsetDateTime,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PastStock {
+    pub count: u32,
+    /// Nothing if it was unknown.
+    pub place: Option<PastPlace>,
+}
+
+/// Has the names of that time, because the place may be removed later, or the record moved to
+/// another workspace.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PastPlace {
+    pub id: PlaceId,
+    /// From the outermost place to this one.
+    pub path: Vec<String>,
 }
 
 /// Where a record is in the list of all records, or of the deleted ones. Stays valid when the

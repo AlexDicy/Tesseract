@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref } from "vue"
-import { useRouter } from "vue-router"
 
 import type { Note } from "@/api/types"
 import AppPage from "@/components/AppPage.vue"
@@ -13,32 +12,36 @@ import { useWorkspace } from "@/workspaces/current-workspace"
 import WorkspaceSwitcher from "@/workspaces/WorkspaceSwitcher.vue"
 
 import IncreaseCountDialog from "./IncreaseCountDialog.vue"
-import { addressOf } from "./address"
 import { useNewNote } from "./new-note"
 import NoteForm from "./NoteForm.vue"
 import SimilarItems from "./SimilarItems.vue"
 
-const { shared = undefined } = defineProps<{ shared?: Shared }>()
+const {
+  workspaceId = useWorkspace().value.id,
+  placeId = undefined,
+  shared = undefined,
+} = defineProps<{
+  /** The current one if left out. */
+  workspaceId?: string
+  /** Where the item is. Otherwise, a place is suggested. */
+  placeId?: string
+  shared?: Shared
+}>()
 
-const suggestedPlace = useSuggestedPlace(useWorkspace().value.id)
-const { workspaceId, fields, create, save, drop, discard, takeWordsTo } = useNewNote(
-  "new-item",
+const suggestedPlace = placeId ? ref<string>() : useSuggestedPlace(workspaceId)
+const { fields, create, save, showInstead, discard, takeWordsTo } = useNewNote(
+  workspaceId,
+  placeId ? `new-item/${placeId}` : "new-item",
   () => ({
     text: "",
     context: "",
-    stock: [{ count: 1, place_id: suggestedPlace.value ?? null }],
+    stock: [{ count: 1, place_id: placeId ?? suggestedPlace.value ?? null }],
     photoIds: [],
   }),
   shared,
 )
-const router = useRouter()
 /** What the person already has, so nothing new is saved. */
 const existing = ref<Note>()
-
-function showExisting(item: Note) {
-  drop()
-  void router.replace(addressOf(item))
-}
 </script>
 
 <template>
@@ -73,7 +76,7 @@ function showExisting(item: Note) {
       :new-item="fields"
       :workspace-id="workspaceId"
       @close="existing = undefined"
-      @added="showExisting(existing)"
+      @added="showInstead(existing)"
     />
   </AppPage>
 </template>

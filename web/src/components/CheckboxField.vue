@@ -5,7 +5,7 @@ const model = defineModel<boolean>({ required: true })
 
 <template>
   <label class="flex min-h-11 items-center gap-2">
-    <input v-model="model" type="checkbox" class="size-5 accent-accent" />
+    <input v-model="model" type="checkbox" class="size-5 shrink-0 accent-accent" />
     {{ label }}
   </label>
 </template>

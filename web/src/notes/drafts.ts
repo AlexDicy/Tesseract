@@ -23,7 +23,10 @@ export interface Draft {
 /** What was typed but not saved yet. It survives a lost connection and a closed page. */
 const drafts = useLocalStorage<Record<string, Draft>>("drafts", {})
 
-/** The id is that of a note, or `new` or `new-item`. */
+/** What is new has one draft for each kind, and an item also one for each place it is added to. */
+export type NewDraft = "new" | "new-item" | `new-item/${string}`
+
+/** The id is that of a note, or a `NewDraft`. */
 export function useDraft(workspaceId: string, noteId: string): Ref<Draft | undefined> {
   const key = `${workspaceId}/${noteId}`
   return computed({
@@ -71,6 +74,21 @@ export const fieldsOf = (note: Note): Fields => ({
   stock: note.stock,
   photoIds: note.photo_ids,
 })
+
+/** An empty context is no reason to lose the one that is there. */
+export const replaceWith = (note: Fields, added: Fields): Fields => ({
+  ...note,
+  text: added.text,
+  context: added.context || note.context,
+})
+
+export const addTo = (note: Fields, added: Fields): Fields => ({
+  ...note,
+  text: joinLines(note.text, added.text),
+  context: joinLines(note.context, added.context),
+})
+
+const joinLines = (...parts: string[]) => parts.filter(Boolean).join("\n")
 
 /** Whether a note was saved with these fields. The server removes spaces around the text. */
 export function isSaved(note: Note, fields?: Partial<Fields>): boolean {
