@@ -1,3 +1,4 @@
+mod access_tokens;
 mod account;
 mod extract;
 mod records;
@@ -45,6 +46,9 @@ pub fn all() -> OpenApiRouter<App> {
         .routes(routes!(workspaces::list, workspaces::create))
         .routes(routes!(workspaces::members))
         .routes(routes!(workspaces::share, workspaces::remove_member))
+        .routes(routes!(access_tokens::list))
+        .routes(routes!(access_tokens::create))
+        .routes(routes!(access_tokens::delete))
         .routes(routes!(records::list, records::save))
         .routes(routes!(records::read, records::update, records::delete))
         .routes(routes!(records::search));

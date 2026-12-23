@@ -2,9 +2,9 @@ import { screen, waitFor, within } from "@testing-library/vue"
 import { http, HttpResponse } from "msw"
 import { beforeEach, expect, test } from "vitest"
 
-import type { Session, SignIn } from "@/api/types"
+import type { AccessToken, NewAccessToken, Session, SignIn } from "@/api/types"
 import { openPage } from "@/testing/open-page"
-import { server } from "@/testing/server"
+import { FAMILY, PERSONAL, server } from "@/testing/server"
 
 const TIME = "2026-12-22T10:00:00Z"
 const passkey = (id: string, name: string): SignIn => ({
@@ -22,12 +22,15 @@ const session = (id: string, user_agent: string, current: boolean): Session => (
 })
 
 let signIns: SignIn[]
+let accessTokens: AccessToken[]
 
 beforeEach(() => {
   signIns = [passkey("1", "Phone"), passkey("2", "Laptop")]
+  accessTokens = []
   server.use(
     http.get("/api/me", () => HttpResponse.json({ id: "u1", name: "ada" })),
     http.get("/api/sign-ins", () => HttpResponse.json(signIns)),
+    http.get("/api/access-tokens", () => HttpResponse.json(accessTokens)),
     http.get("/api/sessions", () =>
       HttpResponse.json([
         session("s1", "Mozilla/5.0 (Linux; Android 16) Chrome/148.0 Safari/537.36", true),
@@ -53,6 +56,38 @@ test("removes a passkey, but never the last one", async () => {
   expect(await section.findByText(/You have only one/)).toBeVisible()
   expect(section.queryByText("Phone")).not.toBeInTheDocument()
   expect(section.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument()
+})
+
+test("connects an AI app to a workspace, and removes it", async () => {
+  server.use(
+    http.get("/api/workspaces", () => HttpResponse.json([PERSONAL, FAMILY])),
+    http.post("/api/workspaces/w2/access-tokens", async ({ request }) => {
+      const token = (await request.json()) as NewAccessToken
+      accessTokens = [{ ...token, workspace_name: "Family", created_at: TIME }]
+      return HttpResponse.json({ secret: "abc123" }, { status: 201 })
+    }),
+    http.delete("/api/access-tokens/:id", ({ params }) => {
+      accessTokens = accessTokens.filter(({ id }) => id !== params.id)
+      return new HttpResponse(null, { status: 204 })
+    }),
+  )
+  const { user } = await openPage("/settings")
+  const section = within(await screen.findByRole("region", { name: "AI apps" }))
+
+  await user.selectOptions(section.getByLabelText("Workspace"), "Family")
+  await user.click(section.getByLabelText("Can only search, not save"))
+  await user.click(section.getByRole("button", { name: "Connect" }))
+  expect(await section.findByText(/^claude mcp add .*\/mcp .*Bearer abc123"$/)).toBeVisible()
+  expect(await section.findByRole("listitem")).toHaveTextContent(
+    "Claude CodeFamily, can search, not used yet",
+  )
+
+  await user.click(section.getByRole("button", { name: "Done" }))
+  expect(section.queryByText(/abc123/)).not.toBeInTheDocument()
+
+  await user.click(section.getByRole("button", { name: "Remove" }))
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }))
+  await waitFor(() => expect(section.queryByRole("listitem")).not.toBeInTheDocument())
 })
 
 test("lists the browsers, and signs out only others", async () => {

@@ -6,6 +6,73 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/access-tokens": {
+      "get": {
+        "tags": [
+          "access-tokens"
+        ],
+        "summary": "List your access tokens, newest first",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccessToken"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/access-tokens/{access_token_id}": {
+      "delete": {
+        "tags": [
+          "access-tokens"
+        ],
+        "summary": "Delete an access token",
+        "description": "The app that uses it loses access at once.",
+        "parameters": [
+          {
+            "name": "access_token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -639,6 +706,56 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/access-tokens": {
+      "post": {
+        "tags": [
+          "access-tokens"
+        ],
+        "summary": "Create an access token for a workspace",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAccessToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAccessToken"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/members": {
       "get": {
         "tags": [
@@ -1087,6 +1204,44 @@
   },
   "components": {
     "schemas": {
+      "AccessToken": {
+        "type": "object",
+        "description": "Lets an AI app use one workspace",
+        "required": [
+          "id",
+          "name",
+          "workspace_name",
+          "read_only",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "read_only": {
+            "type": "boolean",
+            "description": "Whether it can only search"
+          },
+          "workspace_name": {
+            "type": "string"
+          }
+        }
+      },
       "AddSignIn": {
         "type": "object",
         "description": "Who adds a way to sign in",
@@ -1097,6 +1252,18 @@
               "null"
             ],
             "description": "The token of an invitation. Not needed with a session"
+          }
+        }
+      },
+      "CreatedAccessToken": {
+        "type": "object",
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "For the app. It cannot be read again"
           }
         }
       },
@@ -1192,6 +1359,30 @@
           },
           "user_name": {
             "type": "string"
+          }
+        }
+      },
+      "NewAccessToken": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "read_only"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A new UUID, version 7. Repeating a request replaces the secret of the first one"
+          },
+          "name": {
+            "type": "string",
+            "description": "To tell it apart from others, such as the app that uses it",
+            "maxLength": 64
+          },
+          "read_only": {
+            "type": "boolean",
+            "description": "Whether it can only search"
           }
         }
       },

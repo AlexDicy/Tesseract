@@ -1,7 +1,9 @@
-//! The REST API, described in `docs/api.md` and `docs/openapi.json`, and the web page.
+//! The REST API, described in `docs/api.md` and `docs/openapi.json`, the MCP server and the web
+//! page.
 
 mod attempts;
 mod error;
+mod mcp;
 mod passkeys;
 mod provider;
 mod routes;
@@ -61,7 +63,8 @@ pub fn router(
         address,
     };
     let (api, _) = routes::all().split_for_parts();
-    api.route("/api/{*unknown}", any(async || ApiError::NotFound))
+    api.route(mcp::PATH, any(mcp::answer))
+        .route("/api/{*unknown}", any(async || ApiError::NotFound))
         .method_not_allowed_fallback(async || ApiError::NotFound)
         .layer(middleware::from_fn(limit_time))
         .layer(middleware::from_fn_with_state(app.clone(), refuse_other_websites))

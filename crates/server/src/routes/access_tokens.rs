@@ -1,0 +1,100 @@
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use tesseract_core::{AccessTokenId, Tesseract};
+use time::OffsetDateTime;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::extract::{InWorkspace, Json as Body, Path};
+use crate::error::Result;
+use crate::session::SignedIn;
+
+#[derive(Deserialize, ToSchema)]
+pub struct NewAccessToken {
+    /// A new UUID, version 7. Repeating a request replaces the secret of the first one
+    id: Uuid,
+    /// To tell it apart from others, such as the app that uses it
+    #[schema(max_length = 64)]
+    name: String,
+    /// Whether it can only search
+    read_only: bool,
+}
+
+/// Lets an AI app use one workspace
+#[derive(Serialize, ToSchema)]
+pub struct AccessToken {
+    id: Uuid,
+    name: String,
+    workspace_name: String,
+    /// Whether it can only search
+    read_only: bool,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    last_used_at: Option<OffsetDateTime>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CreatedAccessToken {
+    /// For the app. It cannot be read again
+    secret: String,
+}
+
+impl From<tesseract_core::AccessToken> for AccessToken {
+    fn from(token: tesseract_core::AccessToken) -> Self {
+        Self {
+            id: token.id.0,
+            name: token.name,
+            workspace_name: token.workspace.name,
+            read_only: token.read_only,
+            created_at: token.created_at,
+            last_used_at: token.last_used_at,
+        }
+    }
+}
+
+/// List your access tokens, newest first
+#[utoipa::path(get, path = "/api/access-tokens", tag = "access-tokens",
+    responses((status = OK, body = Vec<AccessToken>)))]
+pub async fn list(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+) -> Result<Json<Vec<AccessToken>>> {
+    let tokens = tesseract.access_tokens(&session.user).await?;
+    Ok(Json(tokens.into_iter().map(Into::into).collect()))
+}
+
+/// Create an access token for a workspace
+#[utoipa::path(post, path = "/api/workspaces/{workspace_id}/access-tokens",
+    tag = "access-tokens",
+    params(("workspace_id" = Uuid, Path)),
+    request_body = NewAccessToken,
+    responses((status = CREATED, body = CreatedAccessToken)))]
+pub async fn create(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+    InWorkspace(access): InWorkspace,
+    Body(NewAccessToken { id, name, read_only }): Body<NewAccessToken>,
+) -> Result<(StatusCode, Json<CreatedAccessToken>)> {
+    let id = AccessTokenId(id);
+    let (token, _) =
+        tesseract.create_access_token(&session.user, &access, id, &name, read_only).await?;
+    Ok((StatusCode::CREATED, Json(CreatedAccessToken { secret: token.secret().to_owned() })))
+}
+
+/// Delete an access token
+///
+/// The app that uses it loses access at once.
+#[utoipa::path(delete, path = "/api/access-tokens/{access_token_id}", tag = "access-tokens",
+    params(("access_token_id" = Uuid, Path)),
+    responses((status = NO_CONTENT, description = "Deleted")))]
+pub async fn delete(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    tesseract.delete_access_token(&session.user, AccessTokenId(id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

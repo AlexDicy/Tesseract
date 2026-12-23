@@ -1,12 +1,15 @@
 //! Not every test file uses everything in here.
 #![allow(dead_code)]
 
+pub mod ai_app;
 pub mod device;
 pub mod provider;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, SET_COOKIE};
+use axum::http::header::{
+    ACCEPT, AUTHORIZATION, CONTENT_TYPE, COOKIE, HOST, LOCATION, ORIGIN, SET_COOKIE,
+};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::Value;
@@ -22,6 +25,7 @@ pub struct Browser {
     server: Router,
     pub cookies: Vec<(String, String)>,
     pub origin: Option<&'static str>,
+    access_token: Option<String>,
 }
 
 pub struct Answer {
@@ -34,7 +38,7 @@ impl Browser {
     pub fn new(tesseract: &Tesseract, provider: Option<ProviderSettings>) -> Self {
         let address = ADDRESS.parse().unwrap();
         let server = tesseract_server::router(tesseract.clone(), address, provider);
-        Self { server, cookies: Vec::new(), origin: Some(ADDRESS) }
+        Self { server, cookies: Vec::new(), origin: Some(ADDRESS), access_token: None }
     }
 
     /// The same server in another browser.
@@ -70,9 +74,14 @@ impl Browser {
     }
 
     pub async fn send(&mut self, method: Method, path: &str, body: Option<Value>) -> Answer {
-        let mut request = Request::builder().method(method).uri(path);
+        let mut request =
+            Request::builder().method(method).uri(path).header(HOST, "tesseract.example");
         if let Some(origin) = self.origin {
             request = request.header(ORIGIN, origin);
+        }
+        if let Some(token) = &self.access_token {
+            request = request.header(AUTHORIZATION, format!("Bearer {token}"));
+            request = request.header(ACCEPT, "application/json, text/event-stream");
         }
         for (name, value) in &self.cookies {
             request = request.header(COOKIE, format!("{name}={value}"));

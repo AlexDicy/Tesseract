@@ -1,0 +1,94 @@
+mod common;
+
+use axum::http::StatusCode;
+use axum::http::header::WWW_AUTHENTICATE;
+use common::Browser;
+use common::ai_app::AiApp;
+use serde_json::{Value, json};
+use tesseract_core::{AccessTokenId, Tesseract, User};
+use tesseract_testing::{TestDatabase, test_on_each_database};
+
+test_on_each_database!(an_app_sees_only_the_workspace_of_its_token);
+
+/// A browser that is signed in, and the address of its workspace.
+async fn signed_in(tesseract: &Tesseract, user: &User) -> (Browser, String) {
+    let mut browser = Browser::new(tesseract, None).signed_in_as(tesseract, user).await;
+    let workspaces = browser.get("/api/workspaces").await.ok();
+    let workspace = format!("/api/workspaces/{}", workspaces[0]["id"].as_str().unwrap());
+    (browser, workspace)
+}
+
+async fn connect(browser: &mut Browser, workspace: &str, read_only: bool) -> AiApp {
+    let id = AccessTokenId::generate().to_string();
+    let new = json!({ "id": id, "name": "Claude", "read_only": read_only });
+    let created = browser.post(&format!("{workspace}/access-tokens"), new).await.ok();
+    browser.ai_app(created["secret"].as_str().unwrap())
+}
+
+fn texts(records: &Value) -> Vec<&str> {
+    records.as_array().unwrap().iter().map(|record| record["text"].as_str().unwrap()).collect()
+}
+
+async fn an_app_sees_only_the_workspace_of_its_token(database: &TestDatabase) {
+    let tesseract = database.open("model").await;
+    let ada = tesseract.create_user("Ada").await.unwrap();
+    let ben = tesseract.create_user("Ben").await.unwrap();
+    let (mut ada, adas_workspace) = signed_in(&tesseract, &ada).await;
+    let (mut ben, bens_workspace) = signed_in(&tesseract, &ben).await;
+    let mut adas_app = connect(&mut ada, &adas_workspace, false).await;
+    let mut bens_app = connect(&mut ben, &bens_workspace, true).await;
+
+    adas_app.call("save_note", json!({ "text": "Party on Friday" })).await.unwrap();
+    let question = json!({ "question": "When is the party?" });
+    let found = adas_app.call("search", question.clone()).await.unwrap();
+    assert_eq!(texts(&found["notes"]), ["Party on Friday"]);
+    let found = bens_app.call("search", question).await.unwrap();
+    assert_eq!(found["notes"], json!([]));
+
+    let refused = bens_app.call("save_note", json!({ "text": "No party" })).await;
+    assert_eq!(refused.unwrap_err(), "your role in this workspace does not allow this");
+}
+
+#[tokio::test]
+async fn a_repeated_save_adds_nothing_until_the_note_is_edited() {
+    let database = TestDatabase::sqlite();
+    let tesseract = database.open("model").await;
+    let user = tesseract.create_user("Ada").await.unwrap();
+    let (mut browser, workspace) = signed_in(&tesseract, &user).await;
+    let mut app = connect(&mut browser, &workspace, false).await;
+    let records = format!("{workspace}/records");
+
+    let ladder = json!({ "text": "The ladder is in the garage" });
+    let saved = app.call("save_note", ladder.clone()).await.unwrap();
+    assert_eq!(app.call("save_note", ladder.clone()).await.unwrap(), saved);
+    let listed = browser.get(&records).await.ok();
+    assert_eq!(texts(&listed["records"]), ["The ladder is in the garage"]);
+
+    let record = format!("{records}/{}", listed["records"][0]["id"].as_str().unwrap());
+    browser.put(&record, json!({ "text": "The ladder is in the attic" })).await.ok();
+    app.call("save_note", ladder).await.unwrap();
+    let listed = browser.get(&records).await.ok();
+    let expected = ["The ladder is in the garage", "The ladder is in the attic"];
+    assert_eq!(texts(&listed["records"]), expected);
+}
+
+#[tokio::test]
+async fn a_deleted_token_stops_working() {
+    let database = TestDatabase::sqlite();
+    let tesseract = database.open("model").await;
+    let user = tesseract.create_user("Ada").await.unwrap();
+    let (mut browser, workspace) = signed_in(&tesseract, &user).await;
+    let mut app = connect(&mut browser, &workspace, false).await;
+    let tools = app.request("tools/list", json!({})).await.ok();
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 2);
+
+    let tokens = browser.get("/api/access-tokens").await.ok();
+    assert_eq!(tokens[0]["workspace_name"], "Personal");
+    assert!(tokens[0]["last_used_at"].is_string());
+    let token = format!("/api/access-tokens/{}", tokens[0]["id"].as_str().unwrap());
+    assert_eq!(browser.delete(&token).await.status, StatusCode::NO_CONTENT);
+
+    let answer = app.request("tools/list", json!({})).await;
+    assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(answer.headers[WWW_AUTHENTICATE], "Bearer");
+}

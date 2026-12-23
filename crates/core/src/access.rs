@@ -2,7 +2,8 @@ use crate::{Error, Result, Role, Workspace, WorkspaceId};
 
 /// Proof that a user may use a workspace, which every action on records requires.
 ///
-/// Only [`Tesseract::open_workspace`](crate::Tesseract::open_workspace) creates one.
+/// Only [`Tesseract::open_workspace`](crate::Tesseract::open_workspace) and
+/// [`Tesseract::open_with_token`](crate::Tesseract::open_with_token) create one.
 #[derive(Clone, Debug)]
 pub struct WorkspaceAccess {
     workspace: Workspace,

@@ -1,8 +1,8 @@
 //! The core and the database together.
 
 use tesseract_core::{
-    Draft, Embedding, Error, Record, RecordId, Role, SignInMethod, Tesseract, Token, TokenHash,
-    User, WorkspaceAccess,
+    AccessTokenId, Draft, Embedding, Error, Record, RecordId, Role, SignInMethod, Tesseract, Token,
+    TokenHash, User, WorkspaceAccess,
 };
 use tesseract_testing::{TestDatabase, test_on_each_database};
 use time::Duration;
@@ -18,6 +18,7 @@ test_on_each_database!(
     lists_records_page_by_page,
     an_invitation_works_once_until_it_expires,
     sessions_end_with_their_way_to_sign_in,
+    an_access_token_opens_one_workspace,
 );
 
 async fn user_with_workspace(tesseract: &Tesseract, name: &str) -> (User, WorkspaceAccess) {
@@ -241,4 +242,35 @@ async fn sessions_end_with_their_way_to_sign_in(database: &TestDatabase) {
     let storage = database.storage().await;
     assert!(storage.sessions(&ada, session.expires_at).await.unwrap().is_empty());
     assert_eq!(storage.sessions(&ada, session.created_at).await.unwrap(), [session]);
+}
+
+async fn an_access_token_opens_one_workspace(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (ada_user, ada) = user_with_workspace(&tesseract, "Ada").await;
+    let (ben_user, _) = user_with_workspace(&tesseract, "Ben").await;
+    let id = AccessTokenId::generate();
+    let create = async |user, access, read_only| {
+        tesseract.create_access_token(user, access, id, "Claude", read_only).await
+    };
+
+    let (unseen, _) = create(&ada_user, &ada, true).await.unwrap();
+    let (token, created) = create(&ada_user, &ada, false).await.unwrap();
+    assert!(matches!(tesseract.open_with_token(&unseen).await, Err(Error::NotFound(_))));
+    assert_eq!(tesseract.access_tokens(&ada_user).await.unwrap(), [created]);
+    let opened = tesseract.open_with_token(&token).await.unwrap();
+    assert_eq!((opened.workspace(), opened.role()), (ada.workspace(), Role::Editor));
+    assert!(tesseract.access_tokens(&ada_user).await.unwrap()[0].last_used_at.is_some());
+
+    tesseract.share_workspace(&ada, &ben_user, Role::Reader).await.unwrap();
+    let taken = create(&ben_user, &ada, false).await;
+    assert!(matches!(taken, Err(Error::AlreadyExists(_))));
+    let deleted = tesseract.delete_access_token(&ben_user, id).await;
+    assert!(matches!(deleted, Err(Error::NotFound(_))));
+
+    let id = AccessTokenId::generate();
+    let (token, _) =
+        tesseract.create_access_token(&ben_user, &ada, id, "Claude", false).await.unwrap();
+    assert_eq!(tesseract.open_with_token(&token).await.unwrap().role(), Role::Reader);
+    tesseract.remove_member(&ada, &ben_user).await.unwrap();
+    assert!(matches!(tesseract.open_with_token(&token).await, Err(Error::NotFound(_))));
 }

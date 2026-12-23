@@ -1,0 +1,72 @@
+//! Lets AI apps use one workspace of a user.
+
+use time::{Duration, OffsetDateTime};
+
+use crate::service::{now, valid_name};
+use crate::{
+    AccessTokenId, Error, Result, Role, Tesseract, Token, User, Workspace, WorkspaceAccess,
+};
+
+/// Saves a write on every request.
+const USE_UPDATE_INTERVAL: Duration = Duration::hours(1);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccessToken {
+    pub id: AccessTokenId,
+    /// Chosen by the user, such as the app that uses it.
+    pub name: String,
+    pub workspace: Workspace,
+    pub read_only: bool,
+    pub created_at: OffsetDateTime,
+    pub last_used_at: Option<OffsetDateTime>,
+}
+
+impl Tesseract {
+    /// Repeating this with the same id after a lost answer replaces the secret, which nobody has
+    /// seen.
+    pub async fn create_access_token(
+        &self,
+        user: &User,
+        access: &WorkspaceAccess,
+        id: AccessTokenId,
+        name: &str,
+        read_only: bool,
+    ) -> Result<(Token, AccessToken)> {
+        let token = Token::generate();
+        let access_token = AccessToken {
+            id,
+            name: valid_name(name)?,
+            workspace: access.workspace().clone(),
+            read_only,
+            created_at: now(),
+            last_used_at: None,
+        };
+        if self.storage.set_access_token(user.id, &token.hash(), &access_token).await? {
+            Ok((token, access_token))
+        } else {
+            Err(Error::AlreadyExists("access token"))
+        }
+    }
+
+    /// Newest first.
+    pub async fn access_tokens(&self, user: &User) -> Result<Vec<AccessToken>> {
+        self.storage.access_tokens(user.id).await
+    }
+
+    pub async fn delete_access_token(&self, user: &User, id: AccessTokenId) -> Result<()> {
+        let deleted = self.storage.delete_access_token(user.id, id).await?;
+        deleted.then_some(()).ok_or(Error::NotFound("access token"))
+    }
+
+    /// Allows what the user may do in the workspace, but never to manage it.
+    pub async fn open_with_token(&self, token: &Token) -> Result<WorkspaceAccess> {
+        let found = self.storage.access_token(&token.hash()).await?;
+        let (access_token, role) = found.ok_or(Error::NotFound("access token"))?;
+        let now = now();
+        if access_token.last_used_at.is_none_or(|used| now - used > USE_UPDATE_INTERVAL) {
+            self.storage.set_access_token_used(access_token.id, now).await?;
+        }
+        let limit = if access_token.read_only { Role::Reader } else { Role::Editor };
+        Ok(WorkspaceAccess::new(access_token.workspace, role.min(limit)))
+    }
+}

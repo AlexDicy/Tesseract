@@ -36,6 +36,7 @@ id!(WorkspaceId);
 id!(RecordId);
 id!(SignInId);
 id!(SessionId);
+id!(AccessTokenId);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct User {

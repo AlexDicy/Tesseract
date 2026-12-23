@@ -3,6 +3,7 @@ use std::error::Error as _;
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::http::StatusCode;
+use axum::http::header::WWW_AUTHENTICATE;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use tesseract_core::Error;
@@ -18,6 +19,8 @@ pub enum ApiError {
     InvalidRequest(String),
     #[error("sign in first")]
     NotSignedIn,
+    #[error("this needs a valid access token, which the settings page creates")]
+    AccessTokenRefused,
     #[error("this passkey could not be verified")]
     PasskeyRefused,
     #[error("this took too long; start again")]
@@ -65,7 +68,9 @@ impl ApiError {
             Self::Core(Error::ContainsSecret(_)) => {
                 (StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::ContainsSecret)
             }
-            Self::NotSignedIn => (StatusCode::UNAUTHORIZED, ErrorCode::NotSignedIn),
+            Self::NotSignedIn | Self::AccessTokenRefused => {
+                (StatusCode::UNAUTHORIZED, ErrorCode::NotSignedIn)
+            }
             Self::PasskeyRefused => (StatusCode::FORBIDDEN, ErrorCode::PasskeyRefused),
             Self::AttemptExpired => (StatusCode::BAD_REQUEST, ErrorCode::AttemptExpired),
             Self::OtherWebsite | Self::Core(Error::NotAllowed) => {
@@ -102,7 +107,13 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         self.log();
         let (status, code) = self.status_and_code();
-        (status, Json(ErrorBody { code, message: self.to_string() })).into_response()
+        let body = Json(ErrorBody { code, message: self.to_string() });
+        match self {
+            Self::AccessTokenRefused => {
+                (status, [(WWW_AUTHENTICATE, "Bearer")], body).into_response()
+            }
+            _ => (status, body).into_response(),
+        }
     }
 }
 

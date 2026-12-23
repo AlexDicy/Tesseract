@@ -1,6 +1,6 @@
 # Architecture
 
-Status: steps 1 to 4 of [the plan](#plan) are built. Last changed on 23 December 2026.
+Status: steps 1 to 5 of [the plan](#plan) are built. Last changed on 23 December 2026.
 
 ## Summary
 
@@ -65,6 +65,7 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 | `invitations` | Links for new users, and for users who lost their passkeys |
 | `sign_ins` | A user's passkeys and linked accounts |
 | `sessions` | The browsers that are signed in |
+| `access_tokens` | The AI apps that may use a workspace |
 | `workspaces` | Separate collections, each with its own records, places and photos |
 | `memberships` | Who can use which workspace, as owner, editor or reader |
 | `records` | Every entry: its kind (`note` or `item`), the user's text, its context, language and dates |
@@ -197,7 +198,8 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 | A record is edited while its new vector is calculated | The outdated vector is dropped and calculated again | Built |
 | The model download breaks off | It continues where it stopped, and the file is used only if its checksum is right | Built |
 | The phone changes network while saving or searching | The page repeats the request for about 15 seconds, and waits while the phone is offline | Built |
-| The answer to a save gets lost | The app chooses the record's id, so sending the save again does not add a second record | Built |
+| The answer to a save gets lost | The app chooses the record's id, so sending the save again does not add a second record. For AI apps, the id follows from the text | Built |
+| Tesseract restarts while an AI app is connected | The app just continues, because no request depends on an earlier one | Built |
 | Tesseract stops during a job | Jobs are rows in the database. A job left unfinished is picked up again | Step 6 |
 | A job keeps failing | It is tried again later, a few times over some hours. Then it is marked as failed, with the reason and a button to try again. Other jobs carry on | Step 6 |
 | A cloud service is slow or down | Every call has a time limit, and the job is tried again later. Saving never waits for it | Step 6 |
@@ -240,12 +242,14 @@ Data retention differs by model. Claude Opus 5.6 is on Anthropic's list of [mode
 
 ## Claude and other AI apps
 
-The MCP server offers a small set of tools: `search`, `save_note`, `find_items`, `update_item` and `list_places`. Deleting stays on the web page, where a person confirms it. An access token belongs to one user and one workspace.
+The MCP server offers a small set of tools: `search` and `save_note` today, and `find_items`, `update_item` and `list_places` with step 6. Deleting stays on the web page, where a person confirms it.
 
-- **At home,** Claude Code connects to the NAS address with an access token.
-- **From claude.ai or the phone app,** the server [must be reachable from the internet](https://www.claude.com/docs/connectors/building) and should let you approve the connection through OAuth. Here Tesseract itself is the one granting access, which is separate from signing in with a provider. It comes last in the plan.
+An access token belongs to one user and one workspace. It never allows more than its user may do, and can be limited to searching. People create and remove them on the settings page. It has no end date, so the page shows when each was last used.
 
-Search results given to Claude are sent to Anthropic as part of the conversation, even when everything else runs at home. This is unavoidable, so the setup guide must say it clearly.
+- **Claude Code** connects with an access token.
+- **claude.ai and the phone app** connect from Anthropic's servers and [need OAuth](https://claude.com/docs/connectors/building/authentication) for most accounts. So the server [must be reachable from the internet](https://www.claude.com/docs/connectors/building) and let you approve the connection. Here Tesseract itself is the one granting access, which is separate from signing in with a provider. It comes last in the plan.
+
+Search results given to Claude are sent to Anthropic as part of the conversation, even when everything else runs at home. This is unavoidable, so the settings page and the setup guide say it.
 
 ## Security and privacy
 
@@ -264,7 +268,7 @@ crates/
   core/        Records, workspaces, saving, searching. No HTTP, no SQL.
   storage/     SQLite and PostgreSQL
   models/      Embedding model, later photo describers and judge
-  server/      REST API and sign-in, later MCP tools
+  server/      REST API, sign-in and MCP server
   cli/         The program: runs the server, or works from the command line
   testing/     Lets the same tests run on both databases
 web/           Web page
@@ -282,11 +286,7 @@ tests/
 2. ~~**PostgreSQL.** The same tests pass on both databases.~~
 3. ~~**API, sign-in and container.** Running on the NAS with backups.~~
 4. ~~**Web page.** Notes and search.~~
-5. **MCP server at home.** Claude can save and search.
+5. ~~**MCP server at home.** Claude can save and search.~~
 6. **Items.** Places, counts and photos, with location suggestions.
 7. **"Do I already own this?"** Including the optional language models.
 8. **Access from outside.** OAuth, for claude.ai and the phone.
-
-## Open question
-
-Which licence should the public repository use?

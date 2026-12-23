@@ -1,6 +1,6 @@
 [package]
 name = "tesseract-server"
-description = "The REST API, sign-in and the web page."
+description = "The REST API, sign-in, the MCP server and the web page."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,7 @@ axum.workspace = true
 axum-extra.workspace = true
 base64.workspace = true
 openidconnect.workspace = true
+rmcp.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
 serde_json.workspace = true

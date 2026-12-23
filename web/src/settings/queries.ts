@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query"
 
 import { api, dataOf, deleted } from "@/api/client"
+import type { NewAccessToken } from "@/api/types"
 import { addPasskey } from "@/sign-in/passkeys"
 
 const SIGN_INS = ["sign-ins"]
 const SESSIONS = ["sessions"]
+const ACCESS_TOKENS = ["access-tokens"]
 
 export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: () => dataOf(api.GET("/api/me")) })
@@ -47,5 +49,36 @@ export function useEndSession() {
     mutationFn: (id: string) =>
       deleted(api.DELETE("/api/sessions/{session_id}", { params: { path: { session_id: id } } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: SESSIONS }),
+  })
+}
+
+export function useAccessTokens() {
+  return useQuery({ queryKey: ACCESS_TOKENS, queryFn: () => dataOf(api.GET("/api/access-tokens")) })
+}
+
+export function useCreateAccessToken() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ workspaceId, token }: { workspaceId: string; token: NewAccessToken }) =>
+      dataOf(
+        api.POST("/api/workspaces/{workspace_id}/access-tokens", {
+          params: { path: { workspace_id: workspaceId } },
+          body: token,
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ACCESS_TOKENS }),
+  })
+}
+
+export function useDeleteAccessToken() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      deleted(
+        api.DELETE("/api/access-tokens/{access_token_id}", {
+          params: { path: { access_token_id: id } },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ACCESS_TOKENS }),
   })
 }

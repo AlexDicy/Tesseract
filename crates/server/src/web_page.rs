@@ -15,6 +15,8 @@ struct Files;
 const PAGE: &str = "index.html";
 /// These files have a hash of their content in their names.
 const ASSETS: &str = "assets/";
+/// Programs look here for what a server supports. The page would confuse them.
+const WELL_KNOWN: &str = ".well-known/";
 const ONLY_FROM_HERE: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
     img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; \
     frame-ancestors 'none'";
@@ -29,7 +31,7 @@ async fn answer(address: Uri) -> Response {
     if let Some(file) = Files::get(path) {
         return send(path, file);
     }
-    if path.starts_with(ASSETS) {
+    if path.starts_with(ASSETS) || path.starts_with(WELL_KNOWN) {
         return StatusCode::NOT_FOUND.into_response();
     }
     // The page itself knows which addresses exist.

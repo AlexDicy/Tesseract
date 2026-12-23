@@ -83,6 +83,16 @@ const { records } = await post(`${workspace}/search`, { question: "How do I reac
 - **Listing** returns the newest records first, in pages. Pass `next` as `after` to get the next page.
 - **Changing** a record replaces its text and context. Leaving out the context removes it.
 
+## Access for AI apps
+
+An access token lets an app use the [MCP](https://modelcontextprotocol.io) server at `/mcp`, which has the tools `search` and `save_note`. It is for one person and one workspace, and does not work for the REST API.
+
+```js
+const { secret } = await post(`${workspace}/access-tokens`, { id: uuidv7(), name: "Claude Code", read_only: false })
+```
+
+The app sends the secret as `Authorization: Bearer <secret>`. Nobody can read it again. If the answer gets lost, repeat the request with the same id: the new secret replaces the lost one. A token ends when it is deleted, or when the person loses access to the workspace.
+
 ## Trying it during development
 
 Run `tesseract serve` with `TESSERACT_WEB_ADDRESS` set to the address in the browser. For the web page's development server that is `http://localhost:5173`, which passes `/api` on to port 8080. Without HTTPS, only `localhost` works.

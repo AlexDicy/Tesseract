@@ -7,7 +7,7 @@ The mind palace: tell it things in plain words, and find them again in plain wor
 
 Tesseract is a Rust program designed to run on a home NAS, with your data staying on it. Several people can use it, each with their own workspaces. Cloud AI services are an option you can switch on, never a requirement.
 
-**Status:** notes and search work on the web page, from the command line and over [the API](docs/api.md). The rest follows the plan in [the architecture](docs/architecture.md).
+**Status:** notes and search work on the web page, from the command line, over [the API](docs/api.md) and in Claude. The rest follows the plan in [the architecture](docs/architecture.md).
 
 ## Try it
 
@@ -44,6 +44,14 @@ The last command prints a link that lets the new user in. It works once, for thr
 **Folders.** Everything is in two Docker volumes, `data` and `backups`. To use folders instead, replace the names in `compose.yaml` with their paths, and set `user:` to their owner. The data folder must be on a local disk, not on a network share.
 
 **Backups.** The server copies the SQLite database once a day and keeps the newest 14 copies. A copy contains everyone's notes, so encrypt it before it leaves the machine. To restore one, stop Tesseract, delete `tesseract.db-wal` and `tesseract.db-shm` from the data folder, and replace `tesseract.db` with the copy. PostgreSQL is not included: back it up with its own tools.
+
+## Use it from Claude
+
+Under "AI apps" in the settings, choose a workspace and whether Claude can only search or also save. You get a command that adds Tesseract to [Claude Code](https://code.claude.com/docs/en/mcp). Then ask "where did I put the ladder?" or say "remember that the ladder is in the garage".
+
+Other apps work too if they support MCP and let you enter an access token. claude.ai and the Claude phone app [need OAuth](https://claude.com/docs/connectors/building/authentication) for most accounts, which comes later in [the plan](docs/architecture.md#plan).
+
+**What an app finds leaves your server.** Claude sends it to Anthropic as part of the conversation, even though everything else runs at home. An app cannot change or delete notes, and removing it in the settings ends its access at once.
 
 ## Development
 

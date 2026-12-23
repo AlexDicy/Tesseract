@@ -28,7 +28,7 @@ src/
   components/   Building blocks that know nothing about notes or users
   notes/        Search, list and editor, and the drafts of unsaved notes
   sign-in/      Signing in, and invitations
-  settings/     Ways to sign in, signed-in browsers and account
+  settings/     AI apps, ways to sign in, signed-in browsers and account
   workspaces/   The current workspace, and sharing
   testing/      Opens the app in tests, with invented answers from the server
 e2e/            Tests of the whole program

@@ -2,8 +2,9 @@ use async_trait::async_trait;
 use time::OffsetDateTime;
 
 use crate::{
-    Invitation, Member, Membership, Record, RecordId, RecordPosition, Result, Role, Session,
-    SessionId, SignIn, SignInId, TokenHash, User, UserId, Workspace, WorkspaceId,
+    AccessToken, AccessTokenId, Invitation, Member, Membership, Record, RecordId, RecordPosition,
+    Result, Role, Session, SessionId, SignIn, SignInId, TokenHash, User, UserId, Workspace,
+    WorkspaceId,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -35,7 +36,7 @@ pub struct WordMatch {
 
 /// Access checks and ranking belong to the core, so that every database behaves the same.
 #[async_trait]
-pub trait Storage: SignInStorage {
+pub trait Storage: AccessTokenStorage + SignInStorage {
     /// Checks that the database answers.
     async fn ping(&self) -> Result<()>;
 
@@ -145,4 +146,24 @@ pub trait SignInStorage: Send + Sync {
     async fn extend_session(&self, session: &Session) -> Result<()>;
     /// Returns false if there is no such session.
     async fn delete_session(&self, user: UserId, id: SessionId) -> Result<bool>;
+}
+
+/// Removing someone from a workspace also deletes their access tokens for it.
+#[async_trait]
+pub trait AccessTokenStorage: Send + Sync {
+    /// Replaces the user's token with the same id. Returns false, and changes nothing, if the id
+    /// belongs to someone else.
+    async fn set_access_token(
+        &self,
+        user: UserId,
+        hash: &TokenHash,
+        token: &AccessToken,
+    ) -> Result<bool>;
+    /// Newest first.
+    async fn access_tokens(&self, user: UserId) -> Result<Vec<AccessToken>>;
+    /// With the role of its user in the workspace.
+    async fn access_token(&self, hash: &TokenHash) -> Result<Option<(AccessToken, Role)>>;
+    async fn set_access_token_used(&self, id: AccessTokenId, now: OffsetDateTime) -> Result<()>;
+    /// Returns false if there is no such token.
+    async fn delete_access_token(&self, user: UserId, id: AccessTokenId) -> Result<bool>;
 }
