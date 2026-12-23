@@ -1,6 +1,6 @@
 # Architecture
 
-Status: steps 1 to 7 of [the plan](#plan) are built, and step 8 without its language models. Last changed on 23 December 2026.
+Status: [the plan](#plan) is built, apart from the optional language model of step 8. Last changed on 23 December 2026.
 
 ## Summary
 
@@ -11,7 +11,7 @@ Tesseract is one Rust program in one container, made to run on a NAS. It keeps e
 | Do we need machine learning? | Yes, but only a ready-made embedding model. There is nothing to train. |
 | Do we need a vector database? | No. We store vectors, but an extension of the ordinary database handles them at this size. |
 | Is fuzzy search enough? | No. It finds typos, not meaning. |
-| Do we need a GPU or a cloud service? | No. Both are optional, and only for describing photos. |
+| Do we need a GPU or a cloud service? | No. Everything runs on the processor of the NAS. |
 
 An embedding model turns a text into a list of numbers (a vector) so that texts with similar meanings end up close together. That is how "smash these nuts" can find a hammer without sharing a word with it.
 
@@ -52,7 +52,6 @@ flowchart LR
   core --> db[(SQLite or PostgreSQL)]
   core --> photos[(Photo folder)]
   core --> embed[Embedding models on the NAS]
-  core -. optional .-> vision[Photo describer: local or cloud]
 ```
 
 The REST API and the MCP server are thin. Both call the same core, so a search gives the same answer everywhere. MCP (Model Context Protocol) is the standard that lets AI apps use outside tools.
@@ -78,9 +77,8 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 | `record_words` | The distinct words of each record, for exact matches |
 | `embeddings` | The vector of each text, plus the model and version that made it |
 | `photo_embeddings` | The same for each photo, from [another model](#finding-by-photo) |
-| `jobs` | Later: work still to do in the background, such as describing a photo, with its attempts and last error |
 
-- **Context** is one optional free-text field on any record. For a tool, the draft says what it is used for. For a note, it can hold a few words you might search with later. It never changes your original text. Once photos can be described, it will be marked as drafted or written by you.
+- **Context** is one optional free-text field on any record. For a tool, it can say what it is used for. For a note, it can hold a few words you might search with later.
 - **Counts are stored per place.** "You have 3" can then become "2 on the first shelf on the right, 1 in the garage". The place may be unknown, and the count may be 0.
 - **Each vector records its model,** because vectors of different models cannot be compared.
 
@@ -138,13 +136,10 @@ A place can be renamed, or moved with everything in it, such as a toolbox that g
 **An item from a photo** takes a confirmation step:
 
 1. You upload the photo, and the page suggests the house.
-2. Later: the photo describer drafts a name, context and count.
-3. Below the name, the page shows the closest things you own, with the house and count.
-4. If one is the same, you add the new ones to it. If not, you choose the place and save a new item.
+2. You type the name. Below it, the page shows the closest things you own, with the house and count.
+3. If one is the same, you add the new ones to it. If not, you choose the place and save a new item.
 
 **Adding to an item** raises the count in the place you chose. If you only said the house, or nothing, and the item is in just one place there, that place is meant. A place in another house is never assumed: it becomes a second place of the same item. You see and can correct the result before it is saved.
-
-The confirmation matters because a model can misread a photo, and a wrong count or name would be trusted later. Without a photo describer, you type the name and context yourself and everything else works the same.
 
 **A photo** is kept exactly as it was uploaded, next to two smaller copies for the page, which are upright and contain nothing but the picture. JPEG, PNG and WebP work, up to 40 MB. A photo that belongs to no record is deleted a week after its upload, so a photo that you remove may stay on the disk until then.
 
@@ -253,7 +248,7 @@ Ranking always returns something, even when you own nothing similar, so somebody
 |---|---|---|
 | AI apps, over MCP | The app's own model | Built |
 | Web page | You: it shows "closest things you own" and claims nothing | Built |
-| Web page, with a language model set up | The local or cloud model from the settings | Later |
+| Web page, with a language model set up | A local or [cloud](#cloud-services) model from the settings | Later |
 | Web page in desktop Chrome | Optionally, Chrome's built-in model | Later |
 
 Chrome's [built-in Gemini Nano](https://developer.chrome.com/docs/ai/prompt-api) is free and keeps the data on the computer. It is an extra, not something to rely on: it needs desktop Chrome 148 or later and 22 GB of free disk, does not run on phones, and does not list Italian among its languages.
@@ -286,7 +281,6 @@ It covers English, Italian, German, Spanish and French. German, Spanish and Fren
 | Vectors in PostgreSQL | [pgvector](https://github.com/pgvector/pgvector) | For people who already run it, or want many users |
 | Embeddings | EmbeddingGemma, 4-bit, on [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Runs inside the program, without a GPU |
 | Finding by photo | Off, or EmbeddingGemma 2, 4-bit, on ONNX Runtime | [One model for photos and questions](#finding-by-photo) in many languages |
-| Photo describer | Off, local through Ollama, or Claude | Loaded only when a photo arrives |
 | Photos | [image](https://github.com/image-rs/image) and [kamadak-exif](https://github.com/kamadak/exif-rs) | Decode photos in Rust, which is safer with files from outside than a C library |
 | Codes in photos | [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) | [Faster and more reliable](#codes-in-photos) than what exists in Rust |
 | Printed serial numbers | [PP-OCRv6](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx), tiny and small | [Small enough for the CPU](#codes-in-photos), and no language model |
@@ -353,15 +347,12 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 | Tesseract stops while it deletes old trash or unused photos | The next run, within an hour, continues | Built |
 | Tesseract stops while it reads the codes in photos, or prepares them for search | The next start continues with the photos that are left | Built |
 | The model for photos cannot be downloaded or fails | Search answers from the texts, and preparing the photos is tried again every ten minutes | Built |
-| Tesseract stops during a job | Jobs are rows in the database. A job left unfinished is picked up again | Step 8 |
-| A job keeps failing | It is tried again later, a few times over some hours. Then it is marked as failed, with the reason and a button to try again. Other jobs carry on | Step 8 |
-| A cloud service is slow or down | Every call has a time limit, and the job is tried again later. Saving never waits for it | Step 8 |
 | The phone changes network during an upload | The photo is sent in parts of 512 KB. The page asks how much arrived and sends the rest. A checksum confirms that the photo is complete | Built |
 | The download of an export breaks off | The browser continues it where it stopped | Built |
 | The upload of an import breaks off | It is sent in parts and continues by itself. If the page was closed, choosing the same file continues it | Built |
 | Tesseract stops during an export or import | The next start continues. A failure in between is tried again after a minute, and if it stays, the page says how much was imported | Built |
 
-Jobs may run twice, for example when Tesseract stops just before marking one as done, so each must be safe to repeat.
+Work in the background may run twice, for example when Tesseract stops just before marking it as done, so it must be safe to repeat.
 
 ## Web page
 
@@ -400,23 +391,18 @@ The reference machine is a home-built NAS with about 6 GB of memory to spare. Th
 | Command line, with the embedding model | Once a question or note needs the model | 244 MB at its peak, measured |
 | Server | Always | 265 MB, measured. The longest possible note needs about 100 MB more for a moment, and reading a photo with 50 megapixels about 330 MB |
 | Search by photo, if turned on | Once there are photos | About 420 MB more, and for a moment up to 500 MB on top while a photo is prepared, measured |
-| Local photo describer, if turned on | Only while describing photos, then unloaded | About 4 GB, estimated from the 3.3 GB download of [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b) |
 
-- **Describing a photo is the only heavy job.** Without a GPU it can take [10 seconds to over a minute](https://docs.photoprism.app/user-guide/ai/ollama-models/) for each photo. It runs in the background, one photo at a time, with a limit on CPU cores, so it does not disturb other services.
-- **A GPU can be turned on.** It would make photo descriptions faster and move their memory use to the card, but costs power. Ollama [supports cards as old as the GTX 10 series](https://docs.ollama.com/gpu).
 - **An SQLite database must be on the NAS's own disks.** Its write-ahead log [does not work over a network share](https://www.sqlite.org/wal.html).
 - **Long notes take longer to save.** A short one takes about 50 ms, one of the maximum length up to 10 seconds on two cores of a cloud machine. Searches wait in the meantime.
 - **Daily backups** are made by the server, which keeps the newest 14. They use the database's own backup command, because copying a live database file can produce a broken copy. This covers SQLite. PostgreSQL has its own tools, and whoever runs it usually has a routine for them. Photos are not included either: their files never change, so any backup tool can copy them while Tesseract runs.
 - **A copy before every database update.** A new version updates the tables when it starts. It first copies an SQLite database, and stops if it cannot, so there is always a way back to the version before.
 - **The container has few rights.** It runs without root and can only write to its data and backup folders.
 
-## Optional cloud services
+## Cloud services
 
-Models sit behind small interfaces, `Embedder`, `PhotoDescriber` and `Judge`, chosen in the settings. The default configuration makes no calls to outside services after its models are downloaded. ONNX Runtime would report its use to Microsoft by default, so Tesseract switches that off.
+Tesseract makes no calls to AI services. It only downloads its models once. ONNX Runtime would report its use to Microsoft by default, so Tesseract switches that off.
 
-If you turn on Claude for photos, only the photo and the instruction are sent, never your notes. If you also turn it on for "do I already own this?", the closest items are sent too. Anthropic [does not offer an embedding model](https://platform.claude.com/docs/en/build-with-claude/embeddings), so cloud embeddings would need another provider. We leave them out until someone needs them.
-
-Data retention differs by model. Claude Opus 5.6 is on Anthropic's list of [models whose inputs are kept for at least 30 days](https://support.claude.com/en/articles/15425695-covered-models). Sonnet 5.6 and Haiku 5.5 are not on that list, and cost less. The settings page should state this next to the choice.
+If a cloud model later judges "Do I already own this?", it will be off by default and get only the closest items. The settings page should then say how long the provider keeps them.
 
 ## AI apps
 
@@ -462,8 +448,9 @@ What an app finds is sent to the company that runs it as part of the conversatio
 crates/
   core/        Records, places, workspaces, saving, searching. No HTTP, no SQL.
   storage/     SQLite and PostgreSQL
-  models/      Embedding models and label reader, later photo describers and judge
+  models/      Embedding models and label reader
   photos/      The photo folder, and the smaller copies
+  files/       What photos and transfers share for files on the disk
   transfer/    Exporting to a file and importing it
   server/      REST API, sign-in and MCP server
   cli/         The program: runs the server, or works from the command line
@@ -486,4 +473,4 @@ tests/
 5. ~~**MCP server at home.** AI apps can save and search.~~
 6. ~~**Access from outside.** OAuth, for claude.ai and the phone.~~
 7. ~~**Items.** Places, counts and photos, with location suggestions.~~
-8. **"Do I already own this?"** ~~Similar items while saving~~, and the optional language models, which also describe photos in background jobs.
+8. **"Do I already own this?"** ~~Similar items while saving~~, and an optional language model that judges them.

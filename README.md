@@ -5,7 +5,7 @@ The mind palace: tell it things in plain words, and find them again in plain wor
 - **Notes.** Save "The spare keys are with the neighbour on the second floor" and get it back by asking "who can let me in if I'm locked out?"
 - **Things you own.** Photograph a tool and say where it lives. Later, "something hard to smash these nuts" finds the hammer, how many you have, and which shelf it is on. When you add something, it shows the closest things you already own, so you can raise the count instead. Photograph its label too, and you can search for the serial number or barcode later.
 
-Tesseract is a Rust program designed to run on a home NAS, with your data staying on it. Several people can use it, each with their own workspaces. Cloud AI services are an option you can switch on, never a requirement.
+Tesseract is a Rust program designed to run on a home NAS, with your data staying on it. Several people can use it, each with their own workspaces. It needs no cloud AI service.
 
 **Status:** notes, items with places and photos, and search work on the web page, over [the API](docs/api.md) and in AI apps such as Claude. The command line can save notes and search everything. The rest follows the plan in [the architecture](docs/architecture.md).
 
