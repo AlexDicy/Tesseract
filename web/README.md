@@ -18,7 +18,7 @@ npm run format      # fixes what it can
 npm run api-types   # after a change to docs/openapi.json
 ```
 
-`npm run e2e` tests the whole program in a real browser with a virtual passkey. It needs Tesseract at `http://localhost:8080`, by default from [the container](../README.md#development). For one that runs without Docker, set `TESSERACT_COMMAND` to its program. Most tests add a user.
+`npm run e2e` tests the whole program in a real browser with a virtual passkey. It needs Tesseract at `http://localhost:8080`, by default from [the container](../docs/development.md). For one that runs without Docker, set `TESSERACT_COMMAND` to its program. Most tests add a user.
 
 ## Code
 
