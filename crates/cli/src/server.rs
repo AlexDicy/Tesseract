@@ -14,6 +14,8 @@ use crate::arguments::{ProviderArguments, ServeArguments, Settings};
 use crate::open::{Opened, secret};
 
 const CLEANING_INTERVAL: Duration = Duration::from_secs(60 * 60);
+/// For the vectors, without which search finds less.
+const RETRY_INTERVAL: Duration = Duration::from_secs(10 * 60);
 const HEALTH_TIME_LIMIT: Duration = Duration::from_secs(5);
 
 pub async fn serve(settings: &Settings, arguments: ServeArguments) -> Result<()> {
@@ -45,18 +47,25 @@ pub async fn serve(settings: &Settings, arguments: ServeArguments) -> Result<()>
     Ok(())
 }
 
-/// In the background, so that people can sign in and read in the meantime.
+/// Never ends. In the background, so that people can sign in and read in the meantime.
 async fn prepare_search(tesseract: Tesseract) {
-    let prepared = async {
-        tesseract.warm_up().await?;
-        tesseract.refresh_embeddings().await
-    };
-    match prepared.await {
-        Ok(refreshed) => tracing::info!(refreshed, "search is ready"),
-        Err(error) => {
-            let error = anyhow::Error::from(error);
-            tracing::error!("search is not ready, and starts with the next request: {error:#}");
-        }
+    match tesseract.warm_up().await {
+        Ok(()) => tracing::info!("search is ready"),
+        Err(error) => tracing::error!(error = ?error, "search is not ready, and starts later"),
+    }
+    loop {
+        let wait = match tesseract.refresh_embeddings().await {
+            Ok(0) => CLEANING_INTERVAL,
+            Ok(refreshed) => {
+                tracing::info!(refreshed, "calculated missing vectors");
+                CLEANING_INTERVAL
+            }
+            Err(error) => {
+                tracing::error!(error = ?error, "could not calculate the missing vectors");
+                RETRY_INTERVAL
+            }
+        };
+        sleep(wait).await;
     }
 }
 

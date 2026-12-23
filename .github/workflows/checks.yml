@@ -58,7 +58,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: data/models
-          key: models-${{ hashFiles('crates/models/src/embedding_gemma.rs', 'crates/models/src/label_reader.rs') }}
+          key: models-${{ hashFiles('crates/models/src/search_model.rs', 'crates/models/src/label_reader.rs') }}
       - name: Install ONNX Runtime
         run: |
           curl -fsSLO "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/$ONNX_RUNTIME.tgz"

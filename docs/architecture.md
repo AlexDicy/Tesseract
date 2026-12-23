@@ -281,15 +281,26 @@ It covers English, Italian, German, Spanish and French. German, Spanish and Fren
 
 ## Changing the embedding model
 
-The model is one setting for the whole install, so that only one has to stay in memory. Changing it means a new vector for every record, because vectors of different models cannot be compared. The texts are not touched.
+The model is one setting for the whole install, `TESSERACT_SEARCH_MODEL`, so that only one has to stay in memory:
 
-1. A background job calculates the new vectors. Search keeps using the old model in the meantime.
-2. Editing a record deletes its new vector, and the job makes it again.
-3. When every record has a new vector, search switches over and the old vectors are deleted.
+| Model | Right record first, English in other words (18) | Memory of the server | Time per search |
+|---|---|---|---|
+| `embeddinggemma-300m-q4`, the default | 14 | 0.3 GB | 69 ms |
+| `embeddinggemma-300m-q8` | 17 | 1.5 GB | 251 ms |
 
-It takes about 40 ms per short record on one core, so around 7 minutes for 10,000. During the change both models are in memory.
+Everything else in the search quality test differed by one answer at most. Time is on two cores of a cloud machine, with everything around the model.
 
-The tables allow this today, and `tesseract reindex` does steps 1 and 3 from the command line. Choosing a model and switching while the server runs come later. Each model brings its own text prefixes and [language correction](#several-languages), and may need its own word bonus, so a model has to pass the search quality test before we offer it.
+Changing it means a new vector for every record, because vectors of different models cannot be compared. The texts are not touched. The server does this in the background when it starts with another setting, or with a version that has another default:
+
+1. It calculates the new vectors. Search keeps using the old model in the meantime, and new or edited records get a vector of the old model first.
+2. When every record has a new vector, search switches over. Searches and saves that still use the old model are finished first.
+3. The old vectors are deleted, and the old model leaves the memory.
+
+**Which model is in use** is not stored anywhere: it is the one with the most vectors. So the change can be interrupted at any time and continues with the next start, and setting the old model again undoes it. If the new model cannot be downloaded or fails, search stays with the old one, and the server tries again every ten minutes.
+
+It takes about 40 ms per short record on one core with the default model, so around 7 minutes for 10,000, and about four times as long with the larger one. During the change both models are in memory. Without a server, `tesseract reindex` does the same.
+
+**To add a model,** describe it in `crates/models/src/search_model.rs` with its own [language correction](#several-languages) and lowest score for similar notes, and add it to the search quality test. It has to pass before we offer it. A model that installs may still use must stay in the list, because search needs it until the change is complete.
 
 ## Recovering from failures
 
@@ -301,7 +312,8 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 |---|---|---|
 | The database restarts during background work | The step is repeated until the database is back | Built |
 | The database server starts later than Tesseract | Tesseract waits for it | Built |
-| Tesseract stops during a model change | The next run continues with the records that are left | Built |
+| Tesseract stops during a model change | Search uses the old model again, and the change continues with the records that are left | Built |
+| The new model cannot be downloaded | Search stays with the old one. The download is tried again every ten minutes | Built |
 | A backup fails or is interrupted | It is tried again after ten minutes. An incomplete copy never replaces a good one | Built |
 | A record is edited while its new vector is calculated | The outdated vector is dropped and calculated again | Built |
 | The model download breaks off | It continues where it stopped, and the file is used only if its checksum is right | Built |

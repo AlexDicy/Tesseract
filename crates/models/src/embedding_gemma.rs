@@ -12,29 +12,6 @@ use crate::files::ModelFile;
 use crate::languages::LanguageCorrection;
 use crate::runtime::{AnyError, Settings, failure};
 
-/// Must change together with the files below, because vectors of different models do not mix.
-const MODEL: &str = "embeddinggemma-300m-q4@5090578d";
-
-const TOKENIZER: ModelFile = ModelFile {
-    name: "tokenizer.json",
-    url: "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/5090578d9565bb06545b4552f76e6bc2c93e4a66/tokenizer.json",
-    sha256: "4dda02faaf32bc91031dc8c88457ac272b00c1016cc679757d1c441b248b9c47",
-};
-const NETWORK: ModelFile = ModelFile {
-    name: "model_q4.onnx",
-    url: "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/5090578d9565bb06545b4552f76e6bc2c93e4a66/onnx/model_q4.onnx",
-    sha256: "ad1dfee81a70f7944b9b9d1cc6e48075b832881cf33fab2f2b248be78f3f0043",
-};
-/// The network looks for this name.
-const WEIGHTS: ModelFile = ModelFile {
-    name: "model_q4.onnx_data",
-    url: "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/5090578d9565bb06545b4552f76e6bc2c93e4a66/onnx/model_q4.onnx_data",
-    sha256: "599962c3143b040de2dd05e5975be3e9091dd067cacc6a8f7186e3203bab9e02",
-};
-
-/// Made by the test `languages`.
-const LANGUAGES: &[u8] = include_bytes!("embedding_gemma_languages.bin");
-
 const MAX_TOKENS: usize = 2048;
 const DIMENSIONS: usize = 768;
 
@@ -42,10 +19,23 @@ const DIMENSIONS: usize = 768;
 const RECORD_PREFIX: &str = "title: none | text: ";
 const QUESTION_PREFIX: &str = "task: search result | query: ";
 
-/// [EmbeddingGemma](https://ai.google.dev/gemma/docs/embeddinggemma) in its 4-bit version.
-///
-/// Downloaded and loaded when first needed.
+/// What differs between the versions of the model.
+pub struct Definition {
+    /// Must change together with the files, because vectors of different models do not mix.
+    pub id: &'static str,
+    pub tokenizer: ModelFile,
+    pub network: ModelFile,
+    /// Next to the network, which looks for this name.
+    pub weights: ModelFile,
+    /// Made by the test `languages`.
+    pub languages: &'static [u8],
+    /// See [`Embedder::min_note_score`].
+    pub min_note_score: f32,
+}
+
+/// [EmbeddingGemma](https://ai.google.dev/gemma/docs/embeddinggemma), loaded when first needed.
 pub struct EmbeddingGemma {
+    definition: &'static Definition,
     settings: Settings,
     languages: LanguageCorrection,
     loaded: OnceCell<Arc<Mutex<Loaded>>>,
@@ -57,17 +47,17 @@ struct Loaded {
 }
 
 impl EmbeddingGemma {
-    pub fn new(settings: Settings) -> Self {
-        let languages = LanguageCorrection::from_bytes(LANGUAGES, DIMENSIONS);
-        Self { settings, languages, loaded: OnceCell::new() }
+    pub fn new(definition: &'static Definition, settings: Settings) -> Self {
+        let languages = LanguageCorrection::from_bytes(definition.languages, DIMENSIONS);
+        Self { definition, settings, languages, loaded: OnceCell::new() }
     }
 
     async fn embed(&self, text: String) -> Result<Vec<f32>> {
         let loaded = self
             .loaded
             .get_or_try_init(|| async {
-                let settings = self.settings.clone();
-                let loaded = run_blocking(move || Loaded::load(&settings)).await?;
+                let (definition, settings) = (self.definition, self.settings.clone());
+                let loaded = run_blocking(move || Loaded::load(definition, &settings)).await?;
                 Ok::<_, Error>(Arc::new(Mutex::new(loaded)))
             })
             .await?;
@@ -83,7 +73,7 @@ impl EmbeddingGemma {
 #[async_trait]
 impl Embedder for EmbeddingGemma {
     fn model(&self) -> &str {
-        MODEL
+        self.definition.id
     }
 
     async fn embed_record(&self, text: &str) -> Result<Vec<f32>> {
@@ -95,13 +85,17 @@ impl Embedder for EmbeddingGemma {
         self.languages.apply(&mut vector);
         Ok(with_length_1(&vector))
     }
+
+    fn min_note_score(&self) -> f32 {
+        self.definition.min_note_score
+    }
 }
 
 impl Loaded {
-    fn load(settings: &Settings) -> std::result::Result<Self, AnyError> {
-        let tokenizer = TOKENIZER.ensure(&settings.directory)?;
-        WEIGHTS.ensure(&settings.directory)?;
-        let network = NETWORK.ensure(&settings.directory)?;
+    fn load(definition: &Definition, settings: &Settings) -> std::result::Result<Self, AnyError> {
+        let tokenizer = definition.tokenizer.ensure(&settings.directory)?;
+        definition.weights.ensure(&settings.directory)?;
+        let network = definition.network.ensure(&settings.directory)?;
         Ok(Self {
             tokenizer: tokenizers::from_file(tokenizer)?,
             session: settings.session()?.commit_from_file(network)?,

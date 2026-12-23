@@ -13,6 +13,7 @@ mod photo;
 mod place;
 mod ranking;
 mod retry;
+mod search_models;
 mod secrets;
 mod serial_number;
 mod service;

@@ -35,6 +35,10 @@ impl Embedder for SameForAll {
     async fn embed_question(&self, _: &str) -> Result<Vec<f32>> {
         Ok(vec![1.0, 0.0])
     }
+
+    fn min_note_score(&self) -> f32 {
+        0.35
+    }
 }
 
 /// Reads the same label in every photo.
@@ -77,9 +81,18 @@ impl TestDatabase {
     }
 
     pub async fn open(&self, model: &'static str) -> Tesseract {
+        self.open_with(SameForAll { model }, Vec::new()).await
+    }
+
+    pub async fn open_with(
+        &self,
+        chosen: impl Embedder + 'static,
+        others: Vec<Box<dyn Embedder>>,
+    ) -> Tesseract {
         let photos = self.directory.path().join("photos");
         let photos = PhotoFolder::new(photos, Arc::new(SameSerialNumber));
-        Tesseract::new(self.storage().await, Arc::new(SameForAll { model }), Arc::new(photos))
+        let storage = self.storage().await;
+        Tesseract::open(storage, Box::new(chosen), others, Arc::new(photos)).await.unwrap()
     }
 
     pub fn transfers(&self, tesseract: &Tesseract) -> Transfers {

@@ -39,6 +39,8 @@ The last command prints a link that lets you in. It works once, for three days.
 
 **More settings** are listed in [.env.example](.env.example).
 
+**A larger search model** finds a little more, but needs about 1.5 GB of memory instead of 0.3 and four times as long per search. To use it, set `TESSERACT_SEARCH_MODEL=embeddinggemma-300m-q8` in `.env` and run `docker compose up --detach`. The server then prepares all notes in the background, and search uses the old model until that is done. Removing the line changes back in the same way.
+
 **Signing in with Google** is optional. Create an OAuth client for a web application, allow the redirect address `https://<your domain>/api/sign-in/provider/callback`, and set the client's id and secret in `.env`. Other OpenID Connect providers work too.
 
 **Folders.** Everything is in two Docker volumes, `data` and `backups`. Photos are in the folder `photos` in `data`. To use folders instead, replace the names in `compose.yaml` with their paths, and set `user:` to their owner. The data folder must be on a local disk, not on a network share.

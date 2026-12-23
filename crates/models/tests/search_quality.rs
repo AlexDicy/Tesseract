@@ -1,6 +1,6 @@
-//! Asks the real model the questions in `tests/search_quality`.
+//! Asks the real models the questions in `tests/search_quality`.
 //!
-//! Needs ONNX Runtime and downloads the model:
+//! Needs ONNX Runtime and downloads the models:
 //! `ORT_DYLIB_PATH=… cargo test --release --test search_quality -- --ignored --nocapture`
 
 use std::collections::BTreeMap;
@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use tesseract_core::{Draft, RecordId, Result, SearchHit, Stock, Tesseract, WorkspaceAccess};
-use tesseract_models::{EmbeddingGemma, LabelReader, Settings};
+use tesseract_models::{LabelReader, SearchModel, Settings};
 use tesseract_photos::PhotoFolder;
 use tesseract_storage::SqliteStorage;
 
@@ -45,7 +45,17 @@ struct Group {
 
 #[tokio::test]
 #[ignore = "downloads the model"]
-async fn finds_the_right_record() {
+async fn embedding_gemma_4_bit() {
+    finds_the_right_record(SearchModel::EmbeddingGemma4Bit).await;
+}
+
+#[tokio::test]
+#[ignore = "downloads the model"]
+async fn embedding_gemma_8_bit() {
+    finds_the_right_record(SearchModel::EmbeddingGemma8Bit).await;
+}
+
+async fn finds_the_right_record(model: SearchModel) {
     let directory = tempfile::tempdir().unwrap();
     let storage =
         SqliteStorage::open(&directory.path().join("test.db"), directory.path()).await.unwrap();
@@ -54,10 +64,11 @@ async fn finds_the_right_record() {
         onnx_runtime: std::env::var_os("ORT_DYLIB_PATH").expect("ORT_DYLIB_PATH is set").into(),
         threads: 4,
     };
-    let embedder = EmbeddingGemma::new(models.clone());
+    let embedder = model.embedder(models.clone());
     let label_reader = Arc::new(LabelReader::new(models));
     let photos = PhotoFolder::new(directory.path().join("photos"), label_reader);
-    let tesseract = Tesseract::new(Arc::new(storage), Arc::new(embedder), Arc::new(photos));
+    let tesseract =
+        Tesseract::open(Arc::new(storage), embedder, Vec::new(), Arc::new(photos)).await.unwrap();
 
     let mostly_english = Collection::save(&tesseract, "Ada", RECORDS).await;
     let mixed = Collection::save(&tesseract, "Grace", MIXED_RECORDS).await;

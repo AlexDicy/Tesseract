@@ -8,7 +8,7 @@ mod sign_in;
 mod trash;
 mod versions;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use sqlx::{FromRow, QueryBuilder, Row as _};
@@ -346,6 +346,15 @@ impl Storage for Store {
     async fn set_embedding(&self, record: &Record, embedding: Embedding<'_>) -> Result<()> {
         let mut connection = self.pool.acquire().await.map_err(failure)?;
         upsert_embedding(&mut connection, record, embedding).await
+    }
+
+    async fn embedding_counts(&self) -> Result<HashMap<String, u64>> {
+        let counts: Vec<(String, i64)> =
+            sqlx::query_as("SELECT model, count(*) FROM embeddings GROUP BY model")
+                .fetch_all(&self.pool)
+                .await
+                .map_err(failure)?;
+        Ok(counts.into_iter().map(|(model, count)| (model, count.unsigned_abs())).collect())
     }
 
     async fn delete_other_embeddings(&self, model: &str) -> Result<()> {

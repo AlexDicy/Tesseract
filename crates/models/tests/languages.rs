@@ -8,7 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use tesseract_core::Embedder;
-use tesseract_models::{EmbeddingGemma, Settings};
+use tesseract_models::{SearchModel, Settings};
 
 const SENTENCES: &str = include_str!("../languages.toml");
 /// Every other language is compared with this one.
@@ -18,17 +18,23 @@ const TOLERANCE: f32 = 0.01;
 
 #[tokio::test]
 #[ignore = "downloads the model"]
-async fn embedding_gemma() {
-    let embedder = EmbeddingGemma::new(Settings {
+async fn embedding_gemma_4_bit() {
+    check(SearchModel::EmbeddingGemma4Bit, "embedding_gemma_4_bit_languages.bin").await;
+}
+
+#[tokio::test]
+#[ignore = "downloads the model"]
+async fn embedding_gemma_8_bit() {
+    check(SearchModel::EmbeddingGemma8Bit, "embedding_gemma_8_bit_languages.bin").await;
+}
+
+async fn check(model: SearchModel, file: &str) {
+    let embedder = model.embedder(Settings {
         directory: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/models"),
         onnx_runtime: std::env::var_os("ORT_DYLIB_PATH").expect("ORT_DYLIB_PATH is set").into(),
         threads: 4,
     });
-    check(&embedder, "embedding_gemma_languages.bin").await;
-}
-
-async fn check(embedder: &dyn Embedder, file: &str) {
-    let expected = directions(embedder).await.concat();
+    let expected = directions(&*embedder).await.concat();
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src").join(file);
     if std::env::var_os("UPDATE_LANGUAGES").is_some() {
         let bytes = Vec::from_iter(expected.iter().flat_map(|number| number.to_le_bytes()));

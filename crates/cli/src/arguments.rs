@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use tesseract_core::{RecordId, Role};
+use tesseract_models::SearchModel;
 use tesseract_server::WebAddress;
 
 /// Save things in plain words, and find them again in plain words
@@ -39,6 +40,13 @@ pub struct Settings {
     /// The ONNX Runtime library
     #[arg(long, env = "ORT_DYLIB_PATH", default_value = "libonnxruntime.so", global = true)]
     pub onnx_runtime: PathBuf,
+    /// The model that finds notes by their meaning
+    ///
+    /// After a change, the server calculates new vectors for all notes in the background. Search
+    /// uses the old model until they are complete.
+    #[arg(long, env = "TESSERACT_SEARCH_MODEL", global = true)]
+    #[arg(value_enum, default_value_t = SearchModelName::EmbeddingGemma4Bit)]
+    pub search_model: SearchModelName,
     /// CPU cores to use for the model
     #[arg(long, env = "TESSERACT_THREADS", default_value_t = 2, global = true)]
     pub threads: usize,
@@ -115,7 +123,7 @@ pub enum Command {
     /// Stop the server first, because the copy misses what is saved later. The photos stay in the
     /// data folder.
     CopyToPostgres,
-    /// Prepare all notes for a new embedding model
+    /// Change to the search model that is set. The server does this by itself
     Reindex,
     /// Manage users
     #[command(subcommand)]
@@ -190,6 +198,25 @@ pub enum WorkspaceCommand {
         #[arg(value_enum)]
         role: RoleName,
     },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum SearchModelName {
+    /// Needs about 0.3 GB of memory
+    #[value(name = "embeddinggemma-300m-q4")]
+    EmbeddingGemma4Bit,
+    /// Finds a little more, but needs about 1.5 GB of memory and four times as long
+    #[value(name = "embeddinggemma-300m-q8")]
+    EmbeddingGemma8Bit,
+}
+
+impl From<SearchModelName> for SearchModel {
+    fn from(name: SearchModelName) -> Self {
+        match name {
+            SearchModelName::EmbeddingGemma4Bit => Self::EmbeddingGemma4Bit,
+            SearchModelName::EmbeddingGemma8Bit => Self::EmbeddingGemma8Bit,
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]

@@ -6,7 +6,8 @@ mod files;
 mod label_reader;
 mod languages;
 mod runtime;
+mod search_model;
 
-pub use embedding_gemma::EmbeddingGemma;
 pub use label_reader::LabelReader;
 pub use runtime::Settings;
+pub use search_model::SearchModel;

@@ -7,11 +7,11 @@ use tokio::sync::Notify;
 
 use crate::code::code_parts;
 use crate::ranking::rank;
-use crate::retry::retry;
+use crate::search_models::SearchModels;
 use crate::secrets::find_secret;
 use crate::words::{key_words, words};
 use crate::{
-    Draft, Embedder, Embedding, Error, Member, Membership, PhotoFiles, PlaceId, Record, RecordId,
+    Draft, Embedder, Error, Member, Membership, PhotoFiles, PlaceId, Record, RecordId,
     RecordPosition, Result, Role, SearchHit, SearchIndex, Stock, Storage, User, Version, WordMatch,
     Workspace, WorkspaceAccess, WorkspaceId,
 };
@@ -23,10 +23,6 @@ const MAX_TEXT_CHARS: usize = 6_000;
 const MAX_COUNT: u32 = 1_000_000;
 const MAX_STOCK: usize = 50;
 const MAX_PHOTOS: usize = 10;
-const REFRESH_BATCH: u32 = 64;
-/// In the search quality test, notes about the same thing reached 0.42 and most others less than
-/// this. Showing one too many costs less than missing the right one.
-const MIN_NOTE_SCORE: f32 = 0.35;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -38,19 +34,23 @@ enum Kind {
 #[derive(Clone)]
 pub struct Tesseract {
     pub(crate) storage: Arc<dyn Storage>,
-    embedder: Arc<dyn Embedder>,
+    pub(crate) models: Arc<SearchModels>,
     pub(crate) photos: Arc<dyn PhotoFiles>,
     /// Wakes the reader of codes.
     pub(crate) photo_arrived: Arc<Notify>,
 }
 
 impl Tesseract {
-    pub fn new(
+    /// Search uses the chosen model, unless one of the others has more vectors. Then
+    /// [`refresh_embeddings`](Self::refresh_embeddings) changes to the chosen one.
+    pub async fn open(
         storage: Arc<dyn Storage>,
-        embedder: Arc<dyn Embedder>,
+        chosen: Box<dyn Embedder>,
+        others: Vec<Box<dyn Embedder>>,
         photos: Arc<dyn PhotoFiles>,
-    ) -> Self {
-        Self { storage, embedder, photos, photo_arrived: Arc::default() }
+    ) -> Result<Self> {
+        let models = SearchModels::new(chosen, others, &storage.embedding_counts().await?);
+        Ok(Self { storage, models: Arc::new(models), photos, photo_arrived: Arc::default() })
     }
 
     /// Fails if the database cannot be reached.
@@ -166,8 +166,9 @@ impl Tesseract {
     ) -> Result<bool> {
         let text = searchable_text(&record.text, record.context.as_deref());
         let words = Vec::from_iter(words(&text));
-        let vector = self.embedder.embed_record(&text).await?;
-        let index = SearchIndex { words: &words, embedding: self.embedding(&vector) };
+        let model = self.models.current();
+        let vector = model.embed_record(&text).await?;
+        let index = SearchIndex { words: &words, embedding: model.embedding(&vector) };
         self.storage.insert_record(access.id(), record, versions, index).await
     }
 
@@ -183,8 +184,9 @@ impl Tesseract {
         let mut before = self.record(access, id).await?;
         let text = searchable_text(&draft.text, draft.context.as_deref());
         let words = Vec::from_iter(words(&text));
-        let vector = self.embedder.embed_record(&text).await?;
-        let index = SearchIndex { words: &words, embedding: self.embedding(&vector) };
+        let model = self.models.current();
+        let vector = model.embed_record(&text).await?;
+        let index = SearchIndex { words: &words, embedding: model.embedding(&vector) };
         loop {
             let replaced = self.replaced_version(access, &before, &draft).await?;
             let last_change = before.updated_at;
@@ -292,9 +294,10 @@ impl Tesseract {
         if accesses.is_empty() {
             return Ok(Vec::new());
         }
-        let vector = self.embedder.embed_question(question).await?;
+        let model = self.models.current();
+        let vector = model.embed_question(question).await?;
         let workspaces = ids(accesses);
-        let similarities = self.storage.similarities(&workspaces, self.embedding(&vector)).await?;
+        let similarities = self.storage.similarities(&workspaces, model.embedding(&vector)).await?;
         let words = key_words(question);
         let mut matches = self.storage.word_matches(&workspaces, &words).await?;
         let mut place_matches = Vec::new();
@@ -330,7 +333,7 @@ impl Tesseract {
         limit: usize,
     ) -> Result<Vec<SearchHit>> {
         let name = valid_text(name, "the name is empty")?;
-        self.similar(accesses, name, Kind::Item, limit).await
+        self.similar(&*self.models.current(), accesses, name, Kind::Item, limit).await
     }
 
     /// The notes that may be about the same thing as a new one, from all of the workspaces
@@ -342,13 +345,15 @@ impl Tesseract {
         limit: usize,
     ) -> Result<Vec<SearchHit>> {
         let text = valid_text(text, "the text is empty")?;
-        let mut hits = self.similar(accesses, text, Kind::Note, limit).await?;
-        hits.retain(|hit| hit.score >= MIN_NOTE_SCORE);
+        let model = self.models.current();
+        let mut hits = self.similar(&*model, accesses, text, Kind::Note, limit).await?;
+        hits.retain(|hit| hit.score >= model.min_note_score());
         Ok(hits)
     }
 
     async fn similar(
         &self,
+        model: &dyn Embedder,
         accesses: &[WorkspaceAccess],
         text: &str,
         kind: Kind,
@@ -361,9 +366,9 @@ impl Tesseract {
         let items = self.storage.items(&workspaces).await?;
         let is_kind = |record: &RecordId| items.contains(record) == (kind == Kind::Item);
         // As a question, because comparing two records found fewer of the right ones.
-        let vector = self.embedder.embed_question(text).await?;
+        let vector = model.embed_question(text).await?;
         let mut similarities =
-            self.storage.similarities(&workspaces, self.embedding(&vector)).await?;
+            self.storage.similarities(&workspaces, model.embedding(&vector)).await?;
         similarities.retain(|similarity| is_kind(&similarity.record));
         let words = key_words(text);
         let mut matches = self.storage.word_matches(&workspaces, &words).await?;
@@ -422,38 +427,6 @@ impl Tesseract {
             })
             .collect())
     }
-
-    /// Loads the model, so that the first person does not have to wait for it.
-    pub async fn warm_up(&self) -> Result<()> {
-        retry(|| self.embedder.embed_question("ready?")).await?;
-        Ok(())
-    }
-
-    /// Moves every record to the current model, and returns how many needed a new vector.
-    ///
-    /// Can be interrupted and started again. The old vectors stay until the new ones are complete.
-    pub async fn refresh_embeddings(&self) -> Result<usize> {
-        let model = self.embedder.model();
-        let mut refreshed = 0;
-        loop {
-            let records =
-                retry(|| self.storage.records_without_embedding(model, REFRESH_BATCH)).await?;
-            if records.is_empty() {
-                retry(|| self.storage.delete_other_embeddings(model)).await?;
-                return Ok(refreshed);
-            }
-            for record in &records {
-                let text = searchable_text(&record.text, record.context.as_deref());
-                let vector = self.embedder.embed_record(&text).await?;
-                retry(|| self.storage.set_embedding(record, self.embedding(&vector))).await?;
-            }
-            refreshed += records.len();
-        }
-    }
-
-    fn embedding<'a>(&'a self, vector: &'a [f32]) -> Embedding<'a> {
-        Embedding { model: self.embedder.model(), vector }
-    }
 }
 
 pub(crate) fn ids(accesses: &[WorkspaceAccess]) -> Vec<WorkspaceId> {
@@ -466,7 +439,7 @@ pub(crate) fn now() -> OffsetDateTime {
 }
 
 /// One vector for text and context together finds more than one for each.
-fn searchable_text(text: &str, context: Option<&str>) -> String {
+pub(crate) fn searchable_text(text: &str, context: Option<&str>) -> String {
     match context {
         Some(context) => format!("{}. {context}", text.trim_end_matches('.')),
         None => text.to_owned(),

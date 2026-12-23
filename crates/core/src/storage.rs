@@ -121,6 +121,8 @@ pub trait Storage:
     async fn records_without_embedding(&self, model: &str, limit: u32) -> Result<Vec<Record>>;
     /// Does nothing if the record was changed or deleted in the meantime.
     async fn set_embedding(&self, record: &Record, embedding: Embedding<'_>) -> Result<()>;
+    /// How many vectors there are of each model.
+    async fn embedding_counts(&self) -> Result<HashMap<String, u64>>;
     /// Deletes the vectors of every model but this one.
     async fn delete_other_embeddings(&self, model: &str) -> Result<()>;
 }

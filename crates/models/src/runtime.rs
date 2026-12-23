@@ -12,7 +12,7 @@ pub type AnyError = Box<dyn std::error::Error + Send + Sync>;
 
 #[derive(Clone, Debug)]
 pub struct Settings {
-    /// For the files of the models, about 240 MB.
+    /// For the files of the models.
     pub directory: PathBuf,
     /// The ONNX Runtime library.
     pub onnx_runtime: PathBuf,

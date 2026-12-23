@@ -1,16 +1,22 @@
 //! The core and the database together.
 
 use std::collections::HashMap;
+use std::pin::pin;
 use std::slice;
+use std::sync::Arc;
+use std::time::Duration as StdDuration;
 
+use async_trait::async_trait;
 use sha2::{Digest, Sha256};
 use tesseract_core::{
-    AccessTokenId, AppAccess, AppRights, AppTokens, Checksum, Draft, Embedding, Error, Location,
-    PhotoId, PhotoSize, Place, PlaceId, Places, Record, RecordId, Role, SignInMethod, Stock,
-    Tesseract, Token, TokenHash, User, Version, WorkspaceAccess, WorkspaceId,
+    AccessTokenId, AppAccess, AppRights, AppTokens, Checksum, Draft, Embedder, Embedding, Error,
+    Location, PhotoId, PhotoSize, Place, PlaceId, Places, Record, RecordId, Result, Role,
+    SignInMethod, Stock, Tesseract, Token, TokenHash, User, Version, WorkspaceAccess, WorkspaceId,
 };
-use tesseract_testing::{LABEL, PHOTO, TestDatabase, test_on_each_database};
+use tesseract_testing::{LABEL, PHOTO, SameForAll, TestDatabase, test_on_each_database};
 use time::{Duration, OffsetDateTime};
+use tokio::sync::Semaphore;
+use tokio::time::timeout;
 
 test_on_each_database!(
     workspaces_are_separate,
@@ -22,7 +28,9 @@ test_on_each_database!(
     a_restored_item_returns_to_its_places,
     changes_at_the_same_time_are_all_kept,
     a_repeated_save_changes_nothing,
-    a_new_model_gets_new_vectors,
+    search_uses_the_old_model_until_the_new_one_is_ready,
+    a_change_of_the_model_can_be_undone,
+    a_change_of_the_model_waits_for_what_uses_the_old_one,
     an_edited_record_gets_no_outdated_vector,
     refuses_what_it_should_not_store,
     lists_records_page_by_page,
@@ -314,20 +322,109 @@ async fn a_repeated_save_changes_nothing(database: &TestDatabase) {
     assert!(matches!(elsewhere, Err(Error::AlreadyExists(_))));
 }
 
-async fn a_new_model_gets_new_vectors(database: &TestDatabase) {
+/// How many records are found by their meaning. The question has no word in common with any.
+async fn found_by_meaning(tesseract: &Tesseract, access: &WorkspaceAccess) -> usize {
+    tesseract.search(slice::from_ref(access), "electricity", 10).await.unwrap().len()
+}
+
+async fn changing_model(
+    database: &TestDatabase,
+    from: &'static str,
+    to: &'static str,
+) -> Tesseract {
+    database.open_with(SameForAll { model: to }, vec![Box::new(SameForAll { model: from })]).await
+}
+
+async fn search_uses_the_old_model_until_the_new_one_is_ready(database: &TestDatabase) {
     let old = database.open("old").await;
     let (_, access) = user_with_workspace(&old, "Ada").await;
     old.save(&access, RecordId::generate(), note("Spare fuses are in the hall")).await.unwrap();
-    // No word in common, so only a vector can find the note.
-    let finds = async |tesseract: &Tesseract| {
-        !tesseract.search(slice::from_ref(&access), "electricity", 1).await.unwrap().is_empty()
-    };
 
-    let new = database.open("new").await;
-    assert!(finds(&old).await && !finds(&new).await);
-    assert_eq!(new.refresh_embeddings().await.unwrap(), 1);
-    assert!(finds(&new).await && !finds(&old).await);
-    assert_eq!(new.refresh_embeddings().await.unwrap(), 0);
+    let changing = changing_model(database, "old", "new").await;
+    changing.save(&access, RecordId::generate(), note("Blue paint")).await.unwrap();
+    assert_eq!(found_by_meaning(&changing, &access).await, 2);
+
+    assert_eq!(changing.refresh_embeddings().await.unwrap(), 2);
+    assert_eq!(found_by_meaning(&changing, &access).await, 2);
+    assert_eq!(found_by_meaning(&old, &access).await, 0);
+
+    changing.save(&access, RecordId::generate(), note("Red paint")).await.unwrap();
+    assert_eq!(changing.refresh_embeddings().await.unwrap(), 0);
+    assert_eq!(found_by_meaning(&changing, &access).await, 3);
+}
+
+async fn a_change_of_the_model_can_be_undone(database: &TestDatabase) {
+    let old = database.open("old").await;
+    let (_, access) = user_with_workspace(&old, "Ada").await;
+    old.save(&access, RecordId::generate(), note("Blue paint")).await.unwrap();
+    let record = old.save(&access, RecordId::generate(), note("Red paint")).await.unwrap();
+    let storage = database.storage().await;
+    let embedding = Embedding { model: "new", vector: &[1.0, 0.0] };
+    storage.set_embedding(&record, embedding).await.unwrap();
+
+    let undone = changing_model(database, "new", "old").await;
+    assert_eq!(found_by_meaning(&undone, &access).await, 2);
+    assert_eq!(undone.refresh_embeddings().await.unwrap(), 0);
+    let counts = storage.embedding_counts().await.unwrap();
+    assert_eq!(counts, HashMap::from([("old".to_owned(), 2)]));
+}
+
+/// Waits before each vector until the test lets it continue.
+struct Paused {
+    waiting: Arc<Semaphore>,
+    may_continue: Arc<Semaphore>,
+}
+
+impl Paused {
+    async fn vector(&self) -> Result<Vec<f32>> {
+        self.waiting.add_permits(1);
+        self.may_continue.acquire().await.unwrap().forget();
+        Ok(vec![1.0, 0.0])
+    }
+}
+
+#[async_trait]
+impl Embedder for Paused {
+    fn model(&self) -> &str {
+        "old"
+    }
+
+    async fn embed_record(&self, _: &str) -> Result<Vec<f32>> {
+        self.vector().await
+    }
+
+    async fn embed_question(&self, _: &str) -> Result<Vec<f32>> {
+        self.vector().await
+    }
+
+    fn min_note_score(&self) -> f32 {
+        0.0
+    }
+}
+
+async fn a_change_of_the_model_waits_for_what_uses_the_old_one(database: &TestDatabase) {
+    let old = database.open("old").await;
+    let (_, access) = user_with_workspace(&old, "Ada").await;
+    old.save(&access, RecordId::generate(), note("Blue paint")).await.unwrap();
+
+    let (waiting, may_continue) = (Arc::new(Semaphore::new(0)), Arc::new(Semaphore::new(0)));
+    let paused = Paused { waiting: waiting.clone(), may_continue: may_continue.clone() };
+    let changing = database.open_with(SameForAll { model: "new" }, vec![Box::new(paused)]).await;
+
+    let search = found_by_meaning(&changing, &access);
+    let save = changing.save(&access, RecordId::generate(), note("Red paint"));
+    let change = async {
+        waiting.acquire_many(2).await.unwrap().forget();
+        let mut change = pin!(changing.refresh_embeddings());
+        assert!(timeout(StdDuration::from_millis(300), &mut change).await.is_err());
+        may_continue.add_permits(2);
+        change.await.unwrap()
+    };
+    let (found, saved, refreshed) = tokio::join!(search, save, change);
+    saved.unwrap();
+    assert!(found >= 1);
+    assert_eq!(refreshed, 2);
+    assert_eq!(found_by_meaning(&changing, &access).await, 2);
 }
 
 async fn an_edited_record_gets_no_outdated_vector(database: &TestDatabase) {
