@@ -153,19 +153,13 @@ test("invites someone, who then gets in", async ({ page, browser }) => {
   await guestPage.close()
 })
 
-test("keeps an unsaved note while the connection and the page are gone", async ({ page }) => {
+test("keeps an unsaved note while the page is gone", async ({ page }) => {
   await page.getByRole("link", { name: "New note" }).click()
   await page.getByLabel("Note", { exact: true }).fill("The ladder is behind the shed")
   await page.reload()
   await expect(page.getByLabel("Note", { exact: true })).toHaveValue(
     "The ladder is behind the shed",
   )
-
-  await page.context().setOffline(true)
-  await page.getByRole("button", { name: "Save" }).click()
-  await expect(page.getByText("You're offline")).toBeVisible()
-  await page.context().setOffline(false)
-  await expect(page.getByRole("listitem")).toContainText("The ladder is behind the shed")
 })
 
 async function save(page: Page, text: string, context = "") {

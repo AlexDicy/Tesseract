@@ -6,8 +6,8 @@ import { onUnmounted, ref } from "vue"
 import AppButton from "@/components/AppButton.vue"
 import MutationStatus from "@/components/MutationStatus.vue"
 import ProgressBar from "@/components/ProgressBar.vue"
-
-import { uploadPhoto } from "./upload"
+import { WITHOUT_CONNECTION } from "@/offline/or-from-copy"
+import { uploadOrKeepPhoto } from "@/offline/saving"
 
 const { workspaceId, id, file } = defineProps<{ workspaceId: string; id: string; file: File }>()
 const emit = defineEmits<{ uploaded: [placeId?: string]; cancel: [] }>()
@@ -17,13 +17,14 @@ const progress = ref(0)
 const aborter = new AbortController()
 const upload = useMutation({
   mutationFn: () =>
-    uploadPhoto({
+    uploadOrKeepPhoto({
       workspaceId,
       id,
       file,
       signal: aborter.signal,
       onProgress: (share) => (progress.value = share),
     }),
+  ...WITHOUT_CONNECTION,
   onSuccess: (placeId) => emit("uploaded", placeId),
 })
 onUnmounted(() => aborter.abort())

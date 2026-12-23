@@ -7,22 +7,32 @@ export const MAX_PHOTOS = 10
 /** The server's limit, in megabytes. */
 const MAX_SIZE = 40
 
-interface Upload {
+export interface Upload {
   workspaceId: string
   /** With the same id, an interrupted upload continues where it stopped. */
   id: string
   file: File
-  signal: AbortSignal
-  onProgress: (share: number) => void
+  signal?: AbortSignal
+  onProgress?: (share: number) => void
 }
 
-/** Returns the id of the known place where the photo was taken. */
-export async function uploadPhoto({ workspaceId, id, file, signal, onProgress }: Upload) {
+/** Throws a `LocalError` if the server would refuse it. */
+export function checkPhoto(file: File) {
   if (!PHOTO_TYPES.includes(file.type))
     throw new LocalError("Only JPEG, PNG and WebP photos work here.")
   if (file.size > MAX_SIZE * 1024 * 1024)
     throw new LocalError(`This photo is larger than ${MAX_SIZE} MB.`)
+}
 
+/** Returns the id of the known place where the photo was taken. */
+export async function uploadPhoto({
+  workspaceId,
+  id,
+  file,
+  signal,
+  onProgress = () => {},
+}: Upload) {
+  checkPhoto(file)
   const path = { workspace_id: workspaceId, photo_id: id }
   let { received } = await dataOf(
     api.POST("/api/workspaces/{workspace_id}/photos", { params: { path }, body: { id }, signal }),

@@ -10,8 +10,15 @@ import { computed, type Ref } from "vue"
 
 import { api, dataOf, deleted } from "@/api/client"
 import type { Note } from "@/api/types"
+import * as answers from "@/offline/answers"
+import { orFromCopy, WITHOUT_CONNECTION } from "@/offline/or-from-copy"
+import { UNSENT } from "@/offline/queries"
+import { saveNote } from "@/offline/saving"
+import { findUnsentNote, noteOf } from "@/offline/unsent"
 
-import { type Draft, type Fields, isSaved, useDraft } from "./drafts"
+import { type Draft, useDraft } from "./drafts"
+import { type Fields, isSaved } from "./fields"
+import { readNote } from "./requests"
 
 const SEARCH = ["search"]
 export const TRASH = ["trash"]
@@ -21,6 +28,7 @@ const noteKey = (workspaceId: string, noteId: string) => [...notesKey(workspaceI
 /** Every search can contain notes of any workspace. */
 export const invalidateNotes = (queryClient: QueryClient, workspaceId: string, except?: string[]) =>
   Promise.all([
+    queryClient.invalidateQueries({ queryKey: UNSENT }),
     queryClient.invalidateQueries({ queryKey: SEARCH }),
     queryClient.invalidateQueries({
       queryKey: notesKey(workspaceId),
@@ -33,11 +41,16 @@ export function useRecentNotes(workspaceId: string, placeId?: string) {
   return useInfiniteQuery({
     queryKey: [...notesKey(workspaceId), "recent", placeId],
     queryFn: ({ pageParam: after }) =>
-      dataOf(
-        api.GET("/api/workspaces/{workspace_id}/records", {
-          params: { path: { workspace_id: workspaceId }, query: { after, place_id: placeId } },
-        }),
+      orFromCopy(
+        () =>
+          dataOf(
+            api.GET("/api/workspaces/{workspace_id}/records", {
+              params: { path: { workspace_id: workspaceId }, query: { after, place_id: placeId } },
+            }),
+          ),
+        (copy) => answers.recentNotes(copy, workspaceId, placeId, after),
       ),
+    ...WITHOUT_CONNECTION,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.next,
     select: ({ pages }) => pages.flatMap((page) => page.records),
@@ -49,11 +62,16 @@ export function useItemCounts(workspaceId: string) {
   return useQuery({
     queryKey: [...notesKey(workspaceId), "item counts"],
     queryFn: () =>
-      dataOf(
-        api.GET("/api/workspaces/{workspace_id}/item-counts", {
-          params: { path: { workspace_id: workspaceId } },
-        }),
+      orFromCopy(
+        () =>
+          dataOf(
+            api.GET("/api/workspaces/{workspace_id}/item-counts", {
+              params: { path: { workspace_id: workspaceId } },
+            }),
+          ),
+        (copy) => answers.itemCounts(copy, workspaceId),
       ),
+    ...WITHOUT_CONNECTION,
     select: (counts) => new Map(counts.map(({ place_id, items }) => [place_id, items])),
   })
 }
@@ -65,12 +83,21 @@ export function useNoteSearch(workspaceId: Ref<string>, question: Ref<string>) {
     queryFn: ({ signal }) => {
       const body = { question: question.value }
       const path = { workspace_id: workspaceId.value }
-      return dataOf(
-        workspaceId.value
-          ? api.POST("/api/workspaces/{workspace_id}/search", { params: { path }, body, signal })
-          : api.POST("/api/search", { body, signal }),
+      return orFromCopy(
+        () =>
+          dataOf(
+            path.workspace_id
+              ? api.POST("/api/workspaces/{workspace_id}/search", {
+                  params: { path },
+                  body,
+                  signal,
+                })
+              : api.POST("/api/search", { body, signal }),
+          ),
+        (copy) => answers.search(copy, body.question, path.workspace_id),
       )
     },
+    ...WITHOUT_CONNECTION,
     select: ({ records }) => records,
     enabled: computed(() => question.value !== ""),
     placeholderData: keepPreviousData,
@@ -83,8 +110,12 @@ export function useSimilarItems(name: Ref<string>) {
     queryKey: [...SEARCH, "similar items", name],
     queryFn: ({ signal }) => {
       const body = { name: name.value, limit: 3 }
-      return dataOf(api.POST("/api/similar-items", { body, signal }))
+      return orFromCopy(
+        () => dataOf(api.POST("/api/similar-items", { body, signal })),
+        (copy) => answers.similarItems(copy, body.name),
+      )
     },
+    ...WITHOUT_CONNECTION,
     select: ({ records }) => records,
     enabled: computed(() => name.value !== ""),
     placeholderData: keepPreviousData,
@@ -108,18 +139,16 @@ export function useSimilarNotes(text: Ref<string>) {
 export function useNote(workspaceId: string, noteId: string) {
   return useQuery({
     queryKey: noteKey(workspaceId, noteId),
-    queryFn: () =>
-      dataOf(
-        api.GET("/api/workspaces/{workspace_id}/records/{record_id}", {
-          params: { path: { workspace_id: workspaceId, record_id: noteId } },
-        }),
-      ),
+    queryFn: async () => {
+      const unsent = await findUnsentNote(noteId)
+      if (unsent) return noteOf(unsent)
+      return orFromCopy(
+        () => readNote(workspaceId, noteId),
+        (copy) => answers.findNote(copy, workspaceId, noteId),
+      )
+    },
+    ...WITHOUT_CONNECTION,
   })
-}
-
-/** What to save, with its id. */
-interface Change extends Fields {
-  id: string
 }
 
 export function useCreateNote(
@@ -127,24 +156,19 @@ export function useCreateNote(
   draft: Ref<Draft | undefined>,
   onSaved: () => void,
 ) {
-  const save = async (change: Change) => {
-    const saved = await dataOf(
-      api.POST("/api/workspaces/{workspace_id}/records", {
-        params: { path: { workspace_id: workspaceId } },
-        body: { id: change.id, ...bodyOf(change) },
-      }),
-    )
-    // An earlier attempt may have worked without an answer, and the text was changed since.
-    return isSaved(saved, change) ? saved : updateNote(workspaceId, change)
-  }
+  const save = ({ id, fields }: { id: string; fields: Fields }) =>
+    saveNote({ id, workspaceId, fields })
   return useSaveNote(workspaceId, draft, save, onSaved)
 }
 
-export function useUpdateNote(workspaceId: string, draft: Ref<Draft | undefined>) {
-  return useSaveNote(workspaceId, draft, (change) => updateNote(workspaceId, change))
+/** `note` is what the person saw before the change. */
+export function useUpdateNote(note: () => Note, draft: Ref<Draft | undefined>) {
+  const { id, workspace_id: workspaceId } = note()
+  const save = (fields: Fields) => saveNote({ id, workspaceId, original: note(), fields })
+  return useSaveNote(workspaceId, draft, save)
 }
 
-function useSaveNote(
+function useSaveNote<Change>(
   workspaceId: string,
   draft: Ref<Draft | undefined>,
   save: (change: Change) => Promise<Note>,
@@ -153,6 +177,7 @@ function useSaveNote(
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: save,
+    ...WITHOUT_CONNECTION,
     onSuccess(note) {
       // Someone may have left the page and typed more in the meantime.
       if (!draft.value || isSaved(note, draft.value.fields)) {
@@ -164,22 +189,6 @@ function useSaveNote(
     },
   })
 }
-
-function updateNote(workspaceId: string, change: Change) {
-  return dataOf(
-    api.PUT("/api/workspaces/{workspace_id}/records/{record_id}", {
-      params: { path: { workspace_id: workspaceId, record_id: change.id } },
-      body: bodyOf(change),
-    }),
-  )
-}
-
-const bodyOf = ({ text, context, stock, photoIds }: Fields) => ({
-  text,
-  context,
-  stock,
-  photo_ids: photoIds,
-})
 
 export function useVersions(workspaceId: string, noteId: string) {
   return useQuery({

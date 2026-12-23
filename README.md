@@ -97,6 +97,8 @@ If the copy fails, the new database stays empty and you can try again. The photo
 - **Android:** open Tesseract in Chrome and choose "Install" in the settings, or "Install app" in Chrome's menu. Tesseract then also appears when you share text, links or photos from other apps. Text becomes a new note and photos a new item, which you can complete before saving. This works in Samsung Internet too. Firefox does not support sharing into web apps.
 - **iPhone and iPad:** choose "Add to Home Screen" in the browser's share menu. Everything works except sharing from other apps, which [Apple's browser does not support](https://bugs.webkit.org/show_bug.cgi?id=194593).
 
+**Without a signal,** you can still open Tesseract, search and save. Each device keeps a copy of your notes and items with small photos, and sends what you saved once there is a connection. On Android this also works when Tesseract is closed by then, on an iPhone when you open it again. Searching only compares words in the meantime.
+
 ## Use it from AI apps
 
 Tesseract works with AI apps that support [MCP](https://modelcontextprotocol.io), the standard for giving them tools. Add the address `https://<your domain>/mcp` to the app, sign in to Tesseract, and choose what the app can use.
@@ -110,7 +112,7 @@ Tesseract works with AI apps that support [MCP](https://modelcontextprotocol.io)
 
 Apps on the web and on phones connect from their company's servers, so your domain must be reachable from the internet over IPv4, without another sign-in in front of it. Apps that run on your computer, such as Claude Code, also work if only your own network can reach Tesseract.
 
-Then ask "where did I put the ladder?" or "do I already have a ladder?", say "remember that I have two ladders in the garage", or correct it later with "one of the ladders is in the attic now". If a new note is about the same thing as an existing one, the app updates that one and tells you what it changed. Earlier versions are kept, so you can undo it on the web page.
+Then ask "where did I put the ladder?" or "do I already have a ladder?", say "remember that I have two ladders in the garage", or correct it later with "one of the ladders is in the attic now". If a new note is about the same thing as an existing one, the app updates that one and tells you what it changed. Earlier versions are kept, so you can undo it. You can also say "delete the note about the ladder", "bring back what I deleted yesterday" or "move this to the family workspace".
 
 **What an app finds leaves your server.** The app sends it to the company that runs it, as part of the conversation, even though everything else runs at home. For each app, you choose:
 
@@ -118,8 +120,12 @@ Then ask "where did I put the ladder?" or "do I already have a ladder?", say "re
 - **Whether it can see photos.** It gets small copies that do not say where the photo was taken. Not every app shows them to its model.
 - **Whether it can save, or only search.** An app that saves can add notes and items, and change how many items are where.
 - **Whether it can change texts** that are saved already.
+- **Whether it can delete and restore.** Deleted notes and items stay in the trash for 30 days, and no app can delete them for good. It can also see earlier versions and go back to one.
+- **Whether it can move** notes and items to another workspace that it can use. Everyone in that workspace can then see them.
 
-No app can delete anything. You can change this at any time under "AI apps" in the settings, except for the workspaces: for these, connect the app again. Apps that you connected before these choices existed cannot change texts or see photos until you allow it there. Removing an app ends its access at once.
+You can change this at any time under "AI apps" in the settings, except for the workspaces: for these, connect the app again. Apps that you connected before one of these choices existed cannot do it until you allow it there. Removing an app ends its access at once.
+
+**If an app does not know something new after an upgrade,** start a new conversation. Some apps keep their list of tools for a while, claude.ai [for hours](https://github.com/anthropics/claude-ai-mcp/issues/45). Removing Tesseract from the app and adding it again can help.
 
 ## Use it without Docker
 

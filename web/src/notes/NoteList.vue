@@ -3,6 +3,7 @@ import { RouterLink } from "vue-router"
 
 import type { Note } from "@/api/types"
 import { formatDay } from "@/components/dates"
+import { useUnsentNotes } from "@/offline/queries"
 import { useWorkspaces } from "@/workspaces/queries"
 
 import { addressOf } from "./address"
@@ -16,12 +17,14 @@ const { showWorkspace, seenFrom = undefined } = defineProps<{
 }>()
 
 const { data: workspaces } = useWorkspaces()
+const { data: unsent } = useUnsentNotes()
 
 /** Items say where they are instead of when they were saved. */
 const detailsOf = (note: Note) =>
   [
     showWorkspace && workspaces.value?.find(({ id }) => id === note.workspace_id)?.name,
     note.stock.length === 0 && formatDay(note.created_at),
+    unsent.value?.some(({ id, problem }) => id === note.id && !problem) && "Not sent yet",
   ]
     .filter(Boolean)
     .join(" · ")

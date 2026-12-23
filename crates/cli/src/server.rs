@@ -23,6 +23,7 @@ pub async fn serve(settings: &Settings, arguments: ServeArguments) -> Result<()>
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn,tesseract=info"));
     let is_terminal = std::io::stdout().is_terminal();
     tracing_subscriber::fmt().with_env_filter(filter).with_ansi(is_terminal).init();
+    tracing::info!("starting version {}", env!("CARGO_PKG_VERSION"));
 
     let address = settings.web_address.clone().context("set TESSERACT_WEB_ADDRESS")?;
     let provider = provider(arguments.provider)?;

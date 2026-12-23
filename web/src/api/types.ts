@@ -16,6 +16,7 @@ export type NewAccessToken = Schemas["NewAccessToken"]
 export type Export = Schemas["Export"]
 export type Import = Schemas["Import"]
 export type ImportContents = Schemas["ImportContents"]
+export type Location = Schemas["Location"]
 /** A note, or an item if it has stock. */
 export type Note = Schemas["Record"]
 export type PastStock = Schemas["PastStock"]

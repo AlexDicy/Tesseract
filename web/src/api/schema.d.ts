@@ -1079,6 +1079,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List when each record in your workspaces was last changed
+         * @description To keep a copy of them on a device. In no particular order.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LastChange"][];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Read several records of any of your workspaces
+         * @description Leaves out those that no longer exist. In no particular order.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RecordIds"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Records"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registration": {
         parameters: {
             query?: never;
@@ -3597,6 +3679,16 @@ export interface components {
         AppRights: {
             /** @description Whether it can also change what notes and items say, unless it can only search */
             can_change_texts?: boolean;
+            /**
+             * @description Whether it can also move notes and items to the trash, and restore deleted ones and earlier
+             *     versions, unless it can only search
+             */
+            can_delete_and_restore?: boolean;
+            /**
+             * @description Whether it can also move notes and items to another workspace that it can use, unless it can
+             *     only search
+             */
+            can_move?: boolean;
             /** @description They do not say where they were taken */
             can_see_photos?: boolean;
             /** @description Whether it can only search */
@@ -3835,6 +3927,15 @@ export interface components {
              */
             place_id?: string | null;
         };
+        /** @description When a record was last changed. Moving it to another workspace does not count */
+        LastChange: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            workspace_id: string;
+        };
         /** @description Rounded to about 100 metres before it is used */
         Location: {
             /** Format: double */
@@ -4046,9 +4147,15 @@ export interface components {
             /** Format: uuid */
             workspace_id: string;
         };
+        RecordIds: {
+            ids: string[];
+        };
         RecordPage: {
             /** @description Pass this as `after` to get the next page. Null on the last page */
             next?: string | null;
+            records: components["schemas"]["Record"][];
+        };
+        Records: {
             records: components["schemas"]["Record"][];
         };
         Registered: components["schemas"]["ClientMetadata"] & {

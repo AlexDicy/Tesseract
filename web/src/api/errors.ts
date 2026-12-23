@@ -1,7 +1,7 @@
 import type { components } from "./schema"
 
 type ErrorBody = components["schemas"]["Error"]
-type ErrorCode = ErrorBody["code"] | "unreachable"
+export type ErrorCode = ErrorBody["code"] | "unreachable"
 
 export class ApiError extends Error {
   constructor(

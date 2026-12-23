@@ -15,6 +15,7 @@ mod trash;
 mod versions;
 mod workspaces;
 
+use tower_http::compression::CompressionLayer;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 use utoipa::openapi::{Ref, RefOr, ResponseBuilder, content::ContentBuilder};
 use utoipa::{Modify, OpenApi};
@@ -98,9 +99,17 @@ pub fn all() -> OpenApiRouter<App> {
         .routes(routes!(imports::delete))
         .routes(routes!(imports::receive))
         .routes(routes!(imports::import))
-        .routes(routes!(imports::retry));
+        .routes(routes!(imports::retry))
+        .merge(for_copies());
     complete(router.get_openapi_mut());
     router
+}
+
+/// Compressed, because phones ask often and the answers can be long.
+fn for_copies() -> OpenApiRouter<App> {
+    OpenApiRouter::new()
+        .routes(routes!(records::last_changes, records::read_several))
+        .layer(CompressionLayer::new())
 }
 
 struct SessionCookie;

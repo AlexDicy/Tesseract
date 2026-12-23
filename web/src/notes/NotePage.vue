@@ -3,6 +3,7 @@ import { computed } from "vue"
 
 import AppPage from "@/components/AppPage.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
+import { useUnsentNote } from "@/offline/queries"
 import PhotoCodes from "@/photos/PhotoCodes.vue"
 import PhotoTile from "@/photos/PhotoTile.vue"
 import StockLines from "@/places/StockLines.vue"
@@ -19,6 +20,7 @@ const { data: workspaces } = useWorkspaces()
 const workspace = computed(() => workspaces.value?.find(({ id }) => id === workspaceId))
 const isEditable = computed(() => workspace.value && canEdit(workspace.value))
 const query = useNote(workspaceId, noteId)
+const { data: unsent } = useUnsentNote(noteId)
 </script>
 
 <template>
@@ -26,7 +28,8 @@ const query = useNote(workspaceId, noteId)
     :title="query.data.value?.stock.length ? 'Item' : 'Note'"
     :details="workspaces && workspaces.length > 1 ? workspace?.name : undefined"
   >
-    <template v-if="query.data.value && isEditable" #actions>
+    <!-- Its actions need what is on the server. -->
+    <template v-if="query.data.value && isEditable && !unsent" #actions>
       <NoteMenu :note="query.data.value" />
     </template>
 

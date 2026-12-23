@@ -317,9 +317,10 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 | A backup fails or is interrupted | It is tried again after ten minutes. An incomplete copy never replaces a good one | Built |
 | A record is edited while its new vector is calculated | The outdated vector is dropped and calculated again | Built |
 | The model download breaks off | It continues where it stopped, and the file is used only if its checksum is right | Built |
-| The phone changes network while saving or searching | The page repeats the request for about 15 seconds, and waits while the phone is offline | Built |
+| The phone changes network while saving or searching | The page repeats the request for about 15 seconds | Built |
 | The answer to a save gets lost | The app chooses the record's id, so sending the save again does not add a second record. For AI apps, the id follows from the text | Built |
-| The person is offline or signed out when they share something from another app | The phone keeps it. After signing in, or when the connection is back, they continue where they were | Built |
+| The person is signed out when they share something from another app | The phone keeps it. After signing in, they continue where they were | Built |
+| There is no connection while saving | The device keeps it and [sends it later](#without-a-connection) | Built |
 | Tesseract restarts while an AI app is connected | The app just continues, because no request depends on an earlier one | Built |
 | The answer to an app's token refresh gets lost | The app repeats the request and gets the same tokens | Built |
 | Someone deletes the wrong thing | It can be restored for 30 days | Built |
@@ -338,12 +339,30 @@ Jobs may run twice, for example when Tesseract stops just before marking one as 
 ## Web page
 
 - **Simple.** The search box comes first, and saving is one step away. It works well on a phone, and the design stays minimal.
-- **Forgiving.** Text you typed is kept in the browser until the server confirms it, so a lost connection or a closed page does not lose a note. A photo is only safe once it has arrived, so closing the page during an upload means choosing it again, unless it was shared from another app. Requests that fail for a moment are repeated. Signing out deletes what was not saved.
+- **Forgiving.** Text you typed is kept in the browser until the server confirms it, so a lost connection or a closed page does not lose a note. A photo is only safe once it has arrived, so closing the page during an upload means choosing it again, unless it was shared from another app or there was no connection. Requests that fail for a moment are repeated. Signing out deletes what was not saved.
 - **Installable.** Phones can add the page to the home screen. On Android, the installed app receives text and photos from other apps. A [service worker](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API) puts them into the browser's storage before the page opens, and they stay there until they are saved or discarded. iPhones [cannot share into web apps](https://bugs.webkit.org/show_bug.cgi?id=194593).
-- **Never outdated.** The page always comes from the server. A stored copy opens only when the server does not answer within five seconds. An app that stays open looks for a new version whenever someone returns to it, and changes to it when they go to another page.
+- **Works without a connection.** See [below](#without-a-connection).
+- **Never outdated.** The page always comes from the server. A stored copy opens only when the server does not answer within three seconds. An app that stays open looks for a new version whenever someone returns to it, and changes to it when they go to another page.
 - **Small components.** Each has one job. Calls to the API and shared state live outside them, in their own modules.
 - **Tests where something can break.** Components are tested by what a user sees and does. Plain markup gets no test.
 - **Part of the program.** The built files are included in the Rust program, so there is still one container to run. The page loads nothing from other websites, and the browser is told to refuse it.
+
+### Without a connection
+
+In a cellar or storage room, a phone often has no signal. People can still search, browse places, look at notes and items, and save. It also covers a server that is restarting, and a signal that leads nowhere: if a request takes longer than usual, the page asks whether the server answers at all, and gives up after three seconds.
+
+**The copy.** Each device keeps the notes, items, places and small photos of all workspaces that the person can see. It asks for a list of what was last changed when, and downloads only what is new. It does so when the page opens, when someone returns to it, after each change, and when the connection is back. The codes from photos are not in the copy.
+
+**Searching** compares words, because the embedding model is too large for a phone. Rare words count more, and incomplete words and typos also match. "Hammer" finds the hammer, but "something to smash nuts" does not, unless its context says so. The page says that these are only matching words.
+
+**Saving** keeps a new note or item, a change to one, a new place and photos on the device, marked as "not sent yet". Everything else, such as deleting or moving, waits for a connection while the page stays open.
+
+- What is waiting is sent in order: first places, then notes and items with their photos. The ids are chosen on the device, so nothing is saved twice.
+- In browsers based on Chromium, the service worker also sends it when the page is closed. Others send it when Tesseract is opened again.
+- If the same note was changed somewhere else in the meantime, both changes are combined. If they changed the same field, the person decides, and sees both.
+- If the server refuses something, such as a password, the start page shows it with the reason until it is corrected or discarded.
+
+**Losing the device.** Ending its session from another device deletes the copy as soon as the page is opened with a connection. Without one, the copy stays readable to whoever can unlock the device. Signing out deletes the copy and what is waiting, after a warning.
 
 ## Running on a NAS
 
@@ -373,15 +392,19 @@ Data retention differs by model. Claude Opus 5.6 is on Anthropic's list of [mode
 
 ## AI apps
 
-The MCP server offers a small set of tools: `search`, `similar_items`, `save_note`, `save_item`, `update_text`, `update_stock`, `view_photo` and `list_places`. An app names a place by its path, such as house, room and shelf, and what does not exist yet is added. Deleting stays on the web page.
+The MCP server offers a small set of tools: `search`, `similar_items`, `save_note`, `save_item`, `update_text`, `update_stock`, `delete`, `list_deleted`, `restore_deleted`, `list_versions`, `restore_version`, `move_to_workspace`, `view_photo` and `list_places`. An app names a place by its path, such as house, room and shelf, and what does not exist yet is added. Deleting something for good stays on the web page.
 
 **Updating instead of duplicating.** `save_note` first looks for notes that may be about the same thing. If there are any, it saves nothing and returns them. The app then either changes one with `update_text`, or repeats the call and says that the note is a new one. The server does this check itself, because not every model would think of it. `update_text` returns what the text said before, so the app can tell the person what changed. The earlier version is kept, as with every change.
+
+**Everything an app does can be undone,** by the person and by the app itself. What it deletes goes to the trash, and what it changes stays as an earlier version. Only moving is different: whoever is in the other workspace may have seen the note before it moves back.
+
+**New tools after an upgrade.** Tesseract tells apps not to keep its list of tools, but some do, claude.ai [for hours](https://github.com/anthropics/claude-ai-mcp/issues/45). They ignore every way in which a server can announce a change. The instructions of the server therefore name what it can do, so that an app with an old list can say that instead of claiming that Tesseract cannot do it.
 
 **Photos** are sent one at a time, as copies of at most 110 KB, because apps limit how long an answer may be. They are made from the copies that the web page shows, which contain no location.
 
 **Any model.** The tools use only what the standard has had for long: no sessions, and results as text next to the structured form. The descriptions of the tools explain everything that a model needs, because some apps ignore the instructions of the server. Their parameters leave out what some models reject, such as references and `null`.
 
-An app acts for one user. The person chooses which workspaces it may use, and all of theirs are chosen at first. A workspace that they join later is not added by itself. An app searches all it may use, and saves in one that the person picked unless they tell it another. Every result says which workspace it is from. An app never may do more than its user. The person also chooses whether it can save, change texts and see photos, and can change that later. The settings page lists the apps, shows when each was last used, and removes them. When a new version adds a right, apps that are already connected do not get it by themselves.
+An app acts for one user. The person chooses which workspaces it may use, and all of theirs are chosen at first. A workspace that they join later is not added by itself. An app searches all it may use, and saves in one that the person picked unless they tell it another. Every result says which workspace it is from. An app never may do more than its user. The person also chooses whether it can save, change texts, delete and restore, move things between workspaces and see photos, and can change that later. The settings page lists the apps, shows when each was last used, and removes them. When a new version adds a right, apps that are already connected do not get it by themselves.
 
 **Apps ask for access with OAuth.** claude.ai, for example, [needs it](https://claude.com/docs/connectors/building/authentication) for most accounts. Here Tesseract itself grants the access, which is separate from signing in with a provider.
 

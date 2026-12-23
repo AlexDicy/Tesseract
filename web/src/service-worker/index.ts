@@ -1,3 +1,6 @@
+import { PHOTO_CACHE } from "@/offline/photo-copies"
+import { SEND, sendAll } from "@/offline/sending"
+import { findUnsentPhoto } from "@/offline/unsent-photos"
 import { receive } from "@/sharing/inbox"
 
 declare const self: ServiceWorkerGlobalScope
@@ -11,7 +14,8 @@ const CACHES = "page-"
 const CACHE = CACHES + PAGE_VERSION
 const FROM_THE_SERVER = /^\/(api|mcp|\.well-known)\//
 /** For a connection that exists but doesn't work, in milliseconds. */
-const TIME_LIMIT = 5000
+const TIME_LIMIT = 3000
+const PHOTO = /^\/api\/workspaces\/[^/]+\/photos\/([^/]+)$/
 
 self.addEventListener("install", (event) => event.waitUntil(storePage()))
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()))
@@ -21,11 +25,22 @@ self.addEventListener("fetch", (event) => {
   if (origin !== self.location.origin) return
   if (request.method === "POST" && pathname === "/share") {
     event.respondWith(receiveShared(request))
+  } else if (request.method === "GET" && PHOTO.test(pathname)) {
+    event.respondWith(showPhoto(request, PHOTO.exec(pathname)![1]!))
   } else if (request.mode === "navigate" && request.method === "GET") {
     if (!FROM_THE_SERVER.test(pathname)) event.respondWith(openPage(request))
   } else if (PAGE_ASSETS.includes(pathname)) {
     event.respondWith(stored(pathname).then((asset) => asset ?? fetch(request)))
   }
+})
+
+/** From the Background Sync API, which TypeScript doesn't know. */
+interface SyncEvent extends ExtendableEvent {
+  tag: string
+}
+self.addEventListener("sync", (event) => {
+  const sync = event as SyncEvent
+  if (sync.tag === SEND) sync.waitUntil(sendAll())
 })
 
 async function storePage() {
@@ -42,6 +57,15 @@ async function openPage(request: Request) {
   const answer = await Promise.race([fetch(request), timeLimit()]).catch(() => undefined)
   if (answer && answer.status < 500) return answer
   return (await stored(PAGE)) ?? answer ?? Response.error()
+}
+
+/** While there is no connection, the small copy is better than nothing. */
+async function showPhoto(request: Request, id: string) {
+  const unsent = await findUnsentPhoto(id)
+  if (unsent) return new Response(unsent)
+  const small = await caches.match(request, { cacheName: PHOTO_CACHE, ignoreSearch: true })
+  if (small && request.url.endsWith("=small")) return small
+  return fetch(request).catch(() => small ?? Response.error())
 }
 
 async function receiveShared(request: Request) {

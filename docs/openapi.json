@@ -973,6 +973,77 @@
         }
       }
     },
+    "/api/records": {
+      "get": {
+        "tags": [
+          "records"
+        ],
+        "summary": "List when each record in your workspaces was last changed",
+        "description": "To keep a copy of them on a device. In no particular order.",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LastChange"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Read several records of any of your workspaces",
+        "description": "Leaves out those that no longer exist. In no particular order.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordIds"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Records"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/registration": {
       "post": {
         "tags": [
@@ -3524,6 +3595,14 @@
             "type": "boolean",
             "description": "Whether it can also change what notes and items say, unless it can only search"
           },
+          "can_delete_and_restore": {
+            "type": "boolean",
+            "description": "Whether it can also move notes and items to the trash, and restore deleted ones and earlier\nversions, unless it can only search"
+          },
+          "can_move": {
+            "type": "boolean",
+            "description": "Whether it can also move notes and items to another workspace that it can use, unless it can\nonly search"
+          },
           "can_see_photos": {
             "type": "boolean",
             "description": "They do not say where they were taken"
@@ -4143,6 +4222,29 @@
           }
         }
       },
+      "LastChange": {
+        "type": "object",
+        "description": "When a record was last changed. Moving it to another workspace does not count",
+        "required": [
+          "id",
+          "workspace_id",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "Location": {
         "type": "object",
         "description": "Rounded to about 100 metres before it is used",
@@ -4743,6 +4845,22 @@
           }
         }
       },
+      "RecordIds": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 100
+          }
+        }
+      },
       "RecordPage": {
         "type": "object",
         "required": [
@@ -4756,6 +4874,20 @@
             ],
             "description": "Pass this as `after` to get the next page. Null on the last page"
           },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Record"
+            }
+          }
+        }
+      },
+      "Records": {
+        "type": "object",
+        "required": [
+          "records"
+        ],
+        "properties": {
           "records": {
             "type": "array",
             "items": {

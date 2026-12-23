@@ -111,6 +111,31 @@ async fn a_note_is_found_from_every_workspace_and_can_move() {
 }
 
 #[tokio::test]
+async fn a_copy_learns_what_changed() {
+    let database = TestDatabase::sqlite();
+    let (mut browser, workspace) = signed_in(&database).await;
+    let records = format!("{workspace}/records");
+    let ladder = browser.post(&records, note("The ladder is in the garage")).await.ok();
+    let bins = browser.post(&records, note("Bins go out on Monday")).await.ok();
+
+    let record = |note: &Value| format!("{records}/{}", note["id"].as_str().unwrap());
+    let change = json!({ "text": "The ladder is in the attic" });
+    let changed = browser.put(&record(&ladder), change).await.ok();
+    browser.delete(&record(&bins)).await;
+    let change = json!({
+        "id": changed["id"],
+        "workspace_id": changed["workspace_id"],
+        "updated_at": changed["updated_at"],
+    });
+    assert_eq!(browser.get("/api/records").await.ok(), json!([change]));
+
+    let ids = json!({ "ids": [ladder["id"], bins["id"]] });
+    assert_eq!(browser.post("/api/records", ids).await.ok()["records"], json!([changed]));
+    let too_many = json!({ "ids": vec![&ladder["id"]; 101] });
+    assert_eq!(browser.post("/api/records", too_many).await.code(), "invalid");
+}
+
+#[tokio::test]
 async fn pages_follow_each_other() {
     let database = TestDatabase::sqlite();
     let (mut browser, workspace) = signed_in(&database).await;

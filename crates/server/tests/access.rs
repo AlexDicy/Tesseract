@@ -141,6 +141,8 @@ async fn other_workspaces_do_not_exist(database: &TestDatabase) {
     }
     let found = ben.post("/api/search", json!({ "question": "party" })).await.ok();
     assert_eq!(found["records"], json!([note]));
+    let ids = json!({ "ids": [record.id.to_string(), note["id"]] });
+    assert_eq!(ben.post("/api/records", ids).await.ok()["records"], json!([note]));
 
     let path = format!("/api/workspaces/{}/records", workspace.id);
     let records: Value = ada.get(&path).await.ok();
