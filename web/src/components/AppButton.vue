@@ -5,6 +5,8 @@ const KINDS = {
   quiet: "text-muted hover:text-ink hover:bg-raised",
   danger: "text-danger hover:bg-raised",
 }
+
+export type ButtonKind = keyof typeof KINDS
 </script>
 
 <script setup lang="ts">
@@ -13,7 +15,7 @@ const {
   type = "button",
   pending = false,
 } = defineProps<{
-  kind?: keyof typeof KINDS
+  kind?: ButtonKind
   type?: "button" | "submit"
   /** Waits for an answer. A second press would do nothing. */
   pending?: boolean

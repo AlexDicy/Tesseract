@@ -85,17 +85,27 @@ const describe = (error: unknown) =>
         }}
       </p>
       <div class="flex flex-wrap gap-2">
-        <AppButton :pending="setLocation.isPending.value" @click="setLocation.mutate(undefined)">
-          {{ place.has_location ? "Update: I'm there now" : "I'm there now" }}
-        </AppButton>
-        <AppButton
+        <ConfirmButton
+          kind="plain"
+          :label="place.has_location ? 'Update: I\'m there now' : 'I\'m there now'"
+          :question="
+            place.has_location
+              ? `Replace the saved location of ${place.name} with where you are now?`
+              : `Save where you are now as the location of ${place.name}?`
+          "
+          :answer="place.has_location ? 'Replace location' : 'Save location'"
+          :pending="setLocation.isPending.value"
+          @confirm="setLocation.mutate(undefined)"
+        />
+        <ConfirmButton
           v-if="place.has_location"
           kind="quiet"
+          label="Forget the location"
+          :question="`Forget the location of ${place.name}? Tesseract then no longer suggests it when you're there.`"
+          answer="Forget location"
           :pending="forgetLocation.isPending.value"
-          @click="forgetLocation.mutate(undefined)"
-        >
-          Forget the location
-        </AppButton>
+          @confirm="forgetLocation.mutate(undefined)"
+        />
       </div>
       <MutationStatus :mutation="setLocation" />
       <MutationStatus :mutation="forgetLocation" />

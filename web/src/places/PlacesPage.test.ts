@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/vue"
 import { http, HttpResponse } from "msw"
-import { beforeEach, expect, test } from "vitest"
+import { beforeEach, expect, test, vi } from "vitest"
 
 import type { Place } from "@/api/types"
 import { openPage } from "@/testing/open-page"
@@ -75,7 +75,7 @@ test("moves a place, but never into itself", async () => {
       return HttpResponse.json(PLACES[1])
     }),
   )
-  const user = await editCellar()
+  const user = await edit("cellar")
   const inside = screen.getByLabelText("Inside")
   const options = within(inside).getAllByRole("option")
   expect(options.map((option) => option.textContent?.trim())).toEqual([
@@ -90,11 +90,32 @@ test("moves a place, but never into itself", async () => {
 
 test("says why a place can't be removed", async () => {
   server.use(http.delete("/api/workspaces/w1/places/cellar", () => failure("place_not_empty", 409)))
-  const user = await editCellar()
+  const user = await edit("cellar")
   await user.click(screen.getByRole("button", { name: "Remove" }))
   const question = screen.getByRole("dialog", { name: "Remove Cellar?" })
   await user.click(within(question).getByRole("button", { name: "Remove" }))
   expect(await screen.findByRole("alert")).toHaveTextContent("still things in this place")
+})
+
+test("asks before it replaces the location", async () => {
+  const replaced = vi.fn()
+  const house = { ...PLACES[0]!, has_location: true }
+  server.use(
+    http.get("/api/workspaces/:workspace/places", () => HttpResponse.json([house])),
+    http.put("/api/workspaces/w1/places/house/location", async ({ request }) => {
+      replaced(await request.json())
+      return HttpResponse.json(house)
+    }),
+  )
+  const coords = { latitude: 10, longitude: 20, accuracy: 5 }
+  const getCurrentPosition = (found: (position: unknown) => void) => found({ coords })
+  vi.stubGlobal("navigator", Object.assign(navigator, { geolocation: { getCurrentPosition } }))
+  const user = await edit("house")
+  await user.click(screen.getByRole("button", { name: "Update: I'm there now" }))
+  const question = screen.getByRole("dialog", { name: /Replace the saved location of House/ })
+  expect(replaced).not.toHaveBeenCalled()
+  await user.click(within(question).getByRole("button", { name: "Replace location" }))
+  await waitFor(() => expect(replaced).toHaveBeenCalledWith({ latitude: 10, longitude: 20 }))
 })
 
 test("readers can only look", async () => {
@@ -106,8 +127,8 @@ test("readers can only look", async () => {
   expect(screen.queryByRole("button", { name: "Edit place…" })).not.toBeInTheDocument()
 })
 
-async function editCellar() {
-  const { user } = await openPage("/workspaces/w1/places/cellar")
+async function edit(placeId: string) {
+  const { user } = await openPage(`/workspaces/w1/places/${placeId}`)
   await user.click(await screen.findByRole("button", { name: "More actions" }))
   await user.click(screen.getByRole("button", { name: "Edit place…" }))
   return user
