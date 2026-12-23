@@ -44,6 +44,10 @@ pub struct AppRights {
     /// Of what is saved already. Has no effect if the app is read-only.
     pub can_change_texts: bool,
     pub can_see_photos: bool,
+    /// To the trash and from it, and earlier versions. Has no effect if the app is read-only.
+    pub can_delete_and_restore: bool,
+    /// To another workspace that the app may use. Has no effect if the app is read-only.
+    pub can_move: bool,
 }
 
 /// The workspaces that an AI app may use, and what it may do there.

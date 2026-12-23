@@ -380,15 +380,19 @@ Data retention differs by model. Claude Opus 5.6 is on Anthropic's list of [mode
 
 ## AI apps
 
-The MCP server offers a small set of tools: `search`, `similar_items`, `save_note`, `save_item`, `update_text`, `update_stock`, `view_photo` and `list_places`. An app names a place by its path, such as house, room and shelf, and what does not exist yet is added. Deleting stays on the web page.
+The MCP server offers a small set of tools: `search`, `similar_items`, `save_note`, `save_item`, `update_text`, `update_stock`, `delete`, `list_deleted`, `restore_deleted`, `list_versions`, `restore_version`, `move_to_workspace`, `view_photo` and `list_places`. An app names a place by its path, such as house, room and shelf, and what does not exist yet is added. Deleting something for good stays on the web page.
 
 **Updating instead of duplicating.** `save_note` first looks for notes that may be about the same thing. If there are any, it saves nothing and returns them. The app then either changes one with `update_text`, or repeats the call and says that the note is a new one. The server does this check itself, because not every model would think of it. `update_text` returns what the text said before, so the app can tell the person what changed. The earlier version is kept, as with every change.
+
+**Everything an app does can be undone,** by the person and by the app itself. What it deletes goes to the trash, and what it changes stays as an earlier version. Only moving is different: whoever is in the other workspace may have seen the note before it moves back.
+
+**New tools after an upgrade.** Tesseract tells apps not to keep its list of tools, but some do, claude.ai [for hours](https://github.com/anthropics/claude-ai-mcp/issues/45). They ignore every way in which a server can announce a change. The instructions of the server therefore name what it can do, so that an app with an old list can say that instead of claiming that Tesseract cannot do it.
 
 **Photos** are sent one at a time, as copies of at most 110 KB, because apps limit how long an answer may be. They are made from the copies that the web page shows, which contain no location.
 
 **Any model.** The tools use only what the standard has had for long: no sessions, and results as text next to the structured form. The descriptions of the tools explain everything that a model needs, because some apps ignore the instructions of the server. Their parameters leave out what some models reject, such as references and `null`.
 
-An app acts for one user. The person chooses which workspaces it may use, and all of theirs are chosen at first. A workspace that they join later is not added by itself. An app searches all it may use, and saves in one that the person picked unless they tell it another. Every result says which workspace it is from. An app never may do more than its user. The person also chooses whether it can save, change texts and see photos, and can change that later. The settings page lists the apps, shows when each was last used, and removes them. When a new version adds a right, apps that are already connected do not get it by themselves.
+An app acts for one user. The person chooses which workspaces it may use, and all of theirs are chosen at first. A workspace that they join later is not added by itself. An app searches all it may use, and saves in one that the person picked unless they tell it another. Every result says which workspace it is from. An app never may do more than its user. The person also chooses whether it can save, change texts, delete and restore, move things between workspaces and see photos, and can change that later. The settings page lists the apps, shows when each was last used, and removes them. When a new version adds a right, apps that are already connected do not get it by themselves.
 
 **Apps ask for access with OAuth.** claude.ai, for example, [needs it](https://claude.com/docs/connectors/building/authentication) for most accounts. Here Tesseract itself grants the access, which is separate from signing in with a provider.
 

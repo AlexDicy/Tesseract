@@ -164,19 +164,19 @@ After a failure, repeat the second line with the same id to continue. Then the f
 
 ## Access for AI apps
 
-An access token lets an app use the [MCP](https://modelcontextprotocol.io) server at `/mcp`, which has the tools `search`, `similar_items`, `save_note`, `save_item`, `update_text`, `update_stock`, `view_photo` and `list_places`. It is for one person and the workspaces they choose, and does not work for the REST API. An app can ask for one, or a person creates one.
+An access token lets an app use the [MCP](https://modelcontextprotocol.io) server at `/mcp`, which has the tools `search`, `similar_items`, `save_note`, `save_item`, `update_text`, `update_stock`, `delete`, `list_deleted`, `restore_deleted`, `list_versions`, `restore_version`, `move_to_workspace`, `view_photo` and `list_places`. It is for one person and the workspaces they choose, and does not work for the REST API. An app can ask for one, or a person creates one.
 
 **An app asks with OAuth,** as [MCP describes it](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization). It finds the addresses it needs through the 401 answer of `/mcp`.
 
 1. The app opens `/authorize`. Its `client_id` is the https address of [a document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) in which it describes itself. An app without such a document sends the description to `/api/registration` first, and gets a `client_id` that contains it.
 2. The page passes the parameters on to `GET /api/authorization`, which says who is asking, and shows that to the person.
-3. If the person agrees, `POST /api/workspaces/{workspace_id}/authorizations` returns the `url` that brings them back to the app with a code. The workspace in the path is where the app saves unless it names another one. `other_workspace_ids` in the body lists the others that it can use, and `read_only`, `can_change_texts` and `can_see_photos` say what it can do. The code works once and for 5 minutes, and is lost when Tesseract restarts.
+3. If the person agrees, `POST /api/workspaces/{workspace_id}/authorizations` returns the `url` that brings them back to the app with a code. The workspace in the path is where the app saves unless it names another one. `other_workspace_ids` in the body lists the others that it can use, and `read_only`, `can_change_texts`, `can_see_photos`, `can_delete_and_restore` and `can_move` say what it can do. The code works once and for 5 minutes, and is lost when Tesseract restarts.
 4. The app exchanges the code at `/api/token` for an access token, which works for an hour, and a refresh token, which gets it the next two. If that answer gets lost, the app can repeat the refresh and gets the same tokens. Without a refresh for 90 days, the connection ends.
 
 **A person creates one** for apps that cannot ask:
 
 ```js
-const { secret } = await post(`${workspace}/access-tokens`, { id: uuidv7(), name: "My app", read_only: false, can_change_texts: true, can_see_photos: false, other_workspace_ids: [] })
+const { secret } = await post(`${workspace}/access-tokens`, { id: uuidv7(), name: "My app", read_only: false, can_change_texts: true, can_see_photos: false, can_delete_and_restore: false, can_move: false, other_workspace_ids: [] })
 ```
 
 The app sends the secret as `Authorization: Bearer <secret>`. Nobody can read it again. If the answer gets lost, repeat the request with the same id: the new secret replaces the lost one. It has no end date. `PUT /api/access-tokens/{access_token_id}/rights` changes what an app can do, for both kinds. Both end when they are deleted, or when the person loses access to the workspace in the path. If they lose another one, only that one is taken away.

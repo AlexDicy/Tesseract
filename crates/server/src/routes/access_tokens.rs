@@ -23,18 +23,39 @@ pub struct AppRights {
     /// They do not say where they were taken
     #[serde(default)]
     can_see_photos: bool,
+    /// Whether it can also move notes and items to the trash, and restore deleted ones and earlier
+    /// versions, unless it can only search
+    #[serde(default)]
+    can_delete_and_restore: bool,
+    /// Whether it can also move notes and items to another workspace that it can use, unless it can
+    /// only search
+    #[serde(default)]
+    can_move: bool,
 }
 
 impl From<AppRights> for tesseract_core::AppRights {
-    fn from(AppRights { read_only, can_change_texts, can_see_photos }: AppRights) -> Self {
-        Self { read_only, can_change_texts, can_see_photos }
+    fn from(rights: AppRights) -> Self {
+        let AppRights {
+            read_only,
+            can_change_texts,
+            can_see_photos,
+            can_delete_and_restore,
+            can_move,
+        } = rights;
+        Self { read_only, can_change_texts, can_see_photos, can_delete_and_restore, can_move }
     }
 }
 
 impl From<tesseract_core::AppRights> for AppRights {
     fn from(rights: tesseract_core::AppRights) -> Self {
-        let tesseract_core::AppRights { read_only, can_change_texts, can_see_photos } = rights;
-        Self { read_only, can_change_texts, can_see_photos }
+        let tesseract_core::AppRights {
+            read_only,
+            can_change_texts,
+            can_see_photos,
+            can_delete_and_restore,
+            can_move,
+        } = rights;
+        Self { read_only, can_change_texts, can_see_photos, can_delete_and_restore, can_move }
     }
 }
 

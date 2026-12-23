@@ -42,7 +42,7 @@ const saveIn = (workspaceId: string) =>
       />
       <p v-if="chosen.length === 0" role="alert" class="text-danger">Choose at least one.</p>
     </fieldset>
-    <AppRightsFields v-model="model.rights" />
+    <AppRightsFields v-model="model.rights" :can-move="chosen.length > 1" />
     <div v-if="!model.rights.read_only && destinations.length > 1">
       <label :for="id" class="mb-1 block text-sm text-muted">
         Saves in, unless you tell it another one

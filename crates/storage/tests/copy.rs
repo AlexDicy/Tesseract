@@ -24,7 +24,13 @@ async fn everything_moves_to_postgres() {
     let sign_in = old.add_sign_in(&user, passkey, "Phone", None).await.unwrap();
     let session = old.start_session(&user, &sign_in, None).await.unwrap();
     let (invitation, _) = old.invite(&user).await.unwrap();
-    let rights = AppRights { read_only: true, can_change_texts: false, can_see_photos: true };
+    let rights = AppRights {
+        read_only: true,
+        can_change_texts: false,
+        can_see_photos: true,
+        can_delete_and_restore: false,
+        can_move: true,
+    };
     let for_app = AppAccess::new(personal.clone(), vec![family], rights);
     let id = AccessTokenId::generate();
     let (token, _) = old.create_access_token(&user, &for_app, id, "App").await.unwrap();
