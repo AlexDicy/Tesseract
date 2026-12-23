@@ -11,12 +11,19 @@ Tesseract is a Rust program designed to run on a home NAS, with your data stayin
 
 ## Install
 
-You need Docker on a 64-bit Intel, AMD or ARM machine, and a domain name with HTTPS that passes requests on to port 8080. Passkeys only work on the domain they were created for, so choose one that will stay.
+You need Docker on a 64-bit Intel, AMD or ARM machine, and a domain name with HTTPS that passes requests on to port 8080 of that machine. Passkeys only work on the domain they were created for, so choose one that will stay.
 
-In a new folder, download [compose.yaml](https://github.com/AlexDicy/Tesseract/releases/latest/download/compose.yaml) and create a file called `.env` with your address:
+In a new folder, download [compose.yaml](compose.yaml):
+
+```sh
+curl -O https://raw.githubusercontent.com/AlexDicy/Tesseract/main/compose.yaml
+```
+
+Next to it, create a file called `.env` with your address. To use a port other than 8080, remove the `#` and set it:
 
 ```sh
 TESSERACT_WEB_ADDRESS=https://tesseract.example
+#TESSERACT_PORT=9000
 ```
 
 Then start Tesseract and add yourself:
@@ -40,7 +47,7 @@ The last command prints a link that lets the new user in. It works once, for thr
 docker compose pull && docker compose up --detach
 ```
 
-Your data stays, and the database is updated when the new version starts. This gets every new version up to the next major one, such as 1.0, which may need something from you: its [release notes](https://github.com/AlexDicy/Tesseract/releases) will say what. To choose the version yourself, set `TESSERACT_VERSION` in `.env`, for example to `0.1.0`.
+Your data stays, and the database is updated when the new version starts. This gets every new version up to the next major one, such as 1.0, which may need something from you: its [release notes](https://github.com/AlexDicy/Tesseract/releases) will say what. To stay on one version, set `TESSERACT_VERSION=0.1.0` in `.env`: it chooses which tag of the image `compose.yaml` uses.
 
 **Going back.** Before an upgrade changes an SQLite database, Tesseract saves a copy such as `tesseract-before-update-3.db` with the backups. Older versions cannot open the changed database, so set `TESSERACT_VERSION` to the version you had and restore that copy. Tesseract never deletes these copies, so remove them when you no longer need them.
 
@@ -110,4 +117,4 @@ UPDATE_OPENAPI=1 cargo test --test openapi
 cargo test --release --test search_quality -- --ignored --nocapture
 ```
 
-To release a version, set it in `Cargo.toml`, run the `UPDATE_OPENAPI` command above, which also updates `Cargo.lock`, and push the commit. Then [create a release](https://github.com/AlexDicy/Tesseract/releases/new) with a new tag such as `v0.1.0`, or push the tag. [A workflow](.github/workflows/release.yml) publishes the image and adds `compose.yaml` to the release.
+To release a version, set it in `Cargo.toml`, run the `UPDATE_OPENAPI` command above, which also updates `Cargo.lock`, and push the commit. Then [create a release](https://github.com/AlexDicy/Tesseract/releases/new) with a new tag such as `v0.1.0`, or push the tag. [A workflow](.github/workflows/release.yml) publishes the image. People install with the `compose.yaml` on main, so it must always work with the newest release.

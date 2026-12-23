@@ -86,10 +86,8 @@ jobs:
         run: docker buildx imagetools create $(printf -- '--tag %s ' $TAGS) $(cat images/*.txt)
         env:
           TAGS: ${{ steps.metadata.outputs.tags }}
-      - name: Add compose.yaml to the release, which may exist already
-        run: |
-          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
-          gh release upload "$GITHUB_REF_NAME" compose.yaml --clobber
+      - name: Create the release, unless it was created by hand
+        run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -100,7 +98,7 @@ jobs:
     steps:
       - name: Install it as the README says
         run: |
-          curl -fsSLO "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/compose.yaml"
+          curl -fsSLO "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/compose.yaml"
           echo "TESSERACT_WEB_ADDRESS=https://tesseract.example" > .env
           docker compose up --detach --wait --wait-timeout 60
           docker compose exec -T tesseract tesseract user add ada
