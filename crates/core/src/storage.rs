@@ -4,9 +4,9 @@ use async_trait::async_trait;
 use time::OffsetDateTime;
 
 use crate::{
-    AccessToken, AccessTokenId, ConnectedApp, Invitation, Member, Membership, Photo, PhotoId,
-    Place, PlaceId, Record, RecordId, RecordPosition, Result, Role, Session, SessionId, SignIn,
-    SignInId, TokenHash, User, UserId, Workspace, WorkspaceId,
+    AccessToken, AccessTokenId, ConnectedApp, Invitation, Member, Membership, Person, Photo,
+    PhotoId, Place, PlaceId, Record, RecordId, RecordPosition, Result, Role, Session, SessionId,
+    SignIn, SignInId, TokenHash, User, UserId, Workspace, WorkspaceId,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -38,14 +38,11 @@ pub struct WordMatch {
 
 /// Access checks and ranking belong to the core, so that every database behaves the same.
 #[async_trait]
-pub trait Storage: AccessTokenStorage + PhotoStorage + PlaceStorage + SignInStorage {
+pub trait Storage:
+    AccessTokenStorage + PersonStorage + PhotoStorage + PlaceStorage + SignInStorage
+{
     /// Checks that the database answers.
     async fn ping(&self) -> Result<()>;
-
-    /// Creates a user as the owner of their first workspace.
-    async fn create_user(&self, user: &User, workspace: &Workspace) -> Result<()>;
-    /// Ignores case.
-    async fn user_by_name(&self, name: &str) -> Result<Option<User>>;
 
     /// Returns false, and changes nothing, if the id is taken.
     async fn create_workspace(&self, workspace: &Workspace, owner: UserId) -> Result<bool>;
@@ -109,6 +106,23 @@ pub trait Storage: AccessTokenStorage + PhotoStorage + PlaceStorage + SignInStor
     async fn set_embedding(&self, record: &Record, embedding: Embedding<'_>) -> Result<()>;
     /// Deletes the vectors of every model but this one.
     async fn delete_other_embeddings(&self, model: &str) -> Result<()>;
+}
+
+#[async_trait]
+pub trait PersonStorage: Send + Sync {
+    /// Creates a user as the owner of their first workspace. If there are no others, they become
+    /// an administrator.
+    async fn create_user(&self, user: &User, workspace: &Workspace) -> Result<()>;
+    async fn user(&self, id: UserId) -> Result<Option<User>>;
+    /// Ignores case.
+    async fn user_by_name(&self, name: &str) -> Result<Option<User>>;
+    /// In order of their names. Leaves out invitations that have expired by now.
+    async fn people(&self, now: OffsetDateTime) -> Result<Vec<Person>>;
+    async fn is_administrator(&self, id: UserId) -> Result<bool>;
+    async fn set_administrator(&self, id: UserId, is_administrator: bool) -> Result<()>;
+    /// Also deletes the workspaces that would be left without an owner. Returns false, and
+    /// changes nothing, if the user has a way to sign in or one of these workspaces is in use.
+    async fn delete_unused_user(&self, id: UserId) -> Result<bool>;
 }
 
 #[async_trait]

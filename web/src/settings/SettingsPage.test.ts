@@ -2,9 +2,9 @@ import { screen, waitFor, within } from "@testing-library/vue"
 import { http, HttpResponse } from "msw"
 import { beforeEach, expect, test } from "vitest"
 
-import type { AccessToken, NewAccessToken, Session, SignIn } from "@/api/types"
+import type { AccessToken, Me, NewAccessToken, Person, Session, SignIn } from "@/api/types"
 import { openPage } from "@/testing/open-page"
-import { FAMILY, PERSONAL, server } from "@/testing/server"
+import { failure, FAMILY, PERSONAL, server } from "@/testing/server"
 
 const TIME = "2026-12-22T10:00:00Z"
 const passkey = (id: string, name: string): SignIn => ({
@@ -21,6 +21,8 @@ const session = (id: string, user_agent: string, current: boolean): Session => (
   last_used_at: TIME,
 })
 
+const ADA: Me = { id: "u1", name: "ada", is_administrator: false }
+
 let signIns: SignIn[]
 let accessTokens: AccessToken[]
 
@@ -28,7 +30,7 @@ beforeEach(() => {
   signIns = [passkey("1", "Phone"), passkey("2", "Laptop")]
   accessTokens = []
   server.use(
-    http.get("/api/me", () => HttpResponse.json({ id: "u1", name: "ada" })),
+    http.get("/api/me", () => HttpResponse.json(ADA)),
     http.get("/api/sign-ins", () => HttpResponse.json(signIns)),
     http.get("/api/access-tokens", () => HttpResponse.json(accessTokens)),
     http.get("/api/sessions", () =>
@@ -56,6 +58,47 @@ test("removes a passkey, but never the last one", async () => {
   expect(await section.findByText(/You have only one/)).toBeVisible()
   expect(section.queryByText("Phone")).not.toBeInTheDocument()
   expect(section.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument()
+})
+
+test("an administrator invites someone, and withdraws the invitation", async () => {
+  const ada: Person = { ...ADA, is_administrator: true, can_sign_in: true }
+  let people = [ada]
+  const invited_until = "2026-12-25T10:00:00Z"
+  server.use(
+    http.get("/api/me", () => HttpResponse.json({ ...ADA, is_administrator: true })),
+    http.get("/api/people", () => HttpResponse.json(people)),
+    http.post("/api/people", async ({ request }) => {
+      const person = (await request.json()) as { id: string; name: string }
+      if (person.name === "ada") return failure("already_exists", 409)
+      people = [ada, { ...person, is_administrator: false, can_sign_in: false, invited_until }]
+      const link = "https://tesseract.example/welcome#abc123"
+      return HttpResponse.json({ user_name: person.name, link, expires_at: invited_until })
+    }),
+    http.delete("/api/people/:id", ({ params }) => {
+      people = people.filter(({ id }) => id !== params.id)
+      return new HttpResponse(null, { status: 204 })
+    }),
+  )
+  const { user } = await openPage("/settings")
+  const section = within(await screen.findByRole("region", { name: "People" }))
+  expect(await section.findByRole("listitem")).toHaveTextContent("adaYou, administrator")
+  expect(section.queryByRole("button", { name: /^Actions/ })).not.toBeInTheDocument()
+
+  const name = section.getByLabelText("Name of someone new")
+  await user.type(name, "ada{Enter}")
+  expect(await section.findByText("Someone here already has this name.")).toBeVisible()
+
+  await user.clear(name)
+  await user.type(name, "ben{Enter}")
+  const dialog = within(await screen.findByRole("dialog", { name: "Invitation" }))
+  expect(dialog.getByText("https://tesseract.example/welcome#abc123")).toBeVisible()
+  await user.click(dialog.getByRole("button", { name: "Done" }))
+  expect(screen.queryByText(/abc123/)).not.toBeInTheDocument()
+  expect(await section.findByText(/^Not joined yet, link valid until/)).toBeVisible()
+
+  await user.click(section.getByRole("button", { name: "Actions for ben" }))
+  await user.click(section.getByRole("button", { name: "Withdraw invitation" }))
+  await waitFor(() => expect(section.getAllByRole("listitem")).toHaveLength(1))
 })
 
 test("connects an AI app to the chosen workspaces, and removes it", async () => {
@@ -106,6 +149,7 @@ test("lists the browsers, and signs out only others", async () => {
   expect(within(current!).queryByRole("button")).not.toBeInTheDocument()
   expect(other).toHaveTextContent("Edge on Windows")
   expect(within(other!).getByRole("button", { name: "Sign out" })).toBeVisible()
+  expect(screen.queryByRole("region", { name: "People" })).not.toBeInTheDocument()
 })
 
 test("signing out forgets unsaved notes", async () => {

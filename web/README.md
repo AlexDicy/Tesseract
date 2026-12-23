@@ -31,7 +31,7 @@ src/
   photos/       Choosing, uploading and showing photos
   places/       Houses, rooms and shelves, how many items are in them, and the location
   sign-in/      Signing in, and invitations
-  settings/     AI apps, ways to sign in, signed-in browsers and account
+  settings/     AI apps, people, ways to sign in, signed-in browsers and account
   workspaces/   The current workspace, sharing, and which ones an app may use
   testing/      Opens the app in tests, with invented answers from the server
 e2e/            Tests of the whole program

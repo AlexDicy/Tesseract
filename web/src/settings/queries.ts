@@ -5,11 +5,43 @@ import type { NewAccessToken } from "@/api/types"
 import { addPasskey } from "@/sign-in/passkeys"
 
 const SIGN_INS = ["sign-ins"]
+const PEOPLE = ["people"]
 const SESSIONS = ["sessions"]
 const ACCESS_TOKENS = ["access-tokens"]
 
 export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: () => dataOf(api.GET("/api/me")) })
+}
+
+export function usePeople() {
+  return useQuery({ queryKey: PEOPLE, queryFn: () => dataOf(api.GET("/api/people")) })
+}
+
+export function useAddPerson() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { id: string; name: string }) => dataOf(api.POST("/api/people", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: PEOPLE }),
+  })
+}
+
+export function useInvitePerson() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      dataOf(api.POST("/api/people/{user_id}/invitation", { params: { path: { user_id: id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: PEOPLE }),
+  })
+}
+
+export function useWithdrawInvitation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      deleted(api.DELETE("/api/people/{user_id}", { params: { path: { user_id: id } } })),
+    // It may have been used in the meantime.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PEOPLE }),
+  })
 }
 
 export function useSignIns() {

@@ -114,7 +114,7 @@ fn create_private_file(path: &Path) -> io::Result<File> {
 mod tests {
     use sqlx::SqlitePool;
     use sqlx::sqlite::SqliteConnectOptions;
-    use tesseract_core::{Storage, User, UserId, Workspace, WorkspaceId};
+    use tesseract_core::{PersonStorage, User, UserId, Workspace, WorkspaceId};
     use time::macros::datetime;
 
     use super::*;

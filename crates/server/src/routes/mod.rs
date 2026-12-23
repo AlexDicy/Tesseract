@@ -2,6 +2,7 @@ mod access_tokens;
 mod account;
 mod extract;
 mod oauth;
+mod people;
 mod photos;
 mod places;
 mod records;
@@ -46,6 +47,9 @@ pub fn all() -> OpenApiRouter<App> {
         .routes(routes!(account::me))
         .routes(routes!(account::sessions))
         .routes(routes!(account::end_session))
+        .routes(routes!(people::list, people::add))
+        .routes(routes!(people::invite))
+        .routes(routes!(people::withdraw))
         .routes(routes!(workspaces::list, workspaces::create))
         .routes(routes!(workspaces::members))
         .routes(routes!(workspaces::share, workspaces::remove_member))

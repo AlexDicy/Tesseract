@@ -158,6 +158,12 @@ pub enum UserCommand {
     Add { name: String },
     /// Get a new link for a user who cannot sign in any more
     Invite { name: String },
+    /// Show all users
+    List,
+    /// Let a user add and invite people on the web page. The first user already can
+    Promote { name: String },
+    /// Take this right back
+    Demote { name: String },
 }
 
 #[derive(Subcommand)]

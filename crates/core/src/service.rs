@@ -10,11 +10,11 @@ use crate::secrets::find_secret;
 use crate::words::{key_words, words};
 use crate::{
     Draft, Embedder, Embedding, Error, Member, Membership, PhotoFiles, PlaceId, Record, RecordId,
-    RecordPosition, Result, Role, SearchHit, SearchIndex, Stock, Storage, User, UserId, WordMatch,
+    RecordPosition, Result, Role, SearchHit, SearchIndex, Stock, Storage, User, WordMatch,
     Workspace, WorkspaceAccess, WorkspaceId,
 };
 
-const FIRST_WORKSPACE: &str = "Personal";
+pub(crate) const FIRST_WORKSPACE: &str = "Personal";
 const MAX_NAME_CHARS: usize = 64;
 /// About as much as the embedding model can read.
 const MAX_TEXT_CHARS: usize = 6_000;
@@ -43,18 +43,6 @@ impl Tesseract {
     /// Fails if the database cannot be reached.
     pub async fn check(&self) -> Result<()> {
         self.storage.ping().await
-    }
-
-    /// Also creates a workspace for the user.
-    pub async fn create_user(&self, name: &str) -> Result<User> {
-        let user = User { id: UserId::generate(), name: valid_name(name)? };
-        let workspace = Workspace { id: WorkspaceId::generate(), name: FIRST_WORKSPACE.to_owned() };
-        self.storage.create_user(&user, &workspace).await?;
-        Ok(user)
-    }
-
-    pub async fn user_by_name(&self, name: &str) -> Result<User> {
-        self.storage.user_by_name(name.trim()).await?.ok_or(Error::NotFound("user"))
     }
 
     /// Can be repeated with the same id, like [`save`](Self::save).

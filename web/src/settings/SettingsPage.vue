@@ -3,15 +3,20 @@ import AppPage from "@/components/AppPage.vue"
 
 import AccountSection from "./AccountSection.vue"
 import AiAppsSection from "./AiAppsSection.vue"
+import PeopleSection from "./PeopleSection.vue"
+import { useMe } from "./queries"
 import SessionsSection from "./SessionsSection.vue"
 import SignInsSection from "./SignInsSection.vue"
 import WorkspacesSection from "./WorkspacesSection.vue"
+
+const { data: me } = useMe()
 </script>
 
 <template>
   <AppPage title="Settings">
     <div class="space-y-10">
       <WorkspacesSection />
+      <PeopleSection v-if="me?.is_administrator" :me />
       <AiAppsSection />
       <SignInsSection />
       <SessionsSection />

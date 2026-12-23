@@ -273,7 +273,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["User"];
+                        "application/json": components["schemas"]["Me"];
                     };
                 };
                 /** @description The request failed */
@@ -289,6 +289,185 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List everyone with an account, by name
+         * @description Only for administrators, like everything about people.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Person"][];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a person and get their invitation
+         * @description Can be repeated with the same id and name, which replaces the link.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewPerson"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InvitationLink"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/people/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw the invitation of someone who has never signed in
+         * @description Their account is deleted. Fails if they have signed in or saved something.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    user_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Withdrawn */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/people/{user_id}/invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a new invitation for someone, such as after they lost their passkeys
+         * @description Replaces their earlier link. Their ways to sign in stay.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    user_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InvitationLink"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2310,6 +2489,14 @@ export interface components {
             expires_at: string;
             user_name: string;
         };
+        /** @description Whoever has the link can sign in as this person */
+        InvitationLink: {
+            /** Format: date-time */
+            expires_at: string;
+            /** @description Works once. It cannot be shown again */
+            link: string;
+            user_name: string;
+        };
         InvitationToken: {
             /** @description The part of the invitation link after the `#` */
             token: string;
@@ -2327,6 +2514,11 @@ export interface components {
             latitude: number;
             /** Format: double */
             longitude: number;
+        };
+        /** @description The person who is signed in, and what they may do */
+        Me: components["schemas"]["User"] & {
+            /** @description Whether they may add people */
+            is_administrator: boolean;
         };
         /** @description Someone who can use a workspace */
         Member: {
@@ -2360,6 +2552,14 @@ export interface components {
             /** @description The browser's answer, from `toJSON()` */
             credential: Record<string, never>;
             /** @description To tell it apart from others, such as "Phone" */
+            name: string;
+        };
+        NewPerson: {
+            /**
+             * Format: uuid
+             * @description A new UUID, version 7, so that a repeated request does not add a second person
+             */
+            id: string;
             name: string;
         };
         NewPhoto: {
@@ -2417,6 +2617,20 @@ export interface components {
         Permitted: {
             /** @description Send the person here, which brings them back to the app */
             url: string;
+        };
+        /** @description Someone with an account here */
+        Person: {
+            /** @description False until they have used their first invitation */
+            can_sign_in: boolean;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description Until when their unused invitation is valid, if they have one
+             */
+            invited_until?: string | null;
+            is_administrator: boolean;
+            name: string;
         };
         /** @description A house, a room, a shelf, or anything else that things are in */
         Place: {

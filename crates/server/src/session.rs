@@ -51,6 +51,24 @@ where
     }
 }
 
+/// Requires the session of an administrator.
+pub struct Administrator;
+
+impl<S> FromRequestParts<S> for Administrator
+where
+    App: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self> {
+        let SignedIn(session) =
+            <SignedIn as FromRequestParts<S>>::from_request_parts(parts, state).await?;
+        let allowed = App::from_ref(state).tesseract.is_administrator(&session.user).await?;
+        allowed.then_some(Self).ok_or(Error::NotAllowed.into())
+    }
+}
+
 /// Only call this once the user has proved who they are with this way to sign in.
 pub async fn start(
     app: &App,

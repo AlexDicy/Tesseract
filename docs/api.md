@@ -15,7 +15,7 @@ How to use the REST API, for the web page and other programs. [openapi.json](ope
 | `not_signed_in` | 401 | Open the sign-in page |
 | `attempt_expired` | 400 | Start signing in again |
 | `passkey_refused` | 403 | Offer to try another passkey |
-| `not_allowed` | 403 | The person's role in the workspace does not allow this |
+| `not_allowed` | 403 | The person's role in the workspace does not allow this, or it is only for administrators |
 | `not_found` | 404 | It does not exist, or this person may not know that it does |
 | `already_exists` | 409 | The id or account belongs to something else |
 | `place_not_empty` | 409 | Move or delete what is in the place first |
@@ -23,7 +23,7 @@ How to use the REST API, for the web page and other programs. [openapi.json](ope
 | `unavailable` | 503 | Try again shortly |
 | `internal` | 500 | A fault in Tesseract. The cause is in its log |
 
-**Saving can be repeated.** The caller chooses the id of a new record, place, photo or workspace, a UUID of version 7. If the answer to a save gets lost, send it again with the same id: you get the record that is already there. A repeated deletion answers `not_found`, which means that it worked. No request takes longer than 45 seconds, and most take well under one. Only a very long note takes several.
+**Saving can be repeated.** The caller chooses the id of a new record, place, photo, workspace or person, a UUID of version 7. If the answer to a save gets lost, send it again with the same id: you get the record that is already there. A repeated deletion answers `not_found`, which means that it worked. No request takes longer than 45 seconds, and most take well under one. Only a very long note takes several.
 
 ## Addresses that the server opens
 
@@ -70,6 +70,16 @@ await post("/api/sign-ins/passkey", { attempt, credential: credential.toJSON(), 
 `POST /api/sign-ins/provider` returns the `url` for linking an account. With an invitation, both ways also sign in, and the invitation is used up.
 
 Removing a way to sign in also ends the sessions that were started with it. The last one cannot be removed.
+
+## People
+
+Only for administrators. `GET /api/me` says whether the person is one.
+
+```js
+const { link, expires_at } = await post("/api/people", { id: uuidv7(), name: "Ben" })
+```
+
+`POST /api/people/{user_id}/invitation` gets a new link for someone who lost their passkeys. A new link replaces the one before, and nobody can read it again. `DELETE /api/people/{user_id}` withdraws the invitation of someone who has never signed in, and deletes their account.
 
 ## Records
 

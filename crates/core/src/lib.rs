@@ -7,6 +7,7 @@ mod connected_app;
 mod embedder;
 mod error;
 mod model;
+mod people;
 mod photo;
 mod place;
 mod ranking;
@@ -27,6 +28,7 @@ pub use model::{
     AccessTokenId, Draft, Member, Membership, PhotoId, PlaceId, Record, RecordId, RecordPosition,
     Role, SearchHit, SessionId, SignInId, Stock, User, UserId, Workspace, WorkspaceId,
 };
+pub use people::Person;
 pub use photo::{Checksum, Photo, PhotoFiles, PhotoSize};
 pub use place::{Location, Place, Places};
 pub use retry::retry;
@@ -34,7 +36,7 @@ pub use secrets::SecretKind;
 pub use service::Tesseract;
 pub use sign_in::{Invitation, Session, SignIn, SignInMethod};
 pub use storage::{
-    AccessTokenStorage, Embedding, PhotoStorage, PlaceStorage, SearchIndex, SignInStorage,
-    Similarity, Storage, WordMatch,
+    AccessTokenStorage, Embedding, PersonStorage, PhotoStorage, PlaceStorage, SearchIndex,
+    SignInStorage, Similarity, Storage, WordMatch,
 };
 pub use token::{Token, TokenHash};

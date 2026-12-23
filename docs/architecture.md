@@ -96,9 +96,11 @@ Tesseract never stores a password. There are two ways to sign in:
 - **Passkeys** are the main way. The device confirms who you are with a fingerprint, face or PIN.
 - **An OpenID Connect provider,** such as Google, can be turned on by whoever runs the install. Everything works without it.
 
-**Accounts are by invitation.** `tesseract user add` prints a link that works once and expires after three days. It lets the new user create a passkey or link their provider account. Signing in with a provider account that nobody linked is refused, because otherwise anyone with a Google account could get in. The link is to the provider's permanent account id, not the email address, which can change hands.
+**Accounts are by invitation.** An administrator adds people in the settings and gets a link for each, which works once and expires after three days. It lets the new user create a passkey or link their provider account. Signing in with a provider account that nobody linked is refused, because otherwise anyone with a Google account could get in. The link is to the provider's permanent account id, not the email address, which can change hands.
 
-**Losing a passkey.** Users can add several passkeys, and the page suggests a second one. If all are lost, whoever runs the install creates a new link with `tesseract user invite`. There is no recovery by email, which would need a mail server and would be the weakest way in.
+**Losing a passkey.** Users can add several passkeys, and the page suggests a second one. If all are lost, an administrator creates a new link. There is no recovery by email, which would need a mail server and would be the weakest way in.
+
+**Administrators** are the first user of an install and those whom the command line promotes. After an upgrade from a version without administrators, it is the oldest account. They can only manage invitations, and see the names of all users but not their workspaces. A new link lets its holder sign in as that person, though, so everyone must be able to trust the administrators. An account that nobody has used can be withdrawn, for example after a typing mistake. AI apps cannot invite anyone.
 
 **Requirements.** Both ways need HTTPS and a fixed domain name, which the install sets as its address. A passkey [only works on the domain it was created for](https://web.dev/articles/webauthn-rp-id), so changing the domain later means that everyone needs a new link. Google [does not accept IP addresses or made-up domain endings](https://support.google.com/cloud/answer/15549257).
 

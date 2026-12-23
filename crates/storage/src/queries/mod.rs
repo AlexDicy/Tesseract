@@ -1,5 +1,6 @@
 mod access_tokens;
 mod items;
+mod people;
 mod photos;
 mod places;
 mod sign_in;
@@ -25,34 +26,6 @@ impl Storage for Store {
     async fn ping(&self) -> Result<()> {
         sqlx::query("SELECT 1").execute(&self.pool).await.map_err(failure)?;
         Ok(())
-    }
-
-    async fn create_user(&self, user: &User, workspace: &Workspace) -> Result<()> {
-        let mut transaction = self.pool.begin().await.map_err(failure)?;
-        sqlx::query("INSERT INTO users (id, name, name_lower) VALUES ($1, $2, $3)")
-            .bind(user.id.0)
-            .bind(&user.name)
-            .bind(user.name.to_lowercase())
-            .execute(&mut *transaction)
-            .await
-            .map_err(|error| match error.as_database_error() {
-                Some(cause) if cause.is_unique_violation() => Error::AlreadyExists("user"),
-                _ => failure(error),
-            })?;
-        if !insert_workspace(&mut transaction, workspace, user.id).await? {
-            return Err(Error::AlreadyExists("workspace"));
-        }
-        transaction.commit().await.map_err(failure)
-    }
-
-    async fn user_by_name(&self, name: &str) -> Result<Option<User>> {
-        let row: Option<(Uuid, String)> =
-            sqlx::query_as("SELECT id, name FROM users WHERE name_lower = $1")
-                .bind(name.to_lowercase())
-                .fetch_optional(&self.pool)
-                .await
-                .map_err(failure)?;
-        Ok(row.map(|(id, name)| User { id: UserId(id), name }))
     }
 
     async fn create_workspace(&self, workspace: &Workspace, owner: UserId) -> Result<bool> {

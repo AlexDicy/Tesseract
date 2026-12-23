@@ -87,6 +87,22 @@ pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
             let address = settings.web_address.as_ref().context("set TESSERACT_WEB_ADDRESS")?;
             invite(tesseract, &tesseract.user_by_name(&name).await?, address).await?;
         }
+        Command::User(UserCommand::List) => {
+            for person in tesseract.people().await? {
+                let role = if person.is_administrator { " (administrator)" } else { "" };
+                println!("{}{role}", person.user.name);
+            }
+        }
+        Command::User(UserCommand::Promote { name }) => {
+            let user = tesseract.user_by_name(&name).await?;
+            tesseract.set_administrator(&user, true).await?;
+            println!("{} is now an administrator", user.name);
+        }
+        Command::User(UserCommand::Demote { name }) => {
+            let user = tesseract.user_by_name(&name).await?;
+            tesseract.set_administrator(&user, false).await?;
+            println!("{} is no longer an administrator", user.name);
+        }
         Command::Workspace(WorkspaceCommand::Add { name }) => {
             let user = user(tesseract, &settings).await?;
             let id = WorkspaceId::generate();

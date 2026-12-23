@@ -6,10 +6,14 @@ use axum::http::{Method, StatusCode};
 use common::Browser;
 use common::oauth_app::OAuthApp;
 use serde_json::{Value, json};
-use tesseract_core::{Draft, PhotoId, RecordId};
+use tesseract_core::{Draft, PhotoId, RecordId, UserId};
 use tesseract_testing::{TestDatabase, test_on_each_database};
 
-test_on_each_database!(everything_else_needs_a_session, other_workspaces_do_not_exist);
+test_on_each_database!(
+    everything_else_needs_a_session,
+    only_administrators_manage_people,
+    other_workspaces_do_not_exist,
+);
 
 struct Endpoint {
     method: Method,
@@ -52,6 +56,23 @@ async fn everything_else_needs_a_session(database: &TestDatabase) {
         let answer = stranger.send(method.clone(), &path, Some(json!({}))).await;
         assert_eq!(answer.status, StatusCode::UNAUTHORIZED, "{method} {path}");
     }
+}
+
+async fn only_administrators_manage_people(database: &TestDatabase) {
+    let tesseract = database.open("model").await;
+    let ada = tesseract.create_user("Ada").await.unwrap();
+    let ben = tesseract.create_user("Ben").await.unwrap();
+    let mut ben = Browser::new(&tesseract, None).signed_in_as(&tesseract, &ben).await;
+    let mut endpoints = endpoints();
+    endpoints.retain(|endpoint| endpoint.path.starts_with("/api/people"));
+    assert!(!endpoints.is_empty());
+    let body = json!({ "id": UserId::generate().to_string(), "name": "Eve" });
+    for Endpoint { method, path, .. } in endpoints {
+        let path = path.replace("{user_id}", &ada.id.to_string());
+        let answer = ben.send(method.clone(), &path, Some(body.clone())).await;
+        assert_eq!(answer.code(), "not_allowed", "{method} {path}");
+    }
+    assert_eq!(tesseract.people().await.unwrap().len(), 2);
 }
 
 async fn other_workspaces_do_not_exist(database: &TestDatabase) {

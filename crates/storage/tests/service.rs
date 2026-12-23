@@ -29,6 +29,7 @@ test_on_each_database!(
     a_photo_belongs_to_one_record,
     unused_photos_are_deleted,
     an_invitation_works_once_until_it_expires,
+    only_unused_accounts_can_be_withdrawn,
     sessions_end_with_their_way_to_sign_in,
     an_access_token_opens_the_chosen_workspaces,
     an_app_can_repeat_a_refresh_until_it_has_the_answer,
@@ -463,6 +464,28 @@ async fn an_invitation_works_once_until_it_expires(database: &TestDatabase) {
     storage.set_invitation(&hash, &invitation).await.unwrap();
     assert!(storage.invitation(&hash, later - Duration::SECOND).await.unwrap().is_some());
     assert!(storage.invitation(&hash, later).await.unwrap().is_none());
+}
+
+async fn only_unused_accounts_can_be_withdrawn(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (ada, family) = user_with_workspace(&tesseract, "Ada").await;
+    let (ben, bens) = user_with_workspace(&tesseract, "Ben").await;
+    let (cleo, _) = user_with_workspace(&tesseract, "Cleo").await;
+    let is_administrator = async |user| tesseract.is_administrator(user).await.unwrap();
+    assert!(is_administrator(&ada).await && !is_administrator(&ben).await);
+
+    tesseract.save(&bens, RecordId::generate(), note("Saw")).await.unwrap();
+    let refused = tesseract.withdraw_invitation(&ben).await;
+    assert!(matches!(refused, Err(Error::Invalid(_))));
+    assert_eq!(best(&tesseract, &bens, "saw").await.text, "Saw");
+
+    // What others saved in a workspace that they own as well stays.
+    tesseract.save(&family, RecordId::generate(), note("Ladder")).await.unwrap();
+    tesseract.share_workspace(&family, &cleo, Role::Owner).await.unwrap();
+    tesseract.withdraw_invitation(&cleo).await.unwrap();
+    assert!(matches!(tesseract.user(cleo.id).await, Err(Error::NotFound(_))));
+    assert_eq!(best(&tesseract, &family, "ladder").await.text, "Ladder");
+    assert_eq!(tesseract.members(&family).await.unwrap().len(), 1);
 }
 
 async fn sessions_end_with_their_way_to_sign_in(database: &TestDatabase) {

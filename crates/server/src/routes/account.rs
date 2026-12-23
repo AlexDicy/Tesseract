@@ -24,6 +24,15 @@ impl From<tesseract_core::User> for User {
     }
 }
 
+/// The person who is signed in, and what they may do
+#[derive(Serialize, ToSchema)]
+pub struct Me {
+    #[serde(flatten)]
+    user: User,
+    /// Whether they may add people
+    is_administrator: bool,
+}
+
 /// A browser that is signed in
 #[derive(Serialize, ToSchema)]
 pub struct Session {
@@ -49,9 +58,13 @@ pub async fn health(State(tesseract): State<Tesseract>) -> Result<StatusCode> {
 
 /// Who is signed in
 #[utoipa::path(get, path = "/api/me", tag = "account",
-    responses((status = OK, body = User)))]
-pub async fn me(SignedIn(session): SignedIn) -> Json<User> {
-    Json(session.user.into())
+    responses((status = OK, body = Me)))]
+pub async fn me(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+) -> Result<Json<Me>> {
+    let is_administrator = tesseract.is_administrator(&session.user).await?;
+    Ok(Json(Me { user: session.user.into(), is_administrator }))
 }
 
 /// List your sessions, last used first

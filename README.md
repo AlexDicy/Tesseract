@@ -33,7 +33,9 @@ docker compose up --detach
 docker compose exec tesseract tesseract user add ada
 ```
 
-The last command prints a link that lets the new user in. It works once, for three days. If someone loses all their passkeys, `tesseract user invite` gives them a new one.
+The last command prints a link that lets you in. It works once, for three days.
+
+**Inviting others.** The first user is the administrator, and invites people under "People" in the settings. If someone loses all their passkeys, the administrator gets a new link for them there. Whoever has a link can sign in as that person, so everyone must be able to trust the administrator. If you lose your own, use `tesseract user invite`. To choose other administrators, use `tesseract user promote` and `demote`.
 
 **More settings** are listed in [.env.example](.env.example).
 

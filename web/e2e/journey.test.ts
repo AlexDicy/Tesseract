@@ -4,7 +4,11 @@ import { expect, type Page, test } from "@playwright/test"
 
 const COMMAND = process.env.TESSERACT_COMMAND ?? "docker compose exec -T tesseract tesseract"
 
-test.beforeEach(({ page }) => enter(page))
+let userName: string
+
+test.beforeEach(async ({ page }) => {
+  userName = await enter(page)
+})
 
 test("saves a note, finds it by its meaning, changes and deletes it", async ({ page }) => {
   await save(page, "Claw hammer, storage room, first shelf on the right", "Breaks hard things")
@@ -77,6 +81,19 @@ test("signs out, and in again with the passkey", async ({ page }) => {
   await expect(page.getByRole("searchbox")).toBeVisible()
 })
 
+test("invites someone, who then gets in", async ({ page, browser }) => {
+  run(`user promote ${userName}`)
+  const guest = newName()
+  await page.getByRole("link", { name: "Settings" }).click()
+  await page.getByLabel("Name of someone new").fill(guest)
+  await page.getByRole("button", { name: "Invite" }).click()
+  const link = await page.getByRole("dialog").getByText("/welcome#").textContent()
+
+  const guestPage = await browser.newPage()
+  await accept(guestPage, link!, guest)
+  await guestPage.close()
+})
+
 test("keeps an unsaved note while the connection and the page are gone", async ({ page }) => {
   await page.getByRole("link", { name: "New note" }).click()
   await page.getByLabel("Note", { exact: true }).fill("The ladder is behind the shed")
@@ -92,8 +109,15 @@ test("keeps an unsaved note while the connection and the page are gone", async (
   await expect(page.getByRole("listitem")).toContainText("The ladder is behind the shed")
 })
 
-/** As a new user, with an invitation and a passkey. */
+/** As a new user, with an invitation and a passkey. Returns their name. */
 async function enter(page: Page) {
+  const name = newName()
+  const link = /http\S+/.exec(run(`user add ${name}`))?.[0]
+  await accept(page, link!, name)
+  return name
+}
+
+async function accept(page: Page, invitation: string, name: string) {
   const devTools = await page.context().newCDPSession(page)
   await devTools.send("WebAuthn.enable")
   await devTools.send("WebAuthn.addVirtualAuthenticator", {
@@ -105,15 +129,15 @@ async function enter(page: Page) {
       isUserVerified: true,
     },
   })
-
-  const name = `test-${crypto.randomUUID().slice(0, 8)}`
-  const link = /http\S+/.exec(execSync(`${COMMAND} user add ${name}`).toString())?.[0]
-  await page.goto(link!)
+  await page.goto(invitation)
   await expect(page.getByRole("heading")).toHaveText(`Welcome, ${name}`)
   await expect(page).toHaveURL("/welcome")
   await page.getByRole("button", { name: "Create a passkey" }).click()
   await expect(page.getByRole("searchbox")).toBeVisible()
 }
+
+const newName = () => `test-${crypto.randomUUID().slice(0, 8)}`
+const run = (command: string) => execSync(`${COMMAND} ${command}`).toString()
 
 async function save(page: Page, text: string, context = "") {
   await page.getByRole("link", { name: "New note" }).click()

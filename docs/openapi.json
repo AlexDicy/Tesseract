@@ -247,7 +247,154 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/User"
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people": {
+      "get": {
+        "tags": [
+          "people"
+        ],
+        "summary": "List everyone with an account, by name",
+        "description": "Only for administrators, like everything about people.",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Person"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "people"
+        ],
+        "summary": "Add a person and get their invitation",
+        "description": "Can be repeated with the same id and name, which replaces the link.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPerson"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationLink"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/{user_id}": {
+      "delete": {
+        "tags": [
+          "people"
+        ],
+        "summary": "Withdraw the invitation of someone who has never signed in",
+        "description": "Their account is deleted. Fails if they have signed in or saved something.",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Withdrawn"
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/{user_id}/invitation": {
+      "post": {
+        "tags": [
+          "people"
+        ],
+        "summary": "Get a new invitation for someone, such as after they lost their passkeys",
+        "description": "Replaces their earlier link. Their ways to sign in stay.",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationLink"
                 }
               }
             }
@@ -2438,6 +2585,28 @@
           }
         }
       },
+      "InvitationLink": {
+        "type": "object",
+        "description": "Whoever has the link can sign in as this person",
+        "required": [
+          "user_name",
+          "link",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "link": {
+            "type": "string",
+            "description": "Works once. It cannot be shown again"
+          },
+          "user_name": {
+            "type": "string"
+          }
+        }
+      },
       "InvitationToken": {
         "type": "object",
         "required": [
@@ -2484,6 +2653,26 @@
             "minimum": -180
           }
         }
+      },
+      "Me": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/User"
+          },
+          {
+            "type": "object",
+            "required": [
+              "is_administrator"
+            ],
+            "properties": {
+              "is_administrator": {
+                "type": "boolean",
+                "description": "Whether they may add people"
+              }
+            }
+          }
+        ],
+        "description": "The person who is signed in, and what they may do"
       },
       "Member": {
         "type": "object",
@@ -2573,6 +2762,24 @@
           "name": {
             "type": "string",
             "description": "To tell it apart from others, such as \"Phone\"",
+            "maxLength": 64
+          }
+        }
+      },
+      "NewPerson": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A new UUID, version 7, so that a repeated request does not add a second person"
+          },
+          "name": {
+            "type": "string",
             "maxLength": 64
           }
         }
@@ -2734,6 +2941,40 @@
           "url": {
             "type": "string",
             "description": "Send the person here, which brings them back to the app"
+          }
+        }
+      },
+      "Person": {
+        "type": "object",
+        "description": "Someone with an account here",
+        "required": [
+          "id",
+          "name",
+          "is_administrator",
+          "can_sign_in"
+        ],
+        "properties": {
+          "can_sign_in": {
+            "type": "boolean",
+            "description": "False until they have used their first invitation"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invited_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Until when their unused invitation is valid, if they have one"
+          },
+          "is_administrator": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

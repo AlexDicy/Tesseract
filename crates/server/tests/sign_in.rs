@@ -52,7 +52,7 @@ async fn a_passkey_replaces_an_invitation(database: &TestDatabase) {
     });
     let user = browser.post("/api/sign-in/passkey", proof.clone()).await.ok();
     assert_eq!(user["name"], "Ada");
-    assert_eq!(browser.get("/api/me").await.ok(), user);
+    assert_eq!(browser.get("/api/me").await.ok()["id"], user["id"]);
     assert!(browser.get("/api/sign-ins").await.ok()[0]["last_used_at"].is_string());
 
     // An intercepted proof is worth nothing, not even for a new attempt.
