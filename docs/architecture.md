@@ -1,6 +1,6 @@
 # Architecture
 
-Status: steps 1 to 7 of [the plan](#plan) are built. Last changed on 23 December 2026.
+Status: steps 1 to 7 of [the plan](#plan) are built, and step 8 without its language models. Last changed on 23 December 2026.
 
 ## Summary
 
@@ -127,9 +127,11 @@ A place can be renamed, or moved with everything in it, such as a toolbox that g
 **An item from a photo** takes a confirmation step:
 
 1. You upload the photo, and the page suggests the house.
-2. Step 8: the photo describer drafts a name, context and count.
-3. Step 8: Tesseract looks for similar items: "You already have a claw hammer. Is this another one?"
-4. You correct the draft, choose the place and save.
+2. Later: the photo describer drafts a name, context and count.
+3. Below the name, the page shows the closest things you own, with the house and count.
+4. If one is the same, you add the new ones to it. If not, you choose the place and save a new item.
+
+**Adding to an item** raises the count in the place you chose. If you only said the house, or nothing, and the item is in just one place there, that place is meant. A place in another house is never assumed: it becomes a second place of the same item. You see and can correct the result before it is saved.
 
 The confirmation matters because a model can misread a photo, and a wrong count or name would be trusted later. Without a photo describer, you type the name and context yourself and everything else works the same.
 
@@ -143,14 +145,16 @@ The confirmation matters because a model can misread a photo, and a wrong count 
 4. Add a larger bonus to items if the names of their places match. The vectors leave places out, so renaming or moving a place takes effect at once. In our tests this found the right item for 10 of 11 questions about a place, and changed nothing for the others.
 5. Return the best results with their place, count and photo.
 
-**"Do I already own this?"** goes one step further, because ranking always returns something, even when you own nothing similar.
+**"Do I already own this?"** compares the name of a new item with the items in all of your workspaces, leaving out notes and the names of places. Among 23 test items, it put the right one first for 17 of 18 names in the same or other words. Across languages it is weaker: for 15 Italian names of mostly English items, the right one was among the first three 11 times.
 
-| Where you ask | Who judges the closest items |
-|---|---|
-| Claude, over MCP | Claude itself |
-| Web page, with a language model set up | The local or cloud model from the settings |
-| Web page in desktop Chrome | Optionally, Chrome's built-in model |
-| Web page otherwise | You: it shows "closest things you own" and claims nothing |
+Ranking always returns something, even when you own nothing similar, so somebody has to judge the closest items:
+
+| Where you ask | Who judges | |
+|---|---|---|
+| Claude, over MCP | Claude itself | Built |
+| Web page | You: it shows "closest things you own" and claims nothing | Built |
+| Web page, with a language model set up | The local or cloud model from the settings | Later |
+| Web page in desktop Chrome | Optionally, Chrome's built-in model | Later |
 
 Chrome's [built-in Gemini Nano](https://developer.chrome.com/docs/ai/prompt-api) is free and keeps the data on the computer. It is an extra, not something to rely on: it needs desktop Chrome 148 or later and 22 GB of free disk, does not run on phones, and does not list Italian among its languages.
 
@@ -254,7 +258,7 @@ Data retention differs by model. Claude Opus 5.6 is on Anthropic's list of [mode
 
 ## Claude and other AI apps
 
-The MCP server offers a small set of tools: `search`, `save_note`, `save_item`, `update_stock` and `list_places`. An app names a place by its path, such as house, room and shelf, and what does not exist yet is added. It can change how many of an item are where, but not the texts. Deleting and photos stay on the web page.
+The MCP server offers a small set of tools: `search`, `similar_items`, `save_note`, `save_item`, `update_stock` and `list_places`. An app names a place by its path, such as house, room and shelf, and what does not exist yet is added. It can change how many of an item are where, but not the texts. Deleting and photos stay on the web page.
 
 An app acts for one user. The person chooses which workspaces it may use, and all of theirs are chosen at first. A workspace that they join later is not added by itself. An app searches all it may use, and saves in one that the person picked unless they tell it another. Every result says which workspace it is from. An app never may do more than its user, and can be limited to searching. The settings page lists the apps, shows when each was last used, and removes them.
 
@@ -309,4 +313,4 @@ tests/
 5. ~~**MCP server at home.** Claude can save and search.~~
 6. ~~**Access from outside.** OAuth, for claude.ai and the phone.~~
 7. ~~**Items.** Places, counts and photos, with location suggestions.~~
-8. **"Do I already own this?"** Similar items while saving, and the optional language models, which also describe photos in background jobs.
+8. **"Do I already own this?"** ~~Similar items while saving~~, and the optional language models, which also describe photos in background jobs.

@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from "vitest"
 
 import type { Note, Place } from "@/api/types"
 import { openPage } from "@/testing/open-page"
-import { failure, note, server } from "@/testing/server"
+import { FAMILY, failure, note, PERSONAL, server } from "@/testing/server"
 
 const WORKSPACE = "/api/workspaces/w1"
 const HOUSE: Place = { id: "house", name: "House", parent_id: null, has_location: true }
@@ -100,6 +100,49 @@ test("asks for the location only if a place can be recognized, and ignores a vag
   // A request for the place at this location would fail the test.
   await waitFor(() => expect(locate).toHaveBeenCalled())
   expect(screen.getAllByRole("button", { name: "Choose a place" }).at(-1)).toBeVisible()
+})
+
+test("adds to an item that the person already has instead of saving another", async () => {
+  answerPlaces([HOUSE, CELLAR])
+  const hammer = { ...note("1", "Claw hammer"), stock: [{ count: 2, place_id: "cellar" }] }
+  const theirs = { ...note("2", "Mallet"), workspace_id: "w2", stock: [{ count: 1 }] }
+  const names: unknown[] = []
+  const changes: unknown[] = []
+  server.use(
+    http.get("/api/workspaces", () => HttpResponse.json([PERSONAL, FAMILY])),
+    http.post("/api/similar-items", async ({ request }) => {
+      names.push(((await request.json()) as { name: string }).name)
+      return HttpResponse.json({ records: [hammer, theirs] })
+    }),
+    http.get(`${WORKSPACE}/records/1`, () => HttpResponse.json(hammer)),
+    http.put(`${WORKSPACE}/records/1`, async ({ request }) => {
+      const change = (await request.json()) as Partial<Note>
+      changes.push(change)
+      return HttpResponse.json({ ...hammer, ...change })
+    }),
+  )
+  const { user, path } = await openPage("/items/new")
+
+  await user.type(await screen.findByLabelText("Name"), "Hammer")
+  const similar = await screen.findByRole("region", { name: "Closest things you own" })
+  const [first, second] = within(similar).getAllByRole("listitem")
+  expect(await within(first!).findByText("2 in House › Cellar")).toBeVisible()
+  // Readers cannot change it.
+  expect(within(second!).getByText("Family")).toBeVisible()
+  expect(within(second!).queryByRole("button")).not.toBeInTheDocument()
+  expect(names).toEqual(["Hammer"])
+
+  await user.click(within(first!).getByRole("button", { name: "Add to it" }))
+  const dialog = within(screen.getByRole("dialog", { name: "Add to Claw hammer" }))
+  expect(await dialog.findByLabelText("How many")).toHaveValue(3)
+  await user.click(dialog.getByRole("button", { name: "Save" }))
+
+  await waitFor(() => expect(path()).toBe("/workspaces/w1/notes/1"))
+  expect(changes).toMatchObject([
+    { text: "Claw hammer", stock: [{ count: 3, place_id: "cellar" }] },
+  ])
+  await user.click(screen.getByRole("button", { name: "Back" }))
+  expect(await screen.findByRole("link", { name: "New item" })).toBeVisible()
 })
 
 test("continues an upload after the connection was lost", async () => {

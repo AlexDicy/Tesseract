@@ -3,7 +3,7 @@
 The mind palace: tell it things in plain words, and find them again in plain words.
 
 - **Notes.** Save "The spare keys are with the neighbour on the second floor" and get it back by asking "who can let me in if I'm locked out?"
-- **Things you own.** Photograph a tool and say where it lives. Later, "something hard to smash these nuts" finds the hammer, how many you have, and which shelf it is on.
+- **Things you own.** Photograph a tool and say where it lives. Later, "something hard to smash these nuts" finds the hammer, how many you have, and which shelf it is on. When you add something, it shows the closest things you already own, so you can raise the count instead.
 
 Tesseract is a Rust program designed to run on a home NAS, with your data staying on it. Several people can use it, each with their own workspaces. Cloud AI services are an option you can switch on, never a requirement.
 
@@ -73,7 +73,7 @@ Add the address `https://<your domain>/mcp`, then sign in to Tesseract, and choo
 - **claude.ai and the phone app:** open [Connectors](https://claude.ai/customize/connectors) on claude.ai and add a custom connector. If it asks, choose "Sign in now" and "Use Claude's published identity". The phone app then has it too. Claude connects from Anthropic's servers, so your domain must be reachable from the internet over IPv4, without another sign-in in front of it.
 - **Claude Code:** run `claude mcp add --transport http --scope user tesseract https://<your domain>/mcp`, then `claude mcp login tesseract`. This also works if only your own network can reach Tesseract.
 
-Then ask "where did I put the ladder?" or say "remember that I have two ladders in the garage".
+Then ask "where did I put the ladder?" or "do I already have a ladder?", or say "remember that I have two ladders in the garage".
 
 Other apps work too if they support MCP. For those that cannot sign in, create an access token under "AI apps" in the settings.
 

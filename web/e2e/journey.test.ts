@@ -27,7 +27,7 @@ test("saves a note, finds it by its meaning, changes and deletes it", async ({ p
   await expect(results).toHaveCount(1)
 })
 
-test("finds an item with its photo and place by what it is for", async ({ page, context }) => {
+test("finds an item by what it is for, and adds more of it", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"])
   await context.setGeolocation({ latitude: 10, longitude: 20 })
   await page.getByRole("link", { name: "Places" }).click()
@@ -55,6 +55,19 @@ test("finds an item with its photo and place by what it is for", async ({ page, 
   const result = page.getByRole("region", { name: "Closest matches" }).getByRole("listitem")
   await expect(result).toContainText("2 in House › Storage room")
   await expect(result.locator("img")).not.toHaveJSProperty("naturalWidth", 0)
+
+  await page.getByRole("link", { name: "New item" }).click()
+  await page.getByLabel("Name").fill("Hammer")
+  await page.getByRole("button", { name: "Add to it" }).click()
+  const dialog = page.getByRole("dialog", { name: "Add to Claw hammer" })
+  await expect(dialog.getByRole("button", { name: "House › Storage room" })).toBeVisible()
+  await expect(dialog.getByLabel("How many")).toHaveValue("3")
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("heading", { name: "Item", exact: true })).toBeVisible()
+  await expect(page.getByLabel("How many")).toHaveValue("3")
+  await page.getByRole("button", { name: "Back" }).click()
+  await expect(result).toHaveCount(1)
+  await expect(result).toContainText("3 in House › Storage room")
 })
 
 test("signs out, and in again with the passkey", async ({ page }) => {

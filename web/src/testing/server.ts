@@ -13,6 +13,7 @@ export const server = setupServer(
   http.get("/api/workspaces", () => HttpResponse.json([PERSONAL])),
   http.get("/api/workspaces/:workspace/places", () => HttpResponse.json([])),
   http.get("/api/workspaces/:workspace/records", () => HttpResponse.json({ records: [] })),
+  http.post("/api/similar-items", () => HttpResponse.json({ records: [] })),
 )
 
 /** In the workspace `w1`. */

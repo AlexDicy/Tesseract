@@ -23,6 +23,7 @@ test_on_each_database!(
     refuses_what_it_should_not_store,
     lists_records_page_by_page,
     items_are_found_by_their_place,
+    similar_items_come_from_every_workspace,
     a_place_keeps_its_contents,
     places_are_found_or_added_by_name,
     a_photo_belongs_to_one_record,
@@ -306,6 +307,25 @@ async fn items_are_found_by_their_place(database: &TestDatabase) {
     let twice = item("Jam", &[(1, Some(shelf)), (2, Some(shelf))]);
     let twice = tesseract.save(&access, RecordId::generate(), twice).await;
     assert!(matches!(twice, Err(Error::Invalid(_))));
+}
+
+async fn similar_items_come_from_every_workspace(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (user, personal) = user_with_workspace(&tesseract, "Ada").await;
+    let family = add_workspace(&tesseract, &user, "Family").await;
+    let (_, ben) = user_with_workspace(&tesseract, "Ben").await;
+    let save =
+        async |access, draft| tesseract.save(access, RecordId::generate(), draft).await.unwrap();
+    let all = tesseract.open_workspaces(&user).await.unwrap();
+    save(&personal, note("The long ladder belongs to Tom")).await;
+    assert!(tesseract.similar_items(&all, "Long ladder", 3).await.unwrap().is_empty());
+
+    let ladders = tesseract.place_named(&personal, &path(&["Long ladder room"])).await.unwrap();
+    let brush = save(&personal, item("Paint brush", &[(1, Some(ladders))])).await;
+    let used_up = save(&family, item("Ladder", &[(0, None)])).await;
+    save(&ben, item("Long ladder", &[(1, None)])).await;
+    let hits = tesseract.similar_items(&all, "Long ladder", 3).await.unwrap();
+    assert_eq!(Vec::from_iter(hits.into_iter().map(|hit| hit.record)), [used_up, brush]);
 }
 
 async fn a_place_keeps_its_contents(database: &TestDatabase) {

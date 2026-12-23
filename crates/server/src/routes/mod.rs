@@ -60,6 +60,7 @@ pub fn all() -> OpenApiRouter<App> {
         .routes(routes!(records::move_to))
         .routes(routes!(records::search_all))
         .routes(routes!(records::search))
+        .routes(routes!(records::similar_items))
         .routes(routes!(places::list, places::add))
         .routes(routes!(places::change, places::remove))
         .routes(routes!(places::set_location, places::forget_location))

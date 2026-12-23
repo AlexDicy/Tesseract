@@ -9,13 +9,16 @@ use std::slice;
 use std::sync::Arc;
 
 use serde::Deserialize;
-use tesseract_core::{Draft, RecordId, Stock, Tesseract};
+use tesseract_core::{Draft, RecordId, SearchHit, Stock, Tesseract};
 use tesseract_models::{EmbeddingGemma, Settings};
 use tesseract_photos::PhotoFolder;
 use tesseract_storage::SqliteStorage;
 
 const RECORDS: &str = include_str!("../../../tests/search_quality/records.toml");
 const QUESTIONS: &str = include_str!("../../../tests/search_quality/questions.toml");
+const NEW_ITEMS: &str = include_str!("../../../tests/search_quality/new_items.toml");
+/// As many as the web page shows.
+const SIMILAR_ITEMS: usize = 3;
 
 #[derive(Deserialize)]
 struct TestRecord {
@@ -28,7 +31,7 @@ struct TestRecord {
 #[derive(Deserialize)]
 struct Group {
     minimum: f64,
-    /// Each with the names of the records that may come first.
+    /// Each with the names of the records that are right.
     questions: Vec<(String, String)>,
 }
 
@@ -65,13 +68,36 @@ async fn finds_the_right_record() {
         ids.insert(name, id);
     }
 
-    let groups: BTreeMap<String, Group> = toml::from_str(QUESTIONS).unwrap();
+    let accesses = slice::from_ref(&access);
+    let mut too_low = check(QUESTIONS, &ids, async |question| {
+        tesseract.search(accesses, question, 1).await.unwrap()
+    })
+    .await;
+    too_low.extend(
+        check(NEW_ITEMS, &ids, async |name| {
+            tesseract.similar_items(accesses, name, SIMILAR_ITEMS).await.unwrap()
+        })
+        .await,
+    );
+    assert!(too_low.is_empty(), "search got worse: {too_low:?}");
+}
+
+/// Returns the groups in which too few questions found one of the right records.
+async fn check(
+    groups: &str,
+    ids: &BTreeMap<String, RecordId>,
+    ask: impl AsyncFn(&str) -> Vec<SearchHit>,
+) -> Vec<String> {
+    let groups: BTreeMap<String, Group> = toml::from_str(groups).unwrap();
     let mut too_low = Vec::new();
     for (name, Group { minimum, questions }) in groups {
         let mut found = 0;
         for (question, expected) in &questions {
-            let hits = tesseract.search(slice::from_ref(&access), question, 1).await.unwrap();
-            if expected.split_whitespace().any(|name| hits[0].record.id == ids[name]) {
+            let hits = ask(question).await;
+            let is_right = |hit: &SearchHit| {
+                expected.split_whitespace().any(|name| hit.record.id == ids[name])
+            };
+            if hits.iter().any(is_right) {
                 found += 1;
             } else {
                 println!("  {question} -> {}", hits[0].record.text);
@@ -82,5 +108,5 @@ async fn finds_the_right_record() {
             too_low.push(name);
         }
     }
-    assert!(too_low.is_empty(), "search got worse: {too_low:?}");
+    too_low
 }

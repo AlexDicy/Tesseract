@@ -82,6 +82,7 @@ const { records } = await post("/api/search", { question: "How do I reach the at
 ```
 
 - **Searching** covers all of the person's workspaces, and each record says which one it is from. `/api/workspaces/{workspace_id}/search` covers only one. The best record comes first. There is always a best one, even if nothing answers the question, so show results as suggestions.
+- **Similar items.** Send the name of a new item to `/api/similar-items` before saving it, to show the closest ones that the person already has. The best one may still be something else.
 - **Listing** returns the newest records first, in pages. Pass `next` as `after` to get the next page.
 - **Changing** a record replaces everything in it. Leaving out the context, `stock` or `photo_ids` removes them.
 - **Moving** a record with `POST ${workspace}/records/{record_id}/move` and the other `workspace_id` takes its photos along, and keeps an item in the places with the same names.
@@ -113,7 +114,7 @@ A photo that no record uses is deleted a week after its upload.
 
 ## Access for AI apps
 
-An access token lets an app use the [MCP](https://modelcontextprotocol.io) server at `/mcp`, which has the tools `search`, `save_note`, `save_item`, `update_stock` and `list_places`. It is for one person and the workspaces they choose, and does not work for the REST API. An app can ask for one, or a person creates one.
+An access token lets an app use the [MCP](https://modelcontextprotocol.io) server at `/mcp`, which has the tools `search`, `similar_items`, `save_note`, `save_item`, `update_stock` and `list_places`. It is for one person and the workspaces they choose, and does not work for the REST API. An app can ask for one, or a person creates one.
 
 **An app asks with OAuth,** as [MCP describes it](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization). It finds the addresses it needs through the 401 answer of `/mcp`.
 

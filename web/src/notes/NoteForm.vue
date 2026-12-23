@@ -68,6 +68,7 @@ onMounted(() => {
       :class="isItem ? 'min-h-13' : 'min-h-36'"
       class="field-sizing-content w-full resize-none rounded-lg border border-line bg-transparent p-3 text-lg placeholder:text-muted"
     />
+    <slot name="similar" />
     <StockField v-if="isItem" v-model="stock" :workspace-id="workspaceId" />
     <div>
       <label :for="contextId" class="block text-sm font-medium">

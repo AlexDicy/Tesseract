@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { useTemplateRef, watch } from "vue"
+import { useTemplateRef, watchPostEffect } from "vue"
 
 defineProps<{ label: string }>()
 const isOpen = defineModel<boolean>("open", { required: true })
 const dialog = useTemplateRef("dialog")
 
-watch(isOpen, (open) => (open ? dialog.value?.showModal() : dialog.value?.close()))
+watchPostEffect(() => (isOpen.value ? dialog.value?.showModal() : dialog.value?.close()))
 </script>
 
 <template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { refDebounced } from "@vueuse/core"
 import { computed, ref } from "vue"
 
+import { afterTyping } from "@/components/after-typing"
 import AppIcon from "@/components/AppIcon.vue"
 import IconButton from "@/components/IconButton.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
@@ -16,15 +16,10 @@ import RecentNotes from "./RecentNotes.vue"
 import SearchBox from "./SearchBox.vue"
 import SearchScope from "./SearchScope.vue"
 
-const TYPING_PAUSE = 300
-
 const workspace = useWorkspace()
 const { data: workspaces } = useWorkspaces()
 const typed = ref("")
-const question = refDebounced(
-  computed(() => typed.value.trim()),
-  TYPING_PAUSE,
-)
+const question = afterTyping(() => typed.value)
 const scope = ref("")
 const search = useNoteSearch(scope, question)
 const noteDraft = useDraft(workspace.value.id, "new")

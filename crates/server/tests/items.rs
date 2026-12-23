@@ -45,6 +45,8 @@ async fn an_item_is_counted_in_its_places() {
     let id = |place: &Value| place["id"].as_str().unwrap().to_owned();
     let inside = browser.get(&format!("{workspace}/records?place_id={}", id(&house))).await.ok();
     assert_eq!(inside["records"], json!([hammer]));
+    let similar = browser.post("/api/similar-items", json!({ "name": "Hammer" })).await.ok();
+    assert_eq!(similar["records"], json!([hammer]));
 
     let known = browser.post(&format!("{workspace}/place-at-location"), here).await.ok();
     assert_eq!(known["place_id"], house["id"]);

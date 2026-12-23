@@ -769,6 +769,46 @@
         ]
       }
     },
+    "/api/similar-items": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Find the items in all of your workspaces that are most like a new one",
+        "description": "So that nobody saves the same thing twice. The best one may still be something else, so let the\nperson decide.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/token": {
       "post": {
         "tags": [
@@ -2490,6 +2530,27 @@
           "read_only": {
             "type": "boolean",
             "description": "Whether it can only search"
+          }
+        }
+      },
+      "NewItem": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "10 if left out",
+            "maximum": 100,
+            "minimum": 1
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

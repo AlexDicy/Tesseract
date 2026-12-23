@@ -98,6 +98,8 @@ async fn items_are_saved_and_moved_by_the_names_of_places() {
     assert_eq!(found["notes"].as_array().unwrap().len(), 1);
 
     let note = app.call("save_note", json!({ "text": "Bins go out" })).await.unwrap();
+    let similar = app.call("similar_items", json!({ "name": "Hammer" })).await.unwrap();
+    assert_eq!(similar["notes"], found["notes"]);
     let update = json!({ "item_id": note["id"], "stock": shelf });
     assert!(app.call("update_stock", update).await.is_err());
 }
@@ -157,7 +159,7 @@ async fn a_deleted_token_stops_working() {
     let (mut browser, workspace) = signed_in(&tesseract, &user).await;
     let mut app = connect(&mut browser, &workspace, false).await;
     let tools = app.request("tools/list", json!({})).await.ok();
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 5);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 6);
 
     let tokens = browser.get("/api/access-tokens").await.ok();
     assert_eq!(tokens[0]["workspace_name"], "Personal");

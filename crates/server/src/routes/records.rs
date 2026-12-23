@@ -3,7 +3,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use tesseract_core::{
-    PhotoId, PlaceId, RecordId, RecordPosition, Tesseract, WorkspaceAccess, WorkspaceId,
+    PhotoId, PlaceId, RecordId, RecordPosition, SearchHit, Tesseract, WorkspaceAccess, WorkspaceId,
 };
 use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
@@ -128,10 +128,24 @@ pub struct Question {
     limit: Option<u32>,
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct NewItem {
+    name: String,
+    /// 10 if left out
+    #[schema(minimum = 1, maximum = 100)]
+    limit: Option<u32>,
+}
+
 /// Best first
 #[derive(Serialize, ToSchema)]
 pub struct SearchResult {
     records: Vec<Record>,
+}
+
+impl From<Vec<SearchHit>> for SearchResult {
+    fn from(hits: Vec<SearchHit>) -> Self {
+        Self { records: hits.into_iter().map(|hit| hit.record.into()).collect() }
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -269,14 +283,32 @@ pub async fn search(
     find(&tesseract, &[access], question).await
 }
 
+/// Find the items in all of your workspaces that are most like a new one
+///
+/// So that nobody saves the same thing twice. The best one may still be something else, so let the
+/// person decide.
+#[utoipa::path(post, path = "/api/similar-items", tag = "records",
+    request_body = NewItem,
+    responses((status = OK, body = SearchResult)))]
+pub async fn similar_items(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+    Body(NewItem { name, limit }): Body<NewItem>,
+) -> Result<Json<SearchResult>> {
+    let accesses = tesseract.open_workspaces(&session.user).await?;
+    Ok(Json(tesseract.similar_items(&accesses, &name, hit_limit(limit)).await?.into()))
+}
+
 async fn find(
     tesseract: &Tesseract,
     accesses: &[WorkspaceAccess],
     Question { question, limit }: Question,
 ) -> Result<Json<SearchResult>> {
-    let limit = limit.unwrap_or(DEFAULT_HITS).clamp(1, MAX_PAGE);
-    let hits = tesseract.search(accesses, &question, limit as usize).await?;
-    Ok(Json(SearchResult { records: hits.into_iter().map(|hit| hit.record.into()).collect() }))
+    Ok(Json(tesseract.search(accesses, &question, hit_limit(limit)).await?.into()))
+}
+
+fn hit_limit(asked: Option<u32>) -> usize {
+    asked.unwrap_or(DEFAULT_HITS).clamp(1, MAX_PAGE) as usize
 }
 
 fn encode_position(RecordPosition { created_at, id }: RecordPosition) -> String {

@@ -1,0 +1,45 @@
+# Names for a new item, each with the item that is the same or nearly the same. It should be among
+# the few that are shown. `minimum` is as in questions.toml.
+
+[new_items]
+minimum = 0.8
+questions = [
+    ["Hammer", "hammer"],
+    ["Hammer with a wooden handle", "hammer"],
+    ["Cross-head screwdriver", "phillips"],
+    ["Makita drill", "drill"],
+    ["Measuring tape", "tape"],
+    ["Bubble level", "level"],
+    ["Long nose pliers", "pliers"],
+    ["Spanner", "wrench"],
+    ["Wood saw", "saw"],
+    ["Glue gun", "glue"],
+    ["Voltage tester", "multimeter"],
+    ["Stepladder", "ladder"],
+    ["Headlamp", "flash"],
+    ["Box cutter", "knife"],
+    ["Shop vac", "vac"],
+    ["Hex keys", "allen"],
+    ["Camping tent", "it_tent"],
+    ["Sewing kit", "it_sew"],
+]
+
+[italian_new_items]
+minimum = 0.6
+questions = [
+    ["Martello", "hammer"],
+    ["Cacciavite a croce", "phillips"],
+    ["Trapano a batteria", "drill"],
+    ["Metro a nastro", "tape"],
+    ["Livella", "level"],
+    ["Chiave inglese", "wrench"],
+    ["Sega", "saw"],
+    ["Pistola per colla a caldo", "glue"],
+    ["Tester elettrico", "multimeter"],
+    ["Scala pieghevole", "ladder"],
+    ["Pompa per bicicletta", "pump"],
+    ["Taglierino", "knife"],
+    ["Morsetti", "clamp"],
+    ["Tenda", "it_tent"],
+    ["Ferro da stiro a vapore", "it_iron"],
+]

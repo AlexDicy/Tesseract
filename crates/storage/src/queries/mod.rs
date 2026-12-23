@@ -4,6 +4,8 @@ mod photos;
 mod places;
 mod sign_in;
 
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use sqlx::{FromRow, QueryBuilder, Row as _};
 use tesseract_core::{
@@ -273,6 +275,17 @@ impl Storage for Store {
         push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
         let count: i64 = query.build_query_scalar().fetch_one(&self.pool).await.map_err(failure)?;
         Ok(count.unsigned_abs())
+    }
+
+    async fn items(&self, workspaces: &[WorkspaceId]) -> Result<HashSet<RecordId>> {
+        let mut query = QueryBuilder::<Database>::new(
+            "SELECT DISTINCT records.id FROM records JOIN stock ON stock.record_id = records.id
+             WHERE records.workspace_id",
+        );
+        push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
+        let ids: Vec<Uuid> =
+            query.build_query_scalar().fetch_all(&self.pool).await.map_err(failure)?;
+        Ok(ids.into_iter().map(RecordId).collect())
     }
 
     async fn similarities(

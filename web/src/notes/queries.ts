@@ -62,6 +62,20 @@ export function useNoteSearch(workspaceId: Ref<string>, question: Ref<string>) {
   })
 }
 
+/** Items in any workspace that may be the same as a new one. */
+export function useSimilarItems(name: Ref<string>) {
+  return useQuery({
+    queryKey: [...SEARCH, "similar items", name],
+    queryFn: ({ signal }) => {
+      const body = { name: name.value, limit: 3 }
+      return dataOf(api.POST("/api/similar-items", { body, signal }))
+    },
+    select: ({ records }) => records,
+    enabled: computed(() => name.value !== ""),
+    placeholderData: keepPreviousData,
+  })
+}
+
 export function useNote(workspaceId: string, noteId: string) {
   return useQuery({
     queryKey: noteKey(workspaceId, noteId),

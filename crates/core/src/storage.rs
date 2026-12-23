@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use time::OffsetDateTime;
 
@@ -86,6 +88,8 @@ pub trait Storage: AccessTokenStorage + PhotoStorage + PlaceStorage + SignInStor
     ) -> Result<Vec<Record>>;
 
     async fn count_records(&self, workspaces: &[WorkspaceId]) -> Result<u64>;
+    /// The records that have stock.
+    async fn items(&self, workspaces: &[WorkspaceId]) -> Result<HashSet<RecordId>>;
     /// Leaves out records without a vector of the same model.
     async fn similarities(
         &self,

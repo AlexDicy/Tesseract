@@ -959,6 +959,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/similar-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find the items in all of your workspaces that are most like a new one
+         * @description So that nobody saves the same thing twice. The best one may still be something else, so let the
+         *     person decide.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewItem"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SearchResult"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/token": {
         parameters: {
             query?: never;
@@ -2293,6 +2345,14 @@ export interface components {
             other_workspace_ids?: string[];
             /** @description Whether it can only search */
             read_only: boolean;
+        };
+        NewItem: {
+            /**
+             * Format: int32
+             * @description 10 if left out
+             */
+            limit?: number | null;
+            name: string;
         };
         NewPasskey: {
             /** @description From the first step */

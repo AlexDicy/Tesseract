@@ -287,9 +287,48 @@ impl Tesseract {
 
         let mut best = rank(&similarities, &words, &matches, &place_matches, record_count);
         best.truncate(limit);
+        self.hits(&workspaces, best).await
+    }
 
+    /// The items that are most like a new one with this name, from all of the workspaces together.
+    /// As with [`search`](Self::search), the best one may still be something else.
+    ///
+    /// Places are left out, because the same thing may be anywhere.
+    pub async fn similar_items(
+        &self,
+        accesses: &[WorkspaceAccess],
+        name: &str,
+        limit: usize,
+    ) -> Result<Vec<SearchHit>> {
+        let name = valid_text(name, "the name is empty")?;
+        if accesses.is_empty() {
+            return Ok(Vec::new());
+        }
+        let workspaces = ids(accesses);
+        let items = self.storage.items(&workspaces).await?;
+        if items.is_empty() {
+            return Ok(Vec::new());
+        }
+        let vector = self.embedder.embed_question(name).await?;
+        let mut similarities =
+            self.storage.similarities(&workspaces, self.embedding(&vector)).await?;
+        similarities.retain(|similarity| items.contains(&similarity.record));
+        let words = key_words(name);
+        let mut matches = self.storage.word_matches(&workspaces, &words).await?;
+        matches.retain(|word| items.contains(&word.record));
+
+        let mut best = rank(&similarities, &words, &matches, &[], items.len() as u64);
+        best.truncate(limit);
+        self.hits(&workspaces, best).await
+    }
+
+    async fn hits(
+        &self,
+        workspaces: &[WorkspaceId],
+        best: Vec<(RecordId, f32)>,
+    ) -> Result<Vec<SearchHit>> {
         let ids: Vec<RecordId> = best.iter().map(|(id, _)| *id).collect();
-        let records = self.storage.records(&workspaces, &ids).await?;
+        let records = self.storage.records(workspaces, &ids).await?;
         let mut records: HashMap<RecordId, Record> =
             records.into_iter().map(|record| (record.id, record)).collect();
         Ok(best
