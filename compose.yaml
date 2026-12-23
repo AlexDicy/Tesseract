@@ -5,7 +5,7 @@ services:
     image: ghcr.io/alexdicy/tesseract:${TESSERACT_VERSION:-0}
     restart: unless-stopped
     env_file: .env
-    ports: ["8080:8080"]
+    ports: ["${TESSERACT_PORT:-8080}:8080"]
     volumes:
       - data:/data
       - backups:/backups
