@@ -4,8 +4,8 @@ mod codes;
 mod copies;
 mod location;
 
-use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{self, BufReader, ErrorKind, Seek, SeekFrom, Write};
+use std::fs::{self, File};
+use std::io::{self, BufReader, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -15,6 +15,7 @@ use tesseract_core::{
     Checksum, Error, FoundCode, Location, PhotoFiles, PhotoId, PhotoSize, Pixels, Result,
     TextReader,
 };
+use tesseract_files::{create_private_dir, remove_dir_if_exists, size_of, write_part};
 use tokio::task::spawn_blocking;
 
 /// Exactly what was uploaded, with everything that the camera saved.
@@ -140,11 +141,7 @@ impl PhotoFiles for PhotoFolder {
     }
 
     async fn delete(&self, id: PhotoId) -> Result<()> {
-        self.run(id, |_, folder| match fs::remove_dir_all(folder) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(Error::storage(error)),
-            _ => Ok(()),
-        })
-        .await
+        self.run(id, |_, folder| remove_dir_if_exists(folder).map_err(Error::storage)).await
     }
 }
 
@@ -169,22 +166,14 @@ fn receive_in(folder: &Path, offset: u64, part: &[u8]) -> io::Result<u64> {
         return Ok(received);
     }
     create_private_dir(folder)?;
-    // A repeated part may arrive together with the first attempt. Both write the same bytes to the
-    // same position, which would go wrong when appending.
-    let mut file =
-        OpenOptions::new().create(true).write(true).truncate(false).open(folder.join(UPLOAD))?;
-    file.seek(SeekFrom::Start(offset))?;
-    file.write_all(part)?;
-    Ok(offset + part.len() as u64)
+    write_part(&folder.join(UPLOAD), offset, part)
 }
 
 /// Everything, if the upload has finished.
 fn received_in(folder: &Path) -> io::Result<u64> {
     for name in [ORIGINAL, UPLOAD] {
-        match fs::metadata(folder.join(name)) {
-            Ok(file) => return Ok(file.len()),
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
+        if let Some(size) = size_of(&folder.join(name))? {
+            return Ok(size);
         }
     }
     Ok(0)
@@ -194,15 +183,6 @@ fn write(path: &Path, content: &[u8]) -> io::Result<()> {
     let mut file = File::create(path)?;
     file.write_all(content)?;
     file.sync_all()
-}
-
-/// Other accounts on the machine cannot look inside.
-fn create_private_dir(path: &Path) -> io::Result<()> {
-    let mut builder = DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(path)
 }
 
 #[cfg(test)]

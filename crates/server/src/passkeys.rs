@@ -62,13 +62,13 @@ impl Passkeys {
         let (mut challenge, state) = self
             .webauthn
             .start_passkey_registration(user.id.0, &user.name, &user.name, Some(existing))
-            .map_err(internal)?;
+            .map_err(ApiError::internal)?;
         // The passkey must know its user, because nobody types a name to sign in.
         let selection = challenge.public_key.authenticator_selection.get_or_insert_default();
         selection.resident_key = Some(ResidentKeyRequirement::Required);
         selection.require_resident_key = true;
 
-        let options = serde_json::to_value(challenge.public_key).map_err(internal)?;
+        let options = serde_json::to_value(challenge.public_key).map_err(ApiError::internal)?;
         let attempt = self.registrations.start(Registration { user, invitation, state });
         Ok(PasskeyOptions { attempt, options })
     }
@@ -93,8 +93,8 @@ impl Passkeys {
 
     pub fn start_sign_in(&self) -> Result<PasskeyOptions> {
         let (challenge, state) =
-            self.webauthn.start_discoverable_authentication().map_err(internal)?;
-        let options = serde_json::to_value(challenge.public_key).map_err(internal)?;
+            self.webauthn.start_discoverable_authentication().map_err(ApiError::internal)?;
+        let options = serde_json::to_value(challenge.public_key).map_err(ApiError::internal)?;
         Ok(PasskeyOptions { attempt: self.sign_ins.start(state), options })
     }
 
@@ -136,16 +136,12 @@ impl Passkeys {
 
 fn method(passkey: &Passkey) -> Result<SignInMethod> {
     let credential_id = BASE64_URL_SAFE_NO_PAD.encode(passkey.cred_id());
-    let credential = serde_json::to_string(passkey).map_err(internal)?;
+    let credential = serde_json::to_string(passkey).map_err(ApiError::internal)?;
     Ok(SignInMethod::Passkey { credential_id, credential })
 }
 
 fn from_json<T: serde::de::DeserializeOwned>(json: &str) -> Result<T> {
-    serde_json::from_str(json).map_err(internal)
-}
-
-fn internal(error: impl std::error::Error + Send + Sync + 'static) -> ApiError {
-    ApiError::Internal(error.into())
+    serde_json::from_str(json).map_err(ApiError::internal)
 }
 
 fn refused(error: impl std::error::Error) -> ApiError {

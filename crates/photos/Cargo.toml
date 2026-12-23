@@ -13,6 +13,7 @@ image.workspace = true
 kamadak-exif.workspace = true
 sha2.workspace = true
 tesseract-core.workspace = true
+tesseract-files.workspace = true
 tokio = { workspace = true, features = ["rt"] }
 zxing-cpp.workspace = true
 

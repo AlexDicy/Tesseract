@@ -15,6 +15,7 @@ path = "src/main.rs"
 anyhow.workspace = true
 clap.workspace = true
 tesseract-core.workspace = true
+tesseract-files.workspace = true
 tesseract-models.workspace = true
 tesseract-photos.workspace = true
 tesseract-server.workspace = true

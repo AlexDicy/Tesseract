@@ -14,6 +14,7 @@ mod photo_search;
 mod place;
 mod ranking;
 mod retry;
+mod search;
 mod search_models;
 mod secrets;
 mod serial_number;
@@ -26,6 +27,7 @@ mod transfer;
 mod trash;
 mod version;
 mod words;
+mod workspace;
 
 pub use access::{AppAccess, AppRights, WorkspaceAccess};
 pub use access_token::AccessToken;
@@ -49,8 +51,8 @@ pub use service::{Tesseract, valid_name};
 pub use sign_in::{Invitation, Session, SignIn, SignInMethod};
 pub use storage::{
     AccessTokenStorage, CodeStorage, Embedding, LastChange, PersonStorage, PhotoSearchStorage,
-    PhotoStorage, PlaceStorage, SearchIndex, SignInStorage, Similarity, Storage, TrashStorage,
-    WordMatch,
+    PhotoStorage, PlaceStorage, SearchIndex, SearchStorage, SignInStorage, Similarity, Storage,
+    TrashStorage, WordMatch, WorkspaceStorage,
 };
 pub use text_reader::{Pixels, TextReader};
 pub use token::{Token, TokenHash};

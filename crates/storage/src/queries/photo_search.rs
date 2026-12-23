@@ -1,8 +1,6 @@
 use async_trait::async_trait;
 use sqlx::QueryBuilder;
-use tesseract_core::{
-    Embedding, PhotoId, PhotoSearchStorage, RecordId, Result, Similarity, WorkspaceId,
-};
+use tesseract_core::{Embedding, PhotoId, PhotoSearchStorage, Result, Similarity, WorkspaceId};
 use uuid::Uuid;
 
 use super::{Database, SIMILARITY, Store, failure, push_any_of, vector_value};
@@ -79,11 +77,6 @@ impl PhotoSearchStorage for Store {
         query.push_bind(question.model).push(" AND records.workspace_id");
         push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
         query.push(" GROUP BY records.id");
-        let rows: Vec<(Uuid, f64)> =
-            query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
-        Ok(rows
-            .into_iter()
-            .map(|(id, value)| Similarity { record: RecordId(id), value: value as f32 })
-            .collect())
+        self.read_similarities(query).await
     }
 }

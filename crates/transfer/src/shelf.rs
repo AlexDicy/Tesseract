@@ -1,12 +1,13 @@
 use std::collections::HashMap;
-use std::fs::{self, DirBuilder, File};
-use std::io::{self, BufReader, ErrorKind};
+use std::fs::{self, File};
+use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tesseract_core::{Error, Result, UserId};
+use tesseract_files::{create_private_dir, remove_dir_if_exists};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -130,20 +131,8 @@ pub fn write_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
     fs::write(path, serde_json::to_vec(value)?)
 }
 
-/// Other accounts on the machine cannot look inside.
-fn create_private_dir(path: &Path) -> io::Result<()> {
-    let mut builder = DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(path)
-}
-
 fn remove_dir(path: &Path) -> io::Result<()> {
     // First, so that what is left after an interruption is recognized.
     _ = fs::remove_file(path.join(STATE));
-    match fs::remove_dir_all(path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
+    remove_dir_if_exists(path)
 }

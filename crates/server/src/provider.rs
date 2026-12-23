@@ -134,18 +134,20 @@ impl Provider {
         let client = self.client().await?;
         let response = client
             .exchange_code(AuthorizationCode::new(code))
-            .map_err(internal)?
+            .map_err(ApiError::internal)?
             .set_pkce_verifier(PkceCodeVerifier::new(attempt.verifier.secret().clone()))
             .request_async(&|request| send(self.http.clone(), request))
             .await
             .map_err(|error| match error {
                 RequestTokenError::Request(_) => Error::unavailable(error).into(),
-                error => internal(error),
+                error => ApiError::internal(error),
             })?;
         let token = response.id_token().ok_or_else(|| {
-            internal(io::Error::other("the provider did not say whose account it is"))
+            ApiError::internal(io::Error::other("the provider did not say whose account it is"))
         })?;
-        let claims = token.claims(&client.id_token_verifier(), &attempt.nonce).map_err(internal)?;
+        let claims = token
+            .claims(&client.id_token_verifier(), &attempt.nonce)
+            .map_err(ApiError::internal)?;
         let email = claims.email().map(|email| email.to_string());
         Ok(Account {
             issuer: claims.issuer().to_string(),
@@ -184,8 +186,4 @@ async fn send(
     })
     .await
     .map_err(io::Error::other)?
-}
-
-fn internal(error: impl std::error::Error + Send + Sync + 'static) -> ApiError {
-    ApiError::Internal(error.into())
 }

@@ -187,7 +187,7 @@ fn requested_range(
 }
 
 fn body(mut archive: Archive, start: u64, size: u64) -> Result<axum::body::Body> {
-    archive.seek(SeekFrom::Start(start)).map_err(|error| ApiError::Internal(error.into()))?;
+    archive.seek(SeekFrom::Start(start)).map_err(ApiError::internal)?;
     let chunks = try_unfold(archive.take(size), |mut rest| async {
         let read = spawn_blocking(move || {
             let mut chunk = Vec::with_capacity(CHUNK_BYTES);

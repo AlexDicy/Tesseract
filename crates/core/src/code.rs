@@ -8,6 +8,7 @@ use regex::Regex;
 
 use crate::retry::retry;
 use crate::secrets::{find_secret, gives_access};
+use crate::service::ids;
 use crate::words::{fold, key_words};
 use crate::{CodeId, Error, PhotoId, RecordId, Result, Role, Tesseract, WorkspaceAccess};
 
@@ -85,7 +86,7 @@ impl Tesseract {
         if accesses.is_empty() || records.is_empty() {
             return Ok(HashMap::new());
         }
-        let workspaces = Vec::from_iter(accesses.iter().map(WorkspaceAccess::id));
+        let workspaces = ids(accesses);
         let mut codes: HashMap<RecordId, Vec<Code>> = HashMap::new();
         for (record, code) in self.storage.codes(&workspaces, records).await? {
             let known = codes.entry(record).or_default();

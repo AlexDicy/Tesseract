@@ -7,7 +7,8 @@ use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 
 use super::extract::{InWorkspace, Path, Query};
-use super::records::{Record, RecordPath, decode_position, encode_position, page_size};
+use super::page::Page;
+use super::records::{Record, RecordPath};
 use crate::error::Result;
 use crate::session::SignedIn;
 
@@ -61,16 +62,11 @@ pub async fn list(
     SignedIn(session): SignedIn,
     Query(PageRequest { after, limit }): Query<PageRequest>,
 ) -> Result<Json<TrashPage>> {
-    let after = after.as_deref().map(decode_position).transpose()?;
-    let limit = page_size(limit);
+    let page = Page::new(after.as_deref(), limit)?;
     let accesses = tesseract.open_workspaces(&session.user).await?;
-    // One more tells whether there is another page.
-    let mut trashed = tesseract.trash(&accesses, after, limit + 1).await?;
-    let has_more = trashed.len() > limit as usize;
-    trashed.truncate(limit as usize);
-    let last = trashed.last().filter(|_| has_more);
-    let next = last.map(|trashed| encode_position(trashed.position()));
-    Ok(Json(TrashPage { records: trashed.into_iter().map(Into::into).collect(), next }))
+    let trashed = tesseract.trash(&accesses, page.after, page.limit()).await?;
+    let (records, next) = page.split(trashed, TrashedRecord::position);
+    Ok(Json(TrashPage { records, next }))
 }
 
 /// Restore a record with its photos

@@ -6,7 +6,7 @@ use std::time::Duration;
 use tokio::time::{Instant, sleep};
 
 use crate::retry::retry;
-use crate::service::searchable_text;
+use crate::search::searchable_text;
 use crate::{Embedder, Result, Tesseract};
 
 const REFRESH_BATCH: u32 = 64;

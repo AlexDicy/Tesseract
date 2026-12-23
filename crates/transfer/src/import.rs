@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufRead, BufReader, ErrorKind, Seek, SeekFrom, Write};
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use tesseract_core::{
     Error, Place, PlaceId, Result, Role, Tesseract, User, UserId, WorkspaceId, retry,
 };
+use tesseract_files::{remove_file_if_exists, size_of, write_part};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -327,10 +328,7 @@ impl Transfers {
         let paths = [self.upload(id), self.imports.folder(id).join(RECORDS_NAME)];
         blocking(move || {
             for path in paths {
-                match fs::remove_file(path) {
-                    Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-                    _ => {}
-                }
+                remove_file_if_exists(&path)?;
             }
             Ok(())
         })
@@ -435,20 +433,9 @@ impl Records {
 
 fn receive(path: &Path, offset: u64, part: &[u8]) -> io::Result<u64> {
     let received = received(path)?;
-    if offset != received {
-        return Ok(received);
-    }
-    // A repeated part may arrive together with the first attempt. Both write the same bytes to the
-    // same position, which would go wrong when appending.
-    let mut file = OpenOptions::new().create(true).write(true).truncate(false).open(path)?;
-    file.seek(SeekFrom::Start(offset))?;
-    file.write_all(part)?;
-    Ok(offset + part.len() as u64)
+    if offset == received { write_part(path, offset, part) } else { Ok(received) }
 }
 
 fn received(path: &Path) -> io::Result<u64> {
-    match fs::metadata(path) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(0),
-        file => Ok(file?.len()),
-    }
+    Ok(size_of(path)?.unwrap_or(0))
 }

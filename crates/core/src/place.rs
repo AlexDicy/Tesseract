@@ -19,6 +19,15 @@ pub struct Place {
     pub location: Option<Location>,
 }
 
+impl Place {
+    fn check_location(&self) -> Result<()> {
+        if self.parent.is_some() && self.location.is_some() {
+            return Err(Error::Invalid("only the outermost place has a location"));
+        }
+        Ok(())
+    }
+}
+
 /// Coordinates, rounded to about 100 metres.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Location {
@@ -70,8 +79,8 @@ impl Places {
     }
 
     /// The names from the outermost place to this one, such as house, room and shelf.
-    pub fn path(&self, id: PlaceId) -> Vec<&str> {
-        let mut path = Vec::from_iter(self.around(id).map(|place| place.name.as_str()));
+    pub fn path(&self, id: PlaceId) -> Vec<String> {
+        let mut path = Vec::from_iter(self.around(id).map(|place| place.name.clone()));
         path.reverse();
         path
     }
@@ -141,9 +150,7 @@ impl Tesseract {
     pub async fn add_place(&self, access: &WorkspaceAccess, place: Place) -> Result<Place> {
         access.require(Role::Editor)?;
         let place = Place { name: valid_name(&place.name)?, ..place };
-        if place.parent.is_some() && place.location.is_some() {
-            return Err(Error::Invalid("only the outermost place has a location"));
-        }
+        place.check_location()?;
         if self.storage.insert_place(access.id(), &place).await? {
             return Ok(place);
         }
@@ -191,9 +198,7 @@ impl Tesseract {
         let not_found = || Error::NotFound("place");
         let places = self.places(access).await?;
         let place = change(places.get(id).cloned().ok_or_else(not_found)?);
-        if place.parent.is_some() && place.location.is_some() {
-            return Err(Error::Invalid("only the outermost place has a location"));
-        }
+        place.check_location()?;
         let updated = self.storage.update_place(access.id(), &place).await?;
         updated.then_some(place).ok_or_else(not_found)
     }

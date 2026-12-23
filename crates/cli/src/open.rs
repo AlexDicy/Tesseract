@@ -1,9 +1,10 @@
-use std::fs::{self, DirBuilder};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use tesseract_core::{Storage, Tesseract, retry};
+use tesseract_files::create_private_dir;
 use tesseract_models::{LabelReader, PhotoModel, SearchModel};
 use tesseract_photos::PhotoFolder;
 use tesseract_storage::{Backups, PostgresStorage, SqliteStorage};
@@ -31,7 +32,7 @@ impl Opened {
         settings: &Settings,
         connect: impl AsyncFnOnce(&str) -> tesseract_core::Result<PostgresStorage>,
     ) -> Result<Self> {
-        create_private_dir(&settings.data_dir)?;
+        create_dir(&settings.data_dir)?;
         let (storage, sqlite): (Arc<dyn Storage>, _) =
             match secret(&settings.database_url, &settings.database_url_file)? {
                 Some(url) => (Arc::new(connect(&url).await?), None),
@@ -74,7 +75,7 @@ pub fn sqlite_path(settings: &Settings) -> PathBuf {
 
 pub async fn open_sqlite(settings: &Settings) -> Result<SqliteStorage> {
     let backup_dir = settings.backup_dir();
-    create_private_dir(&backup_dir)?;
+    create_dir(&backup_dir)?;
     Ok(SqliteStorage::open(&sqlite_path(settings), &backup_dir).await?)
 }
 
@@ -86,11 +87,6 @@ pub fn secret(value: &Option<String>, file: &Option<PathBuf>) -> Result<Option<S
     Ok(Some(content.trim().to_owned()))
 }
 
-/// Other accounts on the machine cannot look inside.
-fn create_private_dir(path: &Path) -> Result<()> {
-    let mut builder = DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(path).with_context(|| format!("could not create {}", path.display()))
+fn create_dir(path: &Path) -> Result<()> {
+    create_private_dir(path).with_context(|| format!("could not create {}", path.display()))
 }

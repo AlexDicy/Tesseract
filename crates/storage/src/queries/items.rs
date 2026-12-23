@@ -6,7 +6,7 @@ use sqlx::QueryBuilder;
 use tesseract_core::{Error, PhotoId, PlaceId, Record, Result, Stock, WorkspaceId};
 use uuid::Uuid;
 
-use super::{Connection, Database, MAX_VALUES, Store, failure};
+use super::{Connection, Database, MAX_VALUES, Store, failure, push_any_of};
 
 impl Store {
     /// Adds stock and photos to records that were read without them.
@@ -44,12 +44,9 @@ impl Store {
 
 fn of_records(select: &'static str, ids: &[Uuid]) -> QueryBuilder<Database> {
     let mut query = QueryBuilder::new(select);
-    query.push(" WHERE record_id IN (");
-    let mut list = query.separated(", ");
-    for id in ids {
-        list.push_bind(*id);
-    }
-    query.push(") ORDER BY position");
+    query.push(" WHERE record_id");
+    push_any_of(&mut query, ids.iter().copied());
+    query.push(" ORDER BY position");
     query
 }
 

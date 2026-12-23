@@ -65,6 +65,10 @@ pub enum ErrorCode {
 }
 
 impl ApiError {
+    pub fn internal(error: impl std::error::Error + Send + Sync + 'static) -> Self {
+        Self::Internal(error.into())
+    }
+
     fn status_and_code(&self) -> (StatusCode, ErrorCode) {
         match self {
             Self::InvalidRequest(_) | Self::Core(Error::Invalid(_)) => {

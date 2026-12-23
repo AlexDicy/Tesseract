@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Read};
+use std::io::Read;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use tesseract_core::{
     Error, FullRecord, PhotoId, Places, Result, Role, User, UserId, WorkspaceAccess, WorkspaceId,
 };
+use tesseract_files::remove_dir_if_exists;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -179,10 +180,9 @@ impl Transfers {
         })?;
         let new_folder = folder.clone();
         blocking(move || {
-            match fs::remove_dir_all(new_folder.join(PHOTOS_NAME)) {
-                Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-                _ => fs::create_dir(new_folder.join(PHOTOS_NAME))?,
-            }
+            let photos = new_folder.join(PHOTOS_NAME);
+            remove_dir_if_exists(&photos)?;
+            fs::create_dir(photos)?;
             fs::write(new_folder.join(RECORDS_NAME), "")?;
             fs::write(new_folder.join(README_NAME), README)
         })

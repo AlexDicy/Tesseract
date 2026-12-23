@@ -12,6 +12,7 @@ crc32fast.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tesseract-core.workspace = true
+tesseract-files.workspace = true
 time.workspace = true
 tokio = { workspace = true, features = ["rt", "time"] }
 tracing.workspace = true

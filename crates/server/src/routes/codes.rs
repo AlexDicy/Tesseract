@@ -7,6 +7,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::extract::{InWorkspace, Path};
+use super::records::RecordPath;
 use crate::error::Result;
 
 /// A QR code, barcode or similar that was read from a photo
@@ -27,11 +28,6 @@ impl From<tesseract_core::Code> for Code {
 #[derive(Serialize, ToSchema)]
 pub struct Codes {
     codes: Vec<Code>,
-}
-
-#[derive(Deserialize)]
-pub struct RecordPath {
-    record_id: Uuid,
 }
 
 #[derive(Deserialize)]

@@ -5,7 +5,7 @@ use tesseract_core::{
 };
 use uuid::Uuid;
 
-use super::{Database, MAX_VALUES, Row, Store, failure};
+use super::{Connection, Database, MAX_VALUES, Row, Store, failure, push_any_of};
 
 /// Makes a place unknown for items in the trash. An item has only one count without a place, so
 /// that one is added to it first.
@@ -131,12 +131,8 @@ impl PlaceStorage for Store {
                  FROM stock JOIN records ON records.id = stock.record_id
                  WHERE records.deleted_at IS NULL AND records.workspace_id = ",
             );
-            query.push_bind(workspace.0).push(" AND stock.place_id IN (");
-            let mut list = query.separated(", ");
-            for place in places {
-                list.push_bind(place.0);
-            }
-            query.push(")");
+            query.push_bind(workspace.0).push(" AND stock.place_id");
+            push_any_of(&mut query, places.iter().map(|place| place.0));
             let rows: Vec<(Uuid, Uuid)> =
                 query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
             found.extend(rows.into_iter().map(|(place, id)| (PlaceId(place), RecordId(id))));
@@ -147,7 +143,7 @@ impl PlaceStorage for Store {
 
 /// Checks that the parent is in the same workspace, and not inside the place itself.
 async fn require_parent(
-    connection: &mut super::Connection,
+    connection: &mut Connection,
     workspace: WorkspaceId,
     place: &Place,
 ) -> Result<()> {

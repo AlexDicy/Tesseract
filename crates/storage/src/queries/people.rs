@@ -3,7 +3,8 @@ use tesseract_core::{Error, Person, PersonStorage, Result, User, UserId, Workspa
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{Store, failure, insert_workspace};
+use super::workspaces::insert_workspace;
+use super::{Store, failure};
 
 #[async_trait]
 impl PersonStorage for Store {

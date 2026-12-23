@@ -177,10 +177,7 @@ impl Record {
     pub fn new(full: FullRecord, places: &Places, files: &HashMap<PhotoId, String>) -> Self {
         let FullRecord { record, versions, mut codes } = full;
         let stock = record.stock.into_iter().map(|stock| {
-            let place = stock.place.map(|id| NamedPlace {
-                id: id.0,
-                path: places.path(id).into_iter().map(str::to_owned).collect(),
-            });
+            let place = stock.place.map(|id| NamedPlace { id: id.0, path: places.path(id) });
             Stock { count: stock.count, place }
         });
         let photos = record.photos.iter().filter_map(|id| {

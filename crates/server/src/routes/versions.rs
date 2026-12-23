@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::extract::{InWorkspace, Path};
-use super::records::Record;
+use super::records::{Record, RecordPath};
 use crate::error::Result;
 
 /// What a record said before it was changed
@@ -48,11 +48,6 @@ impl From<tesseract_core::Version> for Version {
 }
 
 #[derive(Deserialize)]
-pub struct VersionsPath {
-    record_id: Uuid,
-}
-
-#[derive(Deserialize)]
 pub struct VersionPath {
     record_id: Uuid,
     version_id: Uuid,
@@ -68,7 +63,7 @@ pub struct VersionPath {
 pub async fn list(
     State(tesseract): State<Tesseract>,
     InWorkspace(access): InWorkspace,
-    Path(VersionsPath { record_id }): Path<VersionsPath>,
+    Path(RecordPath { record_id }): Path<RecordPath>,
 ) -> Result<Json<Vec<Version>>> {
     let versions = tesseract.versions(&access, RecordId(record_id)).await?;
     Ok(Json(versions.into_iter().map(Into::into).collect()))

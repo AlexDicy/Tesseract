@@ -44,10 +44,7 @@ impl Tesseract {
             return Ok(None);
         }
         let places = self.places(access).await?;
-        let past_place = |id| {
-            let path = places.path(id).into_iter().map(str::to_owned).collect();
-            PastPlace { id, path }
-        };
+        let past_place = |id| PastPlace { id, path: places.path(id) };
         let stock = stock
             .iter()
             .map(|&Stock { count, place }| PastStock { count, place: place.map(past_place) });

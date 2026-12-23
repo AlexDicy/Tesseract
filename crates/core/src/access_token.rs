@@ -26,6 +26,26 @@ pub struct AccessToken {
     pub app: Option<ConnectedApp>,
 }
 
+impl AccessToken {
+    pub(crate) fn new(
+        id: AccessTokenId,
+        name: &str,
+        access: &AppAccess,
+        created_at: OffsetDateTime,
+    ) -> Result<Self> {
+        Ok(Self {
+            id,
+            name: valid_name(name)?,
+            workspace: access.main().workspace().clone(),
+            other_workspaces: access.others(),
+            rights: access.rights(),
+            created_at,
+            last_used_at: None,
+            app: None,
+        })
+    }
+}
+
 impl Tesseract {
     /// Repeating this with the same id after a lost answer replaces the secret, which nobody has
     /// seen.
@@ -37,16 +57,7 @@ impl Tesseract {
         name: &str,
     ) -> Result<(Token, AccessToken)> {
         let token = Token::generate();
-        let access_token = AccessToken {
-            id,
-            name: valid_name(name)?,
-            workspace: access.main().workspace().clone(),
-            other_workspaces: access.others(),
-            rights: access.rights(),
-            created_at: now(),
-            last_used_at: None,
-            app: None,
-        };
+        let access_token = AccessToken::new(id, name, access, now())?;
         if self.storage.set_access_token(user.id, &token.hash(), &access_token).await? {
             Ok((token, access_token))
         } else {

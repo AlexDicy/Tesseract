@@ -3,18 +3,17 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use tesseract_core::{
-    PhotoId, PlaceId, RecordId, RecordPosition, SearchHit, Tesseract, WorkspaceAccess, WorkspaceId,
+    PhotoId, PlaceId, RecordId, SearchHit, Tesseract, WorkspaceAccess, WorkspaceId,
 };
 use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::extract::{InWorkspace, Json as Body, Path, Query};
+use super::page::{MAX_PAGE, Page};
 use crate::error::{ApiError, Result};
 use crate::session::SignedIn;
 
-const MAX_PAGE: u32 = 100;
-const DEFAULT_PAGE: u32 = 50;
 const DEFAULT_HITS: u32 = 10;
 
 /// A note, or an item if it has stock
@@ -195,15 +194,11 @@ pub async fn list(
     InWorkspace(access): InWorkspace,
     Query(PageRequest { place_id, after, limit }): Query<PageRequest>,
 ) -> Result<Json<RecordPage>> {
-    let after = after.as_deref().map(decode_position).transpose()?;
-    let limit = page_size(limit);
-    // One more tells whether there is another page.
-    let mut records = tesseract.recent(&access, place_id.map(PlaceId), after, limit + 1).await?;
-    let has_more = records.len() > limit as usize;
-    records.truncate(limit as usize);
-    let last = records.last().filter(|_| has_more);
-    let next = last.map(|record| encode_position(record.position()));
-    Ok(Json(RecordPage { records: records.into_iter().map(Into::into).collect(), next }))
+    let page = Page::new(after.as_deref(), limit)?;
+    let place = place_id.map(PlaceId);
+    let records = tesseract.recent(&access, place, page.after, page.limit()).await?;
+    let (records, next) = page.split(records, tesseract_core::Record::position);
+    Ok(Json(RecordPage { records, next }))
 }
 
 /// Save a record
@@ -394,20 +389,4 @@ async fn find(
 
 fn hit_limit(asked: Option<u32>) -> usize {
     asked.unwrap_or(DEFAULT_HITS).clamp(1, MAX_PAGE) as usize
-}
-
-pub fn page_size(asked: Option<u32>) -> u32 {
-    asked.unwrap_or(DEFAULT_PAGE).clamp(1, MAX_PAGE)
-}
-
-pub fn encode_position(RecordPosition { time, id }: RecordPosition) -> String {
-    format!("{}_{id}", time.unix_timestamp_nanos())
-}
-
-pub fn decode_position(text: &str) -> Result<RecordPosition> {
-    let position = text.split_once('_').and_then(|(nanoseconds, id)| {
-        let time = OffsetDateTime::from_unix_timestamp_nanos(nanoseconds.parse().ok()?);
-        Some(RecordPosition { time: time.ok()?, id: id.parse().ok()? })
-    });
-    position.ok_or_else(|| ApiError::InvalidRequest("this is not the start of a page".to_owned()))
 }

@@ -2,7 +2,7 @@
 
 use rmcp::schemars::{self, JsonSchema};
 use serde::Serialize;
-use tesseract_core::{Code, PastStock, PlaceId, Places, Record, Stock, Version};
+use tesseract_core::{Code, PastStock, Places, Record, Stock, Version};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -45,7 +45,7 @@ impl Note {
     pub fn new(record: Record, workspace: String, places: &Places, codes: Vec<Code>) -> Self {
         let stock = record.stock.into_iter().map(|Stock { count, place }| Count {
             count,
-            place: place.map(|place| path(places, place)).unwrap_or_default(),
+            place: place.map(|place| places.path(place)).unwrap_or_default(),
         });
         Self {
             id: record.id.0,
@@ -61,10 +61,6 @@ impl Note {
             last_changed: record.updated_at,
         }
     }
-}
-
-pub fn path(places: &Places, id: PlaceId) -> Vec<String> {
-    places.path(id).into_iter().map(str::to_owned).collect()
 }
 
 #[derive(Serialize, JsonSchema)]

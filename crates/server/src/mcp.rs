@@ -30,7 +30,7 @@ use crate::App;
 use crate::error::ApiError;
 use answers::{
     Correction, Deleted, DeletedNote, EarlierText, Found, KnownPlaces, Note, PlacesInWorkspace,
-    SavedNote, Versions, path,
+    SavedNote, Versions,
 };
 use inputs::{
     ChangedStock, ChangedText, Chosen, ChosenVersion, Count, DeletedPage, ItemName, Move, NewItem,
@@ -227,7 +227,7 @@ impl Tools {
         let mut workspaces = Vec::new();
         for access in self.access.all() {
             let known = self.tesseract.places(access).await.map_err(explain)?;
-            let mut places = Vec::from_iter(known.iter().map(|place| path(&known, place.id)));
+            let mut places = Vec::from_iter(known.iter().map(|place| known.path(place.id)));
             places.sort();
             workspaces.push(PlacesInWorkspace { workspace: self.name(access), places });
         }

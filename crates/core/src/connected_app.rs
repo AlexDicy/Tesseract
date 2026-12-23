@@ -2,7 +2,7 @@
 
 use time::{Duration, OffsetDateTime};
 
-use crate::service::{now, valid_name};
+use crate::service::now;
 use crate::{
     AccessToken, AccessTokenId, AppAccess, Error, Result, Tesseract, Token, TokenHash, User,
 };
@@ -53,13 +53,6 @@ impl Tesseract {
         let tokens = AppTokens::new(Token::generate(), Token::generate());
         let now = now();
         let access_token = AccessToken {
-            id: AccessTokenId::generate(),
-            name: valid_name(name)?,
-            workspace: access.main().workspace().clone(),
-            other_workspaces: access.others(),
-            rights: access.rights(),
-            created_at: now,
-            last_used_at: None,
             app: Some(ConnectedApp {
                 client_id: client_id.to_owned(),
                 expires_at: now + ACCESS_LIFETIME,
@@ -68,6 +61,7 @@ impl Tesseract {
                 seed: rand::random(),
                 refreshed_at: now,
             }),
+            ..AccessToken::new(AccessTokenId::generate(), name, access, now)?
         };
         self.storage.set_access_token(user.id, &tokens.access.hash(), &access_token).await?;
         Ok(tokens)

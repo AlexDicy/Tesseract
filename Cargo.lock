@@ -4869,6 +4869,7 @@ dependencies = [
  "anyhow",
  "clap",
  "tesseract-core",
+ "tesseract-files",
  "tesseract-models",
  "tesseract-photos",
  "tesseract-server",
@@ -4900,6 +4901,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tesseract-files"
+version = "0.5.0"
+
+[[package]]
 name = "tesseract-models"
 version = "0.5.0"
 dependencies = [
@@ -4929,6 +4934,7 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "tesseract-core",
+ "tesseract-files",
  "tokio",
  "zxing-cpp",
 ]
@@ -5021,6 +5027,7 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "tesseract-core",
+ "tesseract-files",
  "tesseract-testing",
  "time",
  "tokio",

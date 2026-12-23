@@ -58,19 +58,13 @@ pub trait Storage:
     + PhotoSearchStorage
     + PhotoStorage
     + PlaceStorage
+    + SearchStorage
     + SignInStorage
     + TrashStorage
+    + WorkspaceStorage
 {
     /// Checks that the database answers.
     async fn ping(&self) -> Result<()>;
-
-    /// Returns false, and changes nothing, if the id is taken.
-    async fn create_workspace(&self, workspace: &Workspace, owner: UserId) -> Result<bool>;
-    async fn memberships(&self, user: UserId) -> Result<Vec<Membership>>;
-    /// In order of their names.
-    async fn members(&self, workspace: WorkspaceId) -> Result<Vec<Member>>;
-    async fn set_role(&self, workspace: WorkspaceId, user: UserId, role: Role) -> Result<()>;
-    async fn remove_member(&self, workspace: WorkspaceId, user: UserId) -> Result<()>;
 
     /// Returns false, and changes nothing, if the id is taken. Fails if a place or complete photo
     /// is not in the workspace, or if the photo belongs to another record. Only an imported record
@@ -113,6 +107,11 @@ pub trait Storage:
 
     /// When each record was last changed, in any order.
     async fn last_changes(&self, workspaces: &[WorkspaceId]) -> Result<Vec<LastChange>>;
+}
+
+/// The words and vectors by which records are found.
+#[async_trait]
+pub trait SearchStorage: Send + Sync {
     async fn count_records(&self, workspaces: &[WorkspaceId]) -> Result<u64>;
     /// The records that have stock.
     async fn items(&self, workspaces: &[WorkspaceId]) -> Result<HashSet<RecordId>>;
@@ -137,6 +136,17 @@ pub trait Storage:
     async fn embedding_counts(&self) -> Result<HashMap<String, u64>>;
     /// Deletes the vectors of every model but this one.
     async fn delete_other_embeddings(&self, model: &str) -> Result<()>;
+}
+
+#[async_trait]
+pub trait WorkspaceStorage: Send + Sync {
+    /// Returns false, and changes nothing, if the id is taken.
+    async fn create_workspace(&self, workspace: &Workspace, owner: UserId) -> Result<bool>;
+    async fn memberships(&self, user: UserId) -> Result<Vec<Membership>>;
+    /// In order of their names.
+    async fn members(&self, workspace: WorkspaceId) -> Result<Vec<Member>>;
+    async fn set_role(&self, workspace: WorkspaceId, user: UserId, role: Role) -> Result<()>;
+    async fn remove_member(&self, workspace: WorkspaceId, user: UserId) -> Result<()>;
 }
 
 #[async_trait]

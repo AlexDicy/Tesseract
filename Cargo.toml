@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 tesseract-core = { path = "crates/core" }
+tesseract-files = { path = "crates/files" }
 tesseract-models = { path = "crates/models" }
 tesseract-photos = { path = "crates/photos" }
 tesseract-server = { path = "crates/server" }
