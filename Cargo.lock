@@ -4864,7 +4864,7 @@ dependencies = [
 
 [[package]]
 name = "tesseract-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4883,7 +4883,7 @@ dependencies = [
 
 [[package]]
 name = "tesseract-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -4901,7 +4901,7 @@ dependencies = [
 
 [[package]]
 name = "tesseract-models"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "image",
@@ -4921,7 +4921,7 @@ dependencies = [
 
 [[package]]
 name = "tesseract-photos"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "image",
@@ -4935,7 +4935,7 @@ dependencies = [
 
 [[package]]
 name = "tesseract-server"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -4976,7 +4976,7 @@ dependencies = [
 
 [[package]]
 name = "tesseract-storage"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -4997,7 +4997,7 @@ dependencies = [
 
 [[package]]
 name = "tesseract-testing"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "image",
@@ -5013,7 +5013,7 @@ dependencies = [
 
 [[package]]
 name = "tesseract-transfer"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "crc32fast",
  "serde",
