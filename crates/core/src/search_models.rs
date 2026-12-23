@@ -50,11 +50,11 @@ impl SearchModels {
 }
 
 impl Tesseract {
-    /// Loads the model, so that the first person does not have to wait for it.
+    /// Loads the models, so that the first person does not have to wait for them.
     pub async fn warm_up(&self) -> Result<()> {
         let model = self.models.current();
         retry(|| model.embed_question("ready?")).await?;
-        Ok(())
+        self.warm_up_photo_model().await
     }
 
     /// Gives every record a vector of the chosen model, and returns how many needed one. If search

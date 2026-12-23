@@ -51,7 +51,7 @@ flowchart LR
   mcp --> core
   core --> db[(SQLite or PostgreSQL)]
   core --> photos[(Photo folder)]
-  core --> embed[Embedding model on the NAS]
+  core --> embed[Embedding models on the NAS]
   core -. optional .-> vision[Photo describer: local or cloud]
 ```
 
@@ -73,10 +73,11 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 | `record_versions` | What a record said before each change |
 | `places` | Places inside places, such as a house > storage room > first shelf on the right. A house can have coordinates |
 | `stock` | How many of an item are in each place. A record with stock is an item |
-| `photos` | The record that a photo belongs to, and whether its upload has finished and its codes were read. The photo itself is in a folder |
+| `photos` | The record that a photo belongs to, and whether its upload has finished and it was prepared for search. The photo itself is in a folder |
 | `photo_codes` | The QR codes, barcodes and the like that were read from a photo |
 | `record_words` | The distinct words of each record, for exact matches |
-| `embeddings` | The vector, plus the model and version that made it |
+| `embeddings` | The vector of each text, plus the model and version that made it |
+| `photo_embeddings` | The same for each photo, from [another model](#finding-by-photo) |
 | `jobs` | Later: work still to do in the background, such as describing a photo, with its attempts and last error |
 
 - **Context** is one optional free-text field on any record. For a tool, the draft says what it is used for. For a note, it can hold a few words you might search with later. It never changes your original text. Once photos can be described, it will be marked as drafted or written by you.
@@ -171,6 +172,29 @@ We compared two libraries on 22 everyday photos with small, bent and crowded cod
 
 Printed text is read with [PP-OCRv6](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx), two small models of 23 MB together under the Apache 2.0 licence. They run on the CPU in the same ONNX Runtime as the embedding model and are only in memory while a photo is read. Most photos took under a second, and a page full of text 8 seconds. On 52 photos of type plates, many of them worn or engraved, the right number was picked for 30, and for 9 a wrong one, mostly with a character misread or missing. Searching by a part therefore often still works, and the similar characters O and 0, or I, L and 1, count as the same.
 
+## Finding by photo
+
+If `TESSERACT_PHOTO_SEARCH=true` is set, a photo is enough to find an item by how it looks, such as "blue toolbox with a yellow handle", also if its text says little. For this, [EmbeddingGemma 2](https://huggingface.co/onnx-community/embeddinggemma-2-ONNX) turns photos and questions into vectors that are close together if the photo shows what the question asks for. It writes no description, so there is nothing to correct.
+
+**Why a second model.** The model for texts cannot see photos, and this one is worse with questions about notes. We tried it with 171 everyday photos and 356 searches in English and Italian, together with 140 notes and items without a photo:
+
+| Right record first | Looks, with a vague text (150) | Notes, in other words (160) |
+|---|---|---|
+| Texts only | 0 | 111 |
+| **Second model for photos** | **116** | **108** |
+| The new model for everything | Not measured | About 75 |
+
+The whole program, with 40 of these photos, found the right item first for 63 of 80 such searches, and none before. It answered as many questions about notes as without photos.
+
+- **Photos only add to the score.** One that clearly shows what was asked for counts about as much as a good match in the text. One that hardly fits adds nothing, and only the best photo of a record counts.
+- **What a thing is for** is harder to see. From the photo alone, "make holes in the wall" found the right kind of thing first for about a third of the searches, so a name still helps.
+- **"Do I already own this?"** and similar notes only compare texts.
+- **Photos are prepared in the background,** a few at a time and newest first, also those from before this feature. Each takes about 8 seconds on two cores of a cloud machine. Until then, the text finds the record as before.
+- **It is off by default,** because it needs about 420 MB more memory. Until it is turned on, nothing is downloaded, loaded or calculated. Turning it off again keeps the vectors, so turning it on later only prepares what is new.
+- **If the model fails,** search answers from the texts.
+
+The 4-bit version found about as much as the uncompressed one. SigLIP 2, the best alternative, was about as good, but only uncompressed and with more than three times the extra memory.
+
 ## Deleting
 
 **A deleted note or item goes to the trash** with its photos, and can be restored for 30 days. After that, the server deletes it for good within an hour. Anyone who can change records in the workspace sees its trash, and can also delete something at once.
@@ -205,7 +229,7 @@ So a file that someone downloads never contains what lets anyone sign in, and no
 - Nothing is overwritten. What the person already has, also in the trash or in another workspace, is not added again. This makes it safe to import a file twice, or to continue after a failure.
 - Records and places keep their ids, so printed labels still work. If a record with the same id belongs to someone else, the copy gets a new id, which is the same with every import.
 - Places are matched by id, then by name.
-- Vectors are not in the file, but calculated again.
+- Vectors are not in the file, but calculated again, also those of photos.
 
 **Changing to PostgreSQL** copies every table in one transaction, so the new database has everything or nothing. The command refuses a database that already has users.
 
@@ -216,7 +240,8 @@ So a file that someone downloads never contains what lets anyone sign in, and no
 3. Add a small bonus for matching words, ignoring case, accents and filler words. Rare words, such as a brand or serial number, count more.
 4. Add a larger bonus to items if the names of their places match. The vectors leave places out, so renaming or moving a place takes effect at once. In our tests this found the right item for 10 of 11 questions about a place, and changed nothing for the others.
 5. Put items first if the question contains a [code from their photos](#codes-in-photos), or at least six characters of it with a digit. Spaces and dashes do not matter. Shorter parts, which can also be a year or a size, count like a matching word, unless they are the whole question.
-6. Return the best results with their place, count and photo.
+6. If search by photo is on, add a bonus if a photo [shows what was asked for](#finding-by-photo). This runs next to the first two steps.
+7. Return the best results with their place, count and photo.
 
 **"Did I write this down before?"** compares the text of a new note with the notes in all of your workspaces, leaving out items. In our test, the note about the same thing came first for all 28 new notes, in English and Italian. It scored 0.42 or more, so notes below 0.35 are not shown. For 10 of 12 new notes about something else, that left nothing to show.
 
@@ -260,6 +285,7 @@ It covers English, Italian, German, Spanish and French. German, Spanish and Fren
 | Vectors in SQLite | [sqlite-vec](https://github.com/asg017/sqlite-vec) | One file, no server to run |
 | Vectors in PostgreSQL | [pgvector](https://github.com/pgvector/pgvector) | For people who already run it, or want many users |
 | Embeddings | EmbeddingGemma, 4-bit, on [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Runs inside the program, without a GPU |
+| Finding by photo | Off, or EmbeddingGemma 2, 4-bit, on ONNX Runtime | [One model for photos and questions](#finding-by-photo) in many languages |
 | Photo describer | Off, local through Ollama, or Claude | Loaded only when a photo arrives |
 | Photos | [image](https://github.com/image-rs/image) and [kamadak-exif](https://github.com/kamadak/exif-rs) | Decode photos in Rust, which is safer with files from outside than a C library |
 | Codes in photos | [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) | [Faster and more reliable](#codes-in-photos) than what exists in Rust |
@@ -277,11 +303,11 @@ It covers English, Italian, German, Spanish and French. German, Spanish and Fren
 
 **Young parts.** sqlite-vec is at 0.1.9, and the library that connects Rust to ONNX Runtime (`ort`) is still a release candidate. We pin both versions. Vectors can always be recalculated from the text, so neither holds the only copy of anything.
 
-**Model licence.** EmbeddingGemma comes under Google's [Gemma terms](https://ai.google.dev/gemma/terms), not a standard open-source licence. Tesseract downloads a fixed version when it is first needed, checks it against a known checksum, and does not include it in the repository.
+**Model licences.** EmbeddingGemma 2 is under the Apache 2.0 licence. The model for texts, EmbeddingGemma, comes under Google's [Gemma terms](https://ai.google.dev/gemma/terms), not a standard open-source licence. Tesseract downloads a fixed version of each when it is first needed, checks it against a known checksum, and does not include it in the repository.
 
 ## Changing the embedding model
 
-The model is one setting for the whole install, `TESSERACT_SEARCH_MODEL`, so that only one has to stay in memory:
+The model for texts is one setting for the whole install, `TESSERACT_SEARCH_MODEL`, so that only one has to stay in memory:
 
 | Model | Right record first, English in other words (18) | Memory of the server | Time per search |
 |---|---|---|---|
@@ -325,7 +351,8 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 | The answer to an app's token refresh gets lost | The app repeats the request and gets the same tokens | Built |
 | Someone deletes the wrong thing | It can be restored for 30 days | Built |
 | Tesseract stops while it deletes old trash or unused photos | The next run, within an hour, continues | Built |
-| Tesseract stops while it reads the codes in photos | The next start continues with the photos that are left | Built |
+| Tesseract stops while it reads the codes in photos, or prepares them for search | The next start continues with the photos that are left | Built |
+| The model for photos cannot be downloaded or fails | Search answers from the texts, and preparing the photos is tried again every ten minutes | Built |
 | Tesseract stops during a job | Jobs are rows in the database. A job left unfinished is picked up again | Step 8 |
 | A job keeps failing | It is tried again later, a few times over some hours. Then it is marked as failed, with the reason and a button to try again. Other jobs carry on | Step 8 |
 | A cloud service is slow or down | Every call has a time limit, and the job is tried again later. Saving never waits for it | Step 8 |
@@ -372,6 +399,7 @@ The reference machine is a home-built NAS with about 6 GB of memory to spare. Th
 |---|---|---|
 | Command line, with the embedding model | Once a question or note needs the model | 244 MB at its peak, measured |
 | Server | Always | 265 MB, measured. The longest possible note needs about 100 MB more for a moment, and reading a photo with 50 megapixels about 330 MB |
+| Search by photo, if turned on | Once there are photos | About 420 MB more, and for a moment up to 500 MB on top while a photo is prepared, measured |
 | Local photo describer, if turned on | Only while describing photos, then unloaded | About 4 GB, estimated from the 3.3 GB download of [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b) |
 
 - **Describing a photo is the only heavy job.** Without a GPU it can take [10 seconds to over a minute](https://docs.photoprism.app/user-guide/ai/ollama-models/) for each photo. It runs in the background, one photo at a time, with a limit on CPU cores, so it does not disturb other services.
@@ -434,7 +462,7 @@ What an app finds is sent to the company that runs it as part of the conversatio
 crates/
   core/        Records, places, workspaces, saving, searching. No HTTP, no SQL.
   storage/     SQLite and PostgreSQL
-  models/      Embedding model and label reader, later photo describers and judge
+  models/      Embedding models and label reader, later photo describers and judge
   photos/      The photo folder, and the smaller copies
   transfer/    Exporting to a file and importing it
   server/      REST API, sign-in and MCP server

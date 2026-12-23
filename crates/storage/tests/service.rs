@@ -42,6 +42,7 @@ test_on_each_database!(
     a_photo_belongs_to_one_record,
     an_item_is_found_by_the_code_in_its_photos,
     a_photo_that_cannot_be_read_is_given_up,
+    a_record_is_found_by_what_its_photos_show,
     unused_photos_are_deleted,
     deleted_records_can_be_restored,
     the_trash_does_not_keep_places,
@@ -699,6 +700,30 @@ async fn a_photo_that_cannot_be_read_is_given_up(database: &TestDatabase) {
         storage.count_read_attempt(photo).await.unwrap();
     }
     assert_eq!(tesseract.read_photos().await.unwrap(), 0);
+}
+
+async fn a_record_is_found_by_what_its_photos_show(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (user, personal) = user_with_workspace(&tesseract, "Ada").await;
+    let family = add_workspace(&tesseract, &user, "Family").await;
+    let photos =
+        vec![upload(&tesseract, &personal).await, upload_file(&tesseract, &personal, LABEL).await];
+    let box_7 = Draft { photos, ..item("Box 7", &[(1, None)]) };
+    let box_7 = tesseract.save(&personal, RecordId::generate(), box_7).await.unwrap().id;
+    let newest = tesseract.save(&personal, RecordId::generate(), note("Jam")).await.unwrap().id;
+    assert_eq!(best(&tesseract, &personal, "striped").await.id, newest);
+
+    assert_eq!(tesseract.embed_photos().await.unwrap(), 2);
+    assert_eq!(tesseract.embed_photos().await.unwrap(), 0);
+    assert_eq!(best(&tesseract, &personal, "striped").await.id, box_7);
+    assert_eq!(best(&tesseract, &personal, "plain").await.id, newest);
+
+    tesseract.move_record(&personal, &family, box_7).await.unwrap();
+    assert_eq!(best(&tesseract, &personal, "striped").await.id, newest);
+    let bread = tesseract.save(&family, RecordId::generate(), note("Bread")).await.unwrap().id;
+    assert_eq!(best(&tesseract, &family, "striped").await.id, box_7);
+    tesseract.delete(&family, box_7).await.unwrap();
+    assert_eq!(best(&tesseract, &family, "striped").await.id, bread);
 }
 
 async fn unused_photos_are_deleted(database: &TestDatabase) {

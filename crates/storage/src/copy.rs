@@ -27,6 +27,7 @@ const TABLES: &[&str] = &[
     "stock",
     "photos",
     "photo_codes",
+    "photo_embeddings",
 ];
 const MAX_ROWS: usize = 500;
 
@@ -88,8 +89,10 @@ async fn copy_table(
     table: &str,
     columns: &[Column],
 ) -> sqlx::Result<()> {
-    if table == "embeddings" {
-        return copy_embeddings(from, to).await;
+    match table {
+        "embeddings" => return copy_vectors(from, to, table, "record_id").await,
+        "photo_embeddings" => return copy_vectors(from, to, table, "photo_id").await,
+        _ => {}
     }
     // PostgreSQL turns the text and numbers of JSON into the types of its columns.
     let values: Vec<_> = columns.iter().map(json_value).collect();
@@ -124,33 +127,37 @@ fn json_value(Column { name, postgres_type }: &Column) -> String {
 }
 
 /// As numbers, because SQLite writes them to JSON with less precision.
-async fn copy_embeddings(from: &mut SqliteConnection, to: &mut PgConnection) -> sqlx::Result<()> {
-    let mut rows = sqlx::query_as::<_, (Uuid, String, Vec<u8>)>(
-        "SELECT record_id, model, vector FROM embeddings",
-    )
-    .fetch(from);
+async fn copy_vectors(
+    from: &mut SqliteConnection,
+    to: &mut PgConnection,
+    table: &str,
+    id: &str,
+) -> sqlx::Result<()> {
+    let select = format!("SELECT {id}, model, vector FROM {table}");
+    let insert = format!(
+        "INSERT INTO {table} ({id}, model, vector)
+         SELECT * FROM unnest($1::uuid[], $2::text[], $3::vector[])"
+    );
+    let mut rows = sqlx::query_as::<_, (Uuid, String, Vec<u8>)>(AssertSqlSafe(select)).fetch(from);
     loop {
         let batch = next_rows(&mut rows, MAX_ROWS).await?;
         if batch.is_empty() {
             return Ok(());
         }
-        let (mut records, mut models, mut vectors) = (Vec::new(), Vec::new(), Vec::new());
-        for (record, model, vector) in batch {
+        let (mut ids, mut models, mut vectors) = (Vec::new(), Vec::new(), Vec::new());
+        for (id, model, vector) in batch {
             let (numbers, _) = vector.as_chunks();
             let numbers: Vec<_> = numbers.iter().copied().map(f32::from_le_bytes).collect();
-            records.push(record);
+            ids.push(id);
             models.push(model);
             vectors.push(Vector::from(numbers));
         }
-        sqlx::query(
-            "INSERT INTO embeddings (record_id, model, vector)
-             SELECT * FROM unnest($1::uuid[], $2::text[], $3::vector[])",
-        )
-        .bind(records)
-        .bind(models)
-        .bind(vectors)
-        .execute(&mut *to)
-        .await?;
+        sqlx::query(AssertSqlSafe(&*insert))
+            .bind(ids)
+            .bind(models)
+            .bind(vectors)
+            .execute(&mut *to)
+            .await?;
     }
 }
 

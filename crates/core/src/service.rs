@@ -11,9 +11,9 @@ use crate::search_models::SearchModels;
 use crate::secrets::find_secret;
 use crate::words::{key_words, words};
 use crate::{
-    Draft, Embedder, Error, LastChange, Member, Membership, PhotoFiles, PlaceId, Record, RecordId,
-    RecordPosition, Result, Role, SearchHit, SearchIndex, Stock, Storage, User, Version, WordMatch,
-    Workspace, WorkspaceAccess, WorkspaceId,
+    Draft, Embedder, Error, LastChange, Member, Membership, PhotoEmbedder, PhotoFiles, PlaceId,
+    Record, RecordId, RecordPosition, Result, Role, SearchHit, SearchIndex, Stock, Storage, User,
+    Version, WordMatch, Workspace, WorkspaceAccess, WorkspaceId,
 };
 
 pub(crate) const FIRST_WORKSPACE: &str = "Personal";
@@ -35,8 +35,10 @@ enum Kind {
 pub struct Tesseract {
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) models: Arc<SearchModels>,
+    /// Unless photos are not searched.
+    pub(crate) photo_model: Option<Arc<dyn PhotoEmbedder>>,
     pub(crate) photos: Arc<dyn PhotoFiles>,
-    /// Wakes the reader of codes.
+    /// Wakes the reader of photos.
     pub(crate) photo_arrived: Arc<Notify>,
 }
 
@@ -47,10 +49,17 @@ impl Tesseract {
         storage: Arc<dyn Storage>,
         chosen: Box<dyn Embedder>,
         others: Vec<Box<dyn Embedder>>,
+        photo_model: Option<Arc<dyn PhotoEmbedder>>,
         photos: Arc<dyn PhotoFiles>,
     ) -> Result<Self> {
         let models = SearchModels::new(chosen, others, &storage.embedding_counts().await?);
-        Ok(Self { storage, models: Arc::new(models), photos, photo_arrived: Arc::default() })
+        Ok(Self {
+            storage,
+            models: Arc::new(models),
+            photo_model,
+            photos,
+            photo_arrived: Arc::default(),
+        })
     }
 
     /// Fails if the database cannot be reached.
@@ -315,9 +324,14 @@ impl Tesseract {
             return Ok(Vec::new());
         }
         let model = self.models.current();
-        let vector = model.embed_question(question).await?;
         let workspaces = ids(accesses);
-        let similarities = self.storage.similarities(&workspaces, model.embedding(&vector)).await?;
+        let (similarities, photo_bonuses) = tokio::try_join!(
+            async {
+                let vector = model.embed_question(question).await?;
+                self.storage.similarities(&workspaces, model.embedding(&vector)).await
+            },
+            self.photo_bonuses(&workspaces, question),
+        )?;
         let words = key_words(question);
         let mut matches = self.storage.word_matches(&workspaces, &words).await?;
         let mut place_matches = Vec::new();
@@ -336,8 +350,15 @@ impl Tesseract {
         }
         let record_count = self.storage.count_records(&workspaces).await?;
 
-        let mut best =
-            rank(&similarities, &words, &matches, &place_matches, &code_matches, record_count);
+        let mut best = rank(
+            &similarities,
+            &photo_bonuses,
+            &words,
+            &matches,
+            &place_matches,
+            &code_matches,
+            record_count,
+        );
         best.truncate(limit);
         self.hits(&workspaces, best).await
     }
@@ -396,7 +417,7 @@ impl Tesseract {
 
         let no_codes = HashSet::new();
         let count = similarities.len() as u64;
-        let mut best = rank(&similarities, &words, &matches, &[], &no_codes, count);
+        let mut best = rank(&similarities, &[], &words, &matches, &[], &no_codes, count);
         best.truncate(limit);
         self.hits(&workspaces, best).await
     }

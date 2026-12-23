@@ -41,6 +41,8 @@ The last command prints a link that lets you in. It works once, for three days.
 
 **A larger search model** finds a little more, but needs about 1.5 GB of memory instead of 0.3 and four times as long per search. To use it, set `TESSERACT_SEARCH_MODEL=embeddinggemma-300m-q8` in `.env` and run `docker compose up --detach`. The server then prepares all notes in the background, and search uses the old model until that is done. Removing the line changes back in the same way.
 
+**Searching by photo** finds things by how they look, such as "blue toolbox with a yellow handle", even if you wrote little about them. It is off by default, because it needs about 420 MB more memory. To turn it on, set `TESSERACT_PHOTO_SEARCH=true` in `.env` and run `docker compose up --detach`. The server then downloads about 315 MB and prepares all photos in the background, which takes several seconds each. Removing the line turns it off again.
+
 **Signing in with Google** is optional. Create an OAuth client for a web application, allow the redirect address `https://<your domain>/api/sign-in/provider/callback`, and set the client's id and secret in `.env`. Other OpenID Connect providers work too.
 
 **Folders.** Everything is in two Docker volumes, `data` and `backups`. Photos are in the folder `photos` in `data`. To use folders instead, replace the names in `compose.yaml` with their paths, and set `user:` to their owner. The data folder must be on a local disk, not on a network share.
@@ -172,6 +174,9 @@ cargo test --release --test languages -- --ignored
 
 # Reads the serial number in a photo of a label with the real model.
 cargo test --release --test label_reader -- --ignored
+
+# Finds photos by what they show with the real model.
+cargo test --release --test photo_model -- --ignored --nocapture
 ```
 
 To release a version, set it in `Cargo.toml`, run the `UPDATE_OPENAPI` command above, which also updates `Cargo.lock`, and push the commit. Then [create a release](https://github.com/AlexDicy/Tesseract/releases/new) with a new tag such as `v0.1.0`, or push the tag. [A workflow](.github/workflows/release.yml) publishes the image. People install with the `compose.yaml` on main, so it must always work with the newest release.

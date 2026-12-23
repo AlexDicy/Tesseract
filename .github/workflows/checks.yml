@@ -58,14 +58,14 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: data/models
-          key: models-${{ hashFiles('crates/models/src/search_model.rs', 'crates/models/src/label_reader.rs') }}
+          key: models-${{ hashFiles('crates/models/src/search_model.rs', 'crates/models/src/label_reader.rs', 'crates/models/src/photo_model.rs') }}
       - name: Install ONNX Runtime
         run: |
           curl -fsSLO "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/$ONNX_RUNTIME.tgz"
           echo "$ONNX_RUNTIME_SHA256  $ONNX_RUNTIME.tgz" | sha256sum --check
           tar -xzf "$ONNX_RUNTIME.tgz" -C "$RUNNER_TEMP"
           echo "ORT_DYLIB_PATH=$RUNNER_TEMP/$ONNX_RUNTIME/lib/libonnxruntime.so" >> "$GITHUB_ENV"
-      - run: cargo test --release --locked --test search_quality --test languages --test label_reader -- --ignored --nocapture
+      - run: cargo test --release --locked --test search_quality --test languages --test label_reader --test photo_model -- --ignored --nocapture
 
   container:
     runs-on: ubuntu-latest

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use tesseract_core::{Storage, Tesseract, retry};
-use tesseract_models::{LabelReader, SearchModel};
+use tesseract_models::{LabelReader, PhotoModel, SearchModel};
 use tesseract_photos::PhotoFolder;
 use tesseract_storage::{Backups, PostgresStorage, SqliteStorage};
 
@@ -49,9 +49,12 @@ impl Opened {
         let others = SearchModel::ALL.into_iter().filter(|model| *model != chosen);
         let others = others.map(|model| model.embedder(models.clone())).collect();
         let chosen = chosen.embedder(models.clone());
+        let photo_model =
+            settings.photo_search.then(|| Arc::new(PhotoModel::new(models.clone())) as _);
         let label_reader = Arc::new(LabelReader::new(models));
         let photos = PhotoFolder::new(settings.data_dir.join("photos"), label_reader);
-        let tesseract = Tesseract::open(storage, chosen, others, Arc::new(photos)).await?;
+        let tesseract =
+            Tesseract::open(storage, chosen, others, photo_model, Arc::new(photos)).await?;
         Ok(Self { tesseract, sqlite, backup_dir: settings.backup_dir() })
     }
 

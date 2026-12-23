@@ -55,6 +55,7 @@ pub trait Storage:
     AccessTokenStorage
     + CodeStorage
     + PersonStorage
+    + PhotoSearchStorage
     + PhotoStorage
     + PlaceStorage
     + SignInStorage
@@ -252,6 +253,30 @@ pub trait CodeStorage: Send + Sync {
         workspaces: &[WorkspaceId],
         parts: &[String],
     ) -> Result<Vec<WordMatch>>;
+}
+
+/// Vectors of what is visible in photos. Each belongs to a photo, and through it to a record.
+#[async_trait]
+pub trait PhotoSearchStorage: Send + Sync {
+    /// Complete photos without a vector of this model that were tried fewer times than this.
+    /// Newest first.
+    async fn photos_without_embedding(
+        &self,
+        model: &str,
+        max_attempts: u32,
+        limit: u32,
+    ) -> Result<Vec<PhotoId>>;
+    async fn count_embedding_attempt(&self, photo: PhotoId) -> Result<()>;
+    /// Replaces the vector of another model. Does nothing if the photo was deleted.
+    async fn set_photo_embedding(&self, photo: PhotoId, embedding: Embedding<'_>) -> Result<()>;
+    /// In any workspace.
+    async fn has_photo_embeddings(&self, model: &str) -> Result<bool>;
+    /// Each record once, with its most similar photo.
+    async fn photo_similarities(
+        &self,
+        workspaces: &[WorkspaceId],
+        question: Embedding<'_>,
+    ) -> Result<Vec<Similarity>>;
 }
 
 /// Functions that take the current time ignore everything that has expired by then.

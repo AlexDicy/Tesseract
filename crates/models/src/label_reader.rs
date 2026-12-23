@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use image::imageops::{FilterType, resize};
 use image::{ImageBuffer, Rgb, RgbImage};
-use ort::ep;
 use ort::session::Session;
 use ort::value::TensorRef;
 use tesseract_core::{Pixels, Result, TextLine, TextReader};
@@ -60,9 +59,9 @@ impl LabelReader {
 
     fn read_lines(&self, photo: &Photo<'_>) -> std::result::Result<Vec<TextLine>, AnyError> {
         let [detector, recognizer] = self.files()?;
-        let mut regions = detect(&mut self.session(detector)?, photo)?;
+        let mut regions = detect(&mut self.settings.session_for_photo(&detector)?, photo)?;
         regions.truncate(MAX_LINES);
-        let mut recognizer = self.session(recognizer)?;
+        let mut recognizer = self.settings.session_for_photo(&recognizer)?;
         let mut lines = Vec::new();
         for region in regions {
             let (mut text, mut confidence) = recognize(&mut recognizer, photo, &region)?;
@@ -81,14 +80,6 @@ impl LabelReader {
             }
         }
         Ok(lines)
-    }
-
-    fn session(&self, model: PathBuf) -> std::result::Result<Session, AnyError> {
-        // Photos have different sizes, for which it would keep more and more memory.
-        let provider = ep::CPU::default().with_arena_allocator(false).build();
-        let session = self.settings.session()?.with_execution_providers([provider]);
-        let session = session.map_err(|error| error.to_string())?.with_memory_pattern(false);
-        Ok(session.map_err(|error| error.to_string())?.commit_from_file(model)?)
     }
 }
 

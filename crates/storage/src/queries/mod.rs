@@ -2,6 +2,7 @@ mod access_tokens;
 mod codes;
 mod items;
 mod people;
+mod photo_search;
 mod photos;
 mod places;
 mod sign_in;

@@ -32,6 +32,7 @@ pub enum DownloadError {
 }
 
 pub struct ModelFile {
+    /// May start with a folder.
     pub name: &'static str,
     pub url: &'static str,
     pub sha256: &'static str,
@@ -48,7 +49,7 @@ impl ModelFile {
         }
         let write_error = |source| DownloadError::Write { path: path.clone(), source };
 
-        fs::create_dir_all(directory).map_err(write_error)?;
+        fs::create_dir_all(path.parent().unwrap_or(directory)).map_err(write_error)?;
         let partial_path = directory.join(format!("{}.part", self.name));
         let mut partial = OpenOptions::new()
             .read(true)

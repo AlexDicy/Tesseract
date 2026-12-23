@@ -19,7 +19,7 @@ pub struct Arguments {
 
 #[derive(Args)]
 pub struct Settings {
-    /// Folder for the photos, the SQLite database and the model
+    /// Folder for the photos, the SQLite database and the models
     #[arg(long, env = "TESSERACT_DATA_DIR", default_value = "data", global = true)]
     pub data_dir: PathBuf,
     /// Folder for copies of the SQLite database. By default "backups" in the data folder
@@ -47,7 +47,13 @@ pub struct Settings {
     #[arg(long, env = "TESSERACT_SEARCH_MODEL", global = true)]
     #[arg(value_enum, default_value_t = SearchModelName::EmbeddingGemma4Bit)]
     pub search_model: SearchModelName,
-    /// CPU cores to use for the model
+    /// Also find notes and items by what is visible in their photos
+    ///
+    /// The server prepares the photos in the background, also those from before. Once there are
+    /// photos, this needs about 420 MB more memory.
+    #[arg(long, env = "TESSERACT_PHOTO_SEARCH", global = true)]
+    pub photo_search: bool,
+    /// CPU cores to use for each model
     #[arg(long, env = "TESSERACT_THREADS", default_value_t = 2, global = true)]
     pub threads: usize,
     /// Name of the user

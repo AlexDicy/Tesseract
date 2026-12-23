@@ -92,17 +92,34 @@ async fn clean_up(tesseract: Tesseract, transfers: Transfers) {
     }
 }
 
-/// Never ends. Also reads the photos from before Tesseract could read codes.
+/// Never ends. Also reads the photos from before Tesseract could do this.
 async fn read_photos(tesseract: Tesseract) {
+    let mut embedded = 0;
     loop {
         match tesseract.read_photos().await {
             Ok(0) => {}
             Ok(read) => tracing::info!(read, "read the codes in photos"),
             Err(error) => tracing::error!(error = ?error, "could not read the codes in a photo"),
         }
+        let mut wait = CLEANING_INTERVAL;
+        match tesseract.embed_photos().await {
+            Ok(0) if embedded > 0 => {
+                tracing::info!(embedded, "prepared photos for search");
+                embedded = 0;
+            }
+            Ok(0) => {}
+            Ok(more) => {
+                embedded += more;
+                continue;
+            }
+            Err(error) => {
+                tracing::error!(error = ?error, "could not prepare a photo for search");
+                wait = RETRY_INTERVAL;
+            }
+        }
         tokio::select! {
             () = tesseract.photo_arrived() => {}
-            () = sleep(CLEANING_INTERVAL) => {}
+            () = sleep(wait) => {}
         }
     }
 }

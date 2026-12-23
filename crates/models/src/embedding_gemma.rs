@@ -4,15 +4,13 @@ use async_trait::async_trait;
 use ort::session::Session;
 use ort::value::TensorRef;
 use tesseract_core::{Embedder, Error, Result};
-use tokenizers::{EncodeOptions, Tokenizer};
+use tokenizers::Tokenizer;
 use tokio::sync::OnceCell;
-use tokio::task::spawn_blocking;
 
 use crate::files::ModelFile;
 use crate::languages::LanguageCorrection;
-use crate::runtime::{AnyError, Settings, failure};
+use crate::runtime::{AnyError, Settings, run_blocking, tokens, with_length_1};
 
-const MAX_TOKENS: usize = 2048;
 const DIMENSIONS: usize = 768;
 
 // The model was trained with these prefixes.
@@ -103,14 +101,7 @@ impl Loaded {
     }
 
     fn embed(&mut self, text: &str) -> std::result::Result<Vec<f32>, AnyError> {
-        let encodings = self.tokenizer.encode(text, &EncodeOptions::default()).wait()?;
-        let encoding = encodings.first().ok_or("the tokenizer returned nothing")?;
-        let mut tokens: Vec<i64> = encoding.ids().iter().map(|&id| i64::from(id)).collect();
-        if tokens.len() > MAX_TOKENS {
-            // Keep the last token, which marks the end of the text.
-            tokens.drain(MAX_TOKENS - 1..tokens.len() - 1);
-        }
-
+        let tokens = tokens(&self.tokenizer, text)?;
         let mask = vec![1_i64; tokens.len()];
         let shape = [1, tokens.len()];
         let outputs = self.session.run(ort::inputs![
@@ -120,15 +111,4 @@ impl Loaded {
         let (_, vector) = outputs["sentence_embedding"].try_extract_tensor::<f32>()?;
         Ok(with_length_1(vector))
     }
-}
-
-fn with_length_1(vector: &[f32]) -> Vec<f32> {
-    let length = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
-    vector.iter().map(|value| value / length).collect()
-}
-
-async fn run_blocking<T: Send + 'static>(
-    work: impl FnOnce() -> std::result::Result<T, AnyError> + Send + 'static,
-) -> Result<T> {
-    spawn_blocking(work).await.map_err(Error::model)?.map_err(failure)
 }

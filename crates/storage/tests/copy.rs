@@ -56,9 +56,12 @@ async fn everything_moves_to_postgres() {
 
     let workspaces = slice::from_ref(&personal);
     for tesseract in [&old, &new] {
-        let hits = tesseract.search(workspaces, "holes", 5).await.unwrap();
-        assert_eq!(hits[0].record.id, drill);
+        for question in ["holes", "striped"] {
+            let hits = tesseract.search(workspaces, question, 5).await.unwrap();
+            assert_eq!(hits[0].record.id, drill, "{question}");
+        }
         assert_eq!(tesseract.refresh_embeddings().await.unwrap(), 0);
+        assert_eq!(tesseract.embed_photos().await.unwrap(), 0);
     }
     let record = new.record(&personal, drill).await.unwrap();
     assert_eq!(record, old.record(&personal, drill).await.unwrap());
@@ -98,6 +101,7 @@ async fn save_drill(tesseract: &Tesseract, access: &WorkspaceAccess) -> RecordId
     tesseract.finish_photo(access, photo, checksum).await.unwrap();
     let stock = vec![Stock { count: 2, place: Some(shelf) }];
     let drill = Draft { photos: vec![photo], stock, ..note("Drill") };
+    assert_eq!(tesseract.embed_photos().await.unwrap(), 1);
     let id = tesseract.save(access, RecordId::generate(), drill.clone()).await.unwrap().id;
     let context = Some("Makes holes".to_owned());
     tesseract.update(access, id, Draft { context, ..drill }).await.unwrap();

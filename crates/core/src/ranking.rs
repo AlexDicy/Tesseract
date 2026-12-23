@@ -18,6 +18,7 @@ const CODE_BONUS: f32 = 2.0;
 /// Orders records from best to worst.
 pub fn rank(
     similarities: &[Similarity],
+    photo_bonuses: &[(RecordId, f32)],
     words: &[String],
     matches: &[WordMatch],
     place_matches: &[WordMatch],
@@ -27,6 +28,9 @@ pub fn rank(
     let mut scores: HashMap<RecordId, f32> =
         similarities.iter().map(|s| (s.record, s.value)).collect();
 
+    for (record, bonus) in photo_bonuses {
+        *scores.entry(*record).or_default() += bonus;
+    }
     add_bonus(&mut scores, WORD_BONUS, words, matches, record_count);
     add_bonus(&mut scores, PLACE_BONUS, words, place_matches, record_count);
     for record in code_matches {
@@ -85,7 +89,7 @@ mod tests {
     ) -> Vec<RecordId> {
         let words = ["saw", "4711"].map(str::to_owned);
         let matches = matches.map(|(word, record)| WordMatch { word: word.to_owned(), record });
-        let ranked = rank(similarities, &words, &matches, &[], &HashSet::new(), 100);
+        let ranked = rank(similarities, &[], &words, &matches, &[], &HashSet::new(), 100);
         ranked.into_iter().map(|(id, _)| id).collect()
     }
 

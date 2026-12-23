@@ -1,5 +1,5 @@
-//! Sign-in, access, saving and searching. Other crates implement [`Storage`], [`Embedder`]
-//! and [`PhotoFiles`].
+//! Sign-in, access, saving and searching. Other crates implement [`Storage`], [`Embedder`],
+//! [`PhotoEmbedder`] and [`PhotoFiles`].
 
 mod access;
 mod access_token;
@@ -10,6 +10,7 @@ mod error;
 mod model;
 mod people;
 mod photo;
+mod photo_search;
 mod place;
 mod ranking;
 mod retry;
@@ -39,6 +40,7 @@ pub use model::{
 };
 pub use people::Person;
 pub use photo::{Checksum, MAX_PHOTO_BYTES, Photo, PhotoFiles, PhotoSize};
+pub use photo_search::PhotoEmbedder;
 pub use place::{Location, Place, Places};
 pub use retry::retry;
 pub use secrets::SecretKind;
@@ -46,8 +48,9 @@ pub use serial_number::{TextLine, serial_numbers};
 pub use service::{Tesseract, valid_name};
 pub use sign_in::{Invitation, Session, SignIn, SignInMethod};
 pub use storage::{
-    AccessTokenStorage, CodeStorage, Embedding, LastChange, PersonStorage, PhotoStorage,
-    PlaceStorage, SearchIndex, SignInStorage, Similarity, Storage, TrashStorage, WordMatch,
+    AccessTokenStorage, CodeStorage, Embedding, LastChange, PersonStorage, PhotoSearchStorage,
+    PhotoStorage, PlaceStorage, SearchIndex, SignInStorage, Similarity, Storage, TrashStorage,
+    WordMatch,
 };
 pub use text_reader::{Pixels, TextReader};
 pub use token::{Token, TokenHash};

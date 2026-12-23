@@ -68,7 +68,9 @@ async fn finds_the_right_record(model: SearchModel) {
     let label_reader = Arc::new(LabelReader::new(models));
     let photos = PhotoFolder::new(directory.path().join("photos"), label_reader);
     let tesseract =
-        Tesseract::open(Arc::new(storage), embedder, Vec::new(), Arc::new(photos)).await.unwrap();
+        Tesseract::open(Arc::new(storage), embedder, Vec::new(), None, Arc::new(photos))
+            .await
+            .unwrap();
 
     let mostly_english = Collection::save(&tesseract, "Ada", RECORDS).await;
     let mixed = Collection::save(&tesseract, "Grace", MIXED_RECORDS).await;

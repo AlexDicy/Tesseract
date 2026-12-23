@@ -1,6 +1,6 @@
 [package]
 name = "tesseract-models"
-description = "Runs the embedding model, and one that reads labels."
+description = "Runs the models that find notes and photos, and one that reads labels."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

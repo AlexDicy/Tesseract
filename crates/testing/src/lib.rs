@@ -5,7 +5,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use sqlx::{AssertSqlSafe, PgPool};
 use tempfile::TempDir;
-use tesseract_core::{Embedder, Pixels, Result, Storage, Tesseract, TextLine, TextReader};
+use tesseract_core::{
+    Embedder, Error, PhotoEmbedder, Pixels, Result, Storage, Tesseract, TextLine, TextReader,
+};
 use tesseract_photos::PhotoFolder;
 use tesseract_storage::{PostgresStorage, SqliteStorage};
 use tesseract_transfer::Transfers;
@@ -38,6 +40,33 @@ impl Embedder for SameForAll {
 
     fn min_note_score(&self) -> f32 {
         0.35
+    }
+}
+
+/// Finds only [`LABEL`], and only for questions with "striped".
+struct FindsStripes;
+
+#[async_trait]
+impl PhotoEmbedder for FindsStripes {
+    fn model(&self) -> &str {
+        "stripes"
+    }
+
+    async fn prepare(&self) -> Result<()> {
+        Ok(())
+    }
+
+    async fn embed_photo(&self, photo: Vec<u8>) -> Result<Vec<f32>> {
+        let photo = image::load_from_memory(&photo).map_err(Error::model)?;
+        Ok(if photo.width() > 1 { vec![1.0, 0.0] } else { vec![0.0, 1.0] })
+    }
+
+    async fn embed_question(&self, question: &str) -> Result<Vec<f32>> {
+        Ok(if question.contains("striped") { vec![1.0, 0.0] } else { vec![-1.0, 0.0] })
+    }
+
+    fn bonus(&self, similarity: f32) -> f32 {
+        similarity.max(0.0)
     }
 }
 
@@ -92,7 +121,10 @@ impl TestDatabase {
         let photos = self.directory.path().join("photos");
         let photos = PhotoFolder::new(photos, Arc::new(SameSerialNumber));
         let storage = self.storage().await;
-        Tesseract::open(storage, Box::new(chosen), others, Arc::new(photos)).await.unwrap()
+        let photo_model = Some(Arc::new(FindsStripes) as _);
+        Tesseract::open(storage, Box::new(chosen), others, photo_model, Arc::new(photos))
+            .await
+            .unwrap()
     }
 
     pub fn transfers(&self, tesseract: &Tesseract) -> Transfers {
