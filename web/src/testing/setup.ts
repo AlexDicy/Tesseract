@@ -1,9 +1,11 @@
 import "@testing-library/jest-dom/vitest"
+import "fake-indexeddb/auto"
 
 import { cleanup } from "@testing-library/vue"
 import { afterAll, afterEach, beforeAll } from "vitest"
 
 import { forgetDrafts } from "@/notes/drafts"
+import { clearShared } from "@/sharing/inbox"
 
 import { server } from "./server"
 
@@ -21,10 +23,11 @@ URL.revokeObjectURL = () => undefined
 window.scrollTo = () => undefined
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }))
-afterEach(() => {
+afterEach(async () => {
   cleanup()
   server.resetHandlers()
   forgetDrafts()
+  await clearShared()
   localStorage.clear()
   sessionStorage.clear()
 })

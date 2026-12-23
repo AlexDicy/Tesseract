@@ -1,0 +1,12 @@
+{
+  "extends": "@vue/tsconfig/tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "lib": ["ESNext", "WebWorker"],
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noUncheckedIndexedAccess": true,
+    "paths": { "@/*": ["../*"] }
+  },
+  "include": ["*.ts"]
+}

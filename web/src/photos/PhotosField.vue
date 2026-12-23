@@ -7,14 +7,26 @@ import PhotoTile from "./PhotoTile.vue"
 import PhotoUpload from "./PhotoUpload.vue"
 import { MAX_PHOTOS } from "./upload"
 
-defineProps<{ workspaceId: string }>()
+const { first = [] } = defineProps<{
+  workspaceId: string
+  /** Uploaded at once. */
+  first?: NewPhoto[]
+}>()
 /** The ids of the photos that have arrived. */
 const model = defineModel<string[]>({ required: true })
 const isUploading = defineModel<boolean>("uploading", { default: false })
 /** With the id of the place where a photo was taken. */
 const emit = defineEmits<{ recognize: [placeId: string] }>()
 
-const uploads = ref<{ id: string; file: File }[]>([])
+interface NewPhoto {
+  id: string
+  file: File
+}
+
+const uploads = ref<NewPhoto[]>(first.slice(0, MAX_PHOTOS))
+// The server deletes photos that nobody saved for a week. If they are still there, this is quick.
+if (first.length > 0)
+  model.value = model.value.filter((id) => !first.some((photo) => photo.id === id))
 const free = computed(() => MAX_PHOTOS - model.value.length - uploads.value.length)
 watchEffect(() => (isUploading.value = uploads.value.length > 0))
 
@@ -50,6 +62,10 @@ function finish(id: string, placeId?: string) {
         @cancel="forget(id)"
       />
     </ul>
+    <p v-if="first.length > MAX_PHOTOS" role="alert">
+      Only the first {{ MAX_PHOTOS }} of {{ first.length }} photos fit in one item. Share the others
+      again.
+    </p>
     <div v-if="free > 0" class="flex flex-wrap gap-2">
       <!-- Other devices would only open the same dialog twice. -->
       <FileButton

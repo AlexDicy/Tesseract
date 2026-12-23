@@ -5,6 +5,7 @@ import { afterTyping } from "@/components/after-typing"
 import AppIcon from "@/components/AppIcon.vue"
 import IconButton from "@/components/IconButton.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
+import SharedList from "@/sharing/SharedList.vue"
 import { canEdit, useWorkspace } from "@/workspaces/current-workspace"
 import { useWorkspaces } from "@/workspaces/queries"
 import WorkspaceSwitcher from "@/workspaces/WorkspaceSwitcher.vue"
@@ -56,14 +57,17 @@ const newLinks = computed(() => [
         <QueryStatus v-else :query="search" />
       </section>
 
-      <section v-else aria-label="Newest notes and items" class="mt-6 grow">
-        <RecentNotes :workspace-id="workspace.id">
-          <p class="text-muted">
-            Nothing here yet. Save something you'll want to find again, such as where the spare keys
-            are, or an item with a photo and its place.
-          </p>
-        </RecentNotes>
-      </section>
+      <template v-else>
+        <SharedList />
+        <section aria-label="Newest notes and items" class="mt-6 grow">
+          <RecentNotes :workspace-id="workspace.id">
+            <p class="text-muted">
+              Nothing here yet. Save something you'll want to find again, such as where the spare
+              keys are, or an item with a photo and its place.
+            </p>
+          </RecentNotes>
+        </section>
+      </template>
 
       <nav
         v-if="canEdit(workspace)"

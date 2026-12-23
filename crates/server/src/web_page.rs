@@ -1,7 +1,7 @@
 use axum::Router;
 use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use axum::http::{StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use rust_embed::{EmbeddedFile, RustEmbed};
 use tower_http::compression::CompressionLayer;
@@ -17,13 +17,19 @@ const PAGE: &str = "index.html";
 const ASSETS: &str = "assets/";
 /// Programs look here for what a server supports. The page would confuse them.
 const WELL_KNOWN: &str = ".well-known/";
+/// Phones send here what someone shares with the installed app. The page's service worker receives
+/// it, unless the browser has lost it. The page then asks to share again.
+const SHARE: &str = "/share";
 const ONLY_FROM_HERE: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
-    img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; \
+    img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; \
     frame-ancestors 'none'";
 
 /// Everything outside the API.
 pub fn router<S: Clone + Send + Sync + 'static>() -> Router<S> {
-    Router::new().fallback_service(get(answer)).layer(CompressionLayer::new())
+    Router::new()
+        .route(SHARE, get(answer).post(async || Redirect::to(SHARE)))
+        .fallback_service(get(answer))
+        .layer(CompressionLayer::new())
 }
 
 async fn answer(address: Uri) -> Response {

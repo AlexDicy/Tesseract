@@ -1,56 +1,55 @@
 <script setup lang="ts">
-import { v7 as uuidv7 } from "uuid"
 import { ref } from "vue"
 import { useRouter } from "vue-router"
 
 import type { Note } from "@/api/types"
 import AppPage from "@/components/AppPage.vue"
-import { useGoBack } from "@/components/go-back"
+import ConfirmButton from "@/components/ConfirmButton.vue"
 import MutationStatus from "@/components/MutationStatus.vue"
 import { useSuggestedPlace } from "@/places/suggestion"
+import type { Shared } from "@/sharing/inbox"
+import { photosFor } from "@/sharing/queries"
 import { useWorkspace } from "@/workspaces/current-workspace"
+import WorkspaceSwitcher from "@/workspaces/WorkspaceSwitcher.vue"
 
 import IncreaseCountDialog from "./IncreaseCountDialog.vue"
 import { addressOf } from "./address"
-import { useDraft, useDraftFields } from "./drafts"
+import { useNewNote } from "./new-note"
 import NoteForm from "./NoteForm.vue"
-import { useCreateNote } from "./queries"
 import SimilarItems from "./SimilarItems.vue"
 
-const workspace = useWorkspace()
-const draft = useDraft(workspace.value.id, "new-item")
-const suggestedPlace = useSuggestedPlace(workspace.value.id)
-const fields = useDraftFields(
-  draft,
+const { shared = undefined } = defineProps<{ shared?: Shared }>()
+
+const suggestedPlace = useSuggestedPlace(useWorkspace().value.id)
+const { workspaceId, fields, create, save, drop, discard, takeWordsTo } = useNewNote(
+  "new-item",
   () => ({
     text: "",
     context: "",
     stock: [{ count: 1, place_id: suggestedPlace.value ?? null }],
     photoIds: [],
   }),
-  () => ({ id: uuidv7() }),
+  shared,
 )
-const create = useCreateNote(workspace.value.id, draft)
-const goBack = useGoBack()
 const router = useRouter()
 /** What the person already has, so nothing new is saved. */
 const existing = ref<Note>()
 
-function save() {
-  if (draft.value) create.mutate({ id: draft.value.id, ...fields.value }, { onSuccess: goBack })
-}
-
 function showExisting(item: Note) {
-  draft.value = undefined
+  drop()
   void router.replace(addressOf(item))
 }
 </script>
 
 <template>
   <AppPage title="New item">
+    <template v-if="shared" #actions>
+      <WorkspaceSwitcher only-editable @switch="takeWordsTo" />
+    </template>
     <NoteForm
       v-model="fields"
-      :workspace-id="workspace.id"
+      :workspace-id="workspaceId"
+      :new-photos="photosFor(workspaceId, shared)"
       :pending="create.isPending.value"
       @recognize="suggestedPlace = $event"
       @save="save"
@@ -63,13 +62,16 @@ function showExisting(item: Note) {
         />
       </template>
       <MutationStatus :mutation="create" />
+      <template v-if="shared" #actions>
+        <ConfirmButton label="Discard" question="Discard what you shared?" @confirm="discard" />
+      </template>
     </NoteForm>
     <!-- Outside the form, which would be saved by pressing Enter in a field. -->
     <IncreaseCountDialog
       v-if="existing"
       :item="existing"
       :new-item="fields"
-      :workspace-id="workspace.id"
+      :workspace-id="workspaceId"
       @close="existing = undefined"
       @added="showExisting(existing)"
     />

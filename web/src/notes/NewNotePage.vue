@@ -1,42 +1,38 @@
 <script setup lang="ts">
-import { v7 as uuidv7 } from "uuid"
-
 import AppPage from "@/components/AppPage.vue"
-import { useGoBack } from "@/components/go-back"
+import ConfirmButton from "@/components/ConfirmButton.vue"
 import MutationStatus from "@/components/MutationStatus.vue"
-import { useWorkspace } from "@/workspaces/current-workspace"
+import type { Shared } from "@/sharing/inbox"
+import WorkspaceSwitcher from "@/workspaces/WorkspaceSwitcher.vue"
 
-import { type Fields, useDraft, useDraftFields } from "./drafts"
+import { useNewNote } from "./new-note"
 import NoteForm from "./NoteForm.vue"
-import { useCreateNote } from "./queries"
 
-const EMPTY: Fields = { text: "", context: "", stock: [], photoIds: [] }
+const { shared = undefined } = defineProps<{ shared?: Shared }>()
 
-const workspace = useWorkspace()
-const draft = useDraft(workspace.value.id, "new")
-const fields = useDraftFields(
-  draft,
-  () => EMPTY,
-  () => ({ id: uuidv7() }),
+const { workspaceId, fields, create, save, discard, takeWordsTo } = useNewNote(
+  "new",
+  () => ({ text: "", context: "", stock: [], photoIds: [] }),
+  shared,
 )
-const create = useCreateNote(workspace.value.id, draft)
-const goBack = useGoBack()
-
-function save() {
-  if (draft.value) create.mutate({ id: draft.value.id, ...fields.value }, { onSuccess: goBack })
-}
 </script>
 
 <template>
   <AppPage title="New note">
+    <template v-if="shared" #actions>
+      <WorkspaceSwitcher only-editable @switch="takeWordsTo" />
+    </template>
     <NoteForm
       v-model="fields"
-      :workspace-id="workspace.id"
-      start-typing
+      :workspace-id="workspaceId"
+      :start-typing="!shared"
       :pending="create.isPending.value"
       @save="save"
     >
       <MutationStatus :mutation="create" />
+      <template v-if="shared" #actions>
+        <ConfirmButton label="Discard" question="Discard what you shared?" @confirm="discard" />
+      </template>
     </NoteForm>
   </AppPage>
 </template>

@@ -94,8 +94,12 @@ interface Change extends Fields {
   id: string
 }
 
-export function useCreateNote(workspaceId: string, draft: Ref<Draft | undefined>) {
-  return useSaveNote(workspaceId, draft, async (change) => {
+export function useCreateNote(
+  workspaceId: string,
+  draft: Ref<Draft | undefined>,
+  onSaved: () => void,
+) {
+  const save = async (change: Change) => {
     const saved = await dataOf(
       api.POST("/api/workspaces/{workspace_id}/records", {
         params: { path: { workspace_id: workspaceId } },
@@ -104,7 +108,8 @@ export function useCreateNote(workspaceId: string, draft: Ref<Draft | undefined>
     )
     // An earlier attempt may have worked without an answer, and the text was changed since.
     return isSaved(saved, change) ? saved : updateNote(workspaceId, change)
-  })
+  }
+  return useSaveNote(workspaceId, draft, save, onSaved)
 }
 
 export function useUpdateNote(workspaceId: string, draft: Ref<Draft | undefined>) {
@@ -115,13 +120,17 @@ function useSaveNote(
   workspaceId: string,
   draft: Ref<Draft | undefined>,
   save: (change: Change) => Promise<Note>,
+  onSaved = () => {},
 ) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: save,
     onSuccess(note) {
       // Someone may have left the page and typed more in the meantime.
-      if (draft.value && isSaved(note, draft.value.fields)) draft.value = undefined
+      if (!draft.value || isSaved(note, draft.value.fields)) {
+        draft.value = undefined
+        onSaved()
+      }
       void invalidateNotes(queryClient, workspaceId)
       queryClient.setQueryData(noteKey(workspaceId, note.id), note)
     },

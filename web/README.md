@@ -18,7 +18,7 @@ npm run format      # fixes what it can
 npm run api-types   # after a change to docs/openapi.json
 ```
 
-`npm run e2e` tests the whole program in a real browser with a virtual passkey. It needs Tesseract at `http://localhost:8080`, by default from [the container](../README.md#development). For one that runs without Docker, set `TESSERACT_COMMAND` to its program. Each test adds a user.
+`npm run e2e` tests the whole program in a real browser with a virtual passkey. It needs Tesseract at `http://localhost:8080`, by default from [the container](../README.md#development). For one that runs without Docker, set `TESSERACT_COMMAND` to its program. Most tests add a user.
 
 ## Code
 
@@ -28,9 +28,12 @@ src/
   components/   Building blocks that know nothing about notes, places or users
   authorize/    Asks whether an app may use the notes
   notes/        Search, list and editor of notes and items, and what is not saved yet
+  installation/ Installing on a phone, and changing to a new version
   photos/       Choosing, uploading and showing photos
   places/       Houses, rooms and shelves, how many items are in them, and the location
   sign-in/      Signing in, and invitations
+  service-worker/  Opens the page without a connection, and receives what is shared
+  sharing/      What was shared from other apps, until it is saved
   settings/     AI apps, people, ways to sign in, signed-in browsers and account
   trash/        Deleted notes and items, and restoring them
   workspaces/   The current workspace, sharing, and which ones an app may use
@@ -39,5 +42,6 @@ e2e/            Tests of the whole program
 ```
 
 - **Requests** are in the `queries.ts` of each folder. [TanStack Query](https://tanstack.com/query) keeps the answers and repeats what fails for a moment.
+- **The service worker** only exists in the built page, not in `npm run dev`. `build-service-worker.ts` tells it which files belong to the page.
 - **Colours** are named after their use in `src/style.css`, each with a light and a dark value.
 - **Tests** open a page and use it like a person would. A component gets its own only for behaviour that no page test shows.

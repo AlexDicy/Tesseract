@@ -36,6 +36,7 @@ The server sends people to these addresses of the web page:
 | `/welcome#<token>` | Someone opens their invitation link | |
 | `/welcome` | Linking a provider account with an invitation failed | `?error=` |
 | `/settings` | Linking a provider account worked or failed | `?error=` if it failed |
+| `/share` | A phone shared something, but the browser had lost the service worker that receives it | |
 
 The error is `cancelled`, `attempt_expired`, `not_linked` (nobody here uses this account), `already_linked`, `invitation_expired` or `failed`. The token of an invitation is in the part of the link that browsers do not send. Keep it in `sessionStorage`, because it is needed again when linking an account fails.
 

@@ -9,6 +9,8 @@ import NotePage from "./notes/NotePage.vue"
 import PlacesPage from "./places/PlacesPage.vue"
 import SettingsPage from "./settings/SettingsPage.vue"
 import { takePageAfterSignIn } from "./sign-in/return"
+import NothingArrivedPage from "./sharing/NothingArrivedPage.vue"
+import SharedPage from "./sharing/SharedPage.vue"
 import SignInPage from "./sign-in/SignInPage.vue"
 import WelcomePage from "./sign-in/WelcomePage.vue"
 import SignedInLayout from "./SignedInLayout.vue"
@@ -19,6 +21,7 @@ import WorkspacePage from "./workspaces/WorkspacePage.vue"
 const routes: RouteRecordRaw[] = [
   { path: "/sign-in", component: SignInPage },
   { path: "/welcome", component: WelcomePage },
+  { path: "/share", component: NothingArrivedPage },
   {
     path: "/",
     component: SignedInLayout,
@@ -31,6 +34,7 @@ const routes: RouteRecordRaw[] = [
       { path: "places/:placeId?", component: PlacesPage, props: true },
       { path: "settings", component: SettingsPage },
       { path: "trash", component: TrashPage },
+      { path: "shared/:sharedId", component: SharedPage, props: true },
       { path: "workspaces/:workspaceId", component: WorkspacePage, props: true },
     ],
   },

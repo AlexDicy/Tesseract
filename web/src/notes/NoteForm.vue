@@ -10,10 +10,12 @@ import type { Fields } from "./drafts"
 /** The server's limit for both fields together. */
 const MAX_LENGTH = 6000
 
-const { startTyping } = defineProps<{
+const { startTyping, newPhotos = undefined } = defineProps<{
   workspaceId: string
   pending: boolean
   startTyping?: boolean
+  /** Not uploaded yet. */
+  newPhotos?: { id: string; file: File }[]
 }>()
 const emit = defineEmits<{
   save: []
@@ -55,6 +57,7 @@ onMounted(() => {
       v-model="photoIds"
       v-model:uploading="isUploading"
       :workspace-id="workspaceId"
+      :first="newPhotos"
       @recognize="emit('recognize', $event)"
     />
     <textarea

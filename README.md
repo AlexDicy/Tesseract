@@ -70,6 +70,11 @@ docker compose up --detach
 
 **Deleted by mistake?** Notes and items stay in the trash for 30 days, with their photos. Restore them from the trash in the settings, without a backup.
 
+## Install it on a phone
+
+- **Android:** open Tesseract in Chrome and choose "Install" in the settings, or "Install app" in Chrome's menu. Tesseract then also appears when you share text, links or photos from other apps. Text becomes a new note and photos a new item, which you can complete before saving. This works in Samsung Internet too. Firefox does not support sharing into web apps.
+- **iPhone and iPad:** choose "Add to Home Screen" in the browser's share menu. Everything works except sharing from other apps, which [Apple's browser does not support](https://bugs.webkit.org/show_bug.cgi?id=194593).
+
 ## Use it from Claude
 
 Add the address `https://<your domain>/mcp`, then sign in to Tesseract, and choose which workspaces Claude can use and whether it can only search or also save. To change this later, connect it again.

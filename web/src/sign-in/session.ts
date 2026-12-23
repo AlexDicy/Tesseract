@@ -3,6 +3,7 @@ import { useRouter } from "vue-router"
 
 import { api } from "@/api/client"
 import { forgetDrafts } from "@/notes/drafts"
+import { clearShared } from "@/sharing/inbox"
 
 /** Opens the start page for the person who just signed in. */
 export function useEnter() {
@@ -22,6 +23,7 @@ export function useSignOut() {
     mutationFn: () => api.POST("/api/sign-out"),
     async onSuccess() {
       forgetDrafts()
+      await clearShared()
       await router.replace("/sign-in")
       queryClient.clear()
     },

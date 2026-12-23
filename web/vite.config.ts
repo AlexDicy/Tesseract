@@ -2,8 +2,10 @@ import tailwindcss from "@tailwindcss/vite"
 import vue from "@vitejs/plugin-vue"
 import { defineConfig } from "vitest/config"
 
+import { serviceWorker } from "./build-service-worker.ts"
+
 export default defineConfig({
-  plugins: [vue(), tailwindcss()],
+  plugins: [vue(), tailwindcss(), serviceWorker()],
   resolve: { alias: { "@": `${import.meta.dirname}/src` } },
   server: {
     proxy: Object.fromEntries(

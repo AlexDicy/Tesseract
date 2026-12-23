@@ -8,5 +8,6 @@
     "noUncheckedIndexedAccess": true,
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "e2e", "*.ts"]
+  "include": ["src", "e2e", "*.ts"],
+  "exclude": ["src/service-worker"]
 }

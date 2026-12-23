@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppPage from "@/components/AppPage.vue"
+import InstallSection from "@/installation/InstallSection.vue"
 
 import AccountSection from "./AccountSection.vue"
 import AiAppsSection from "./AiAppsSection.vue"
@@ -20,6 +21,7 @@ const { data: me } = useMe()
       <PeopleSection v-if="me?.is_administrator" :me />
       <TrashSection />
       <AiAppsSection />
+      <InstallSection />
       <SignInsSection />
       <SessionsSection />
       <AccountSection />

@@ -224,6 +224,7 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 | The model download breaks off | It continues where it stopped, and the file is used only if its checksum is right | Built |
 | The phone changes network while saving or searching | The page repeats the request for about 15 seconds, and waits while the phone is offline | Built |
 | The answer to a save gets lost | The app chooses the record's id, so sending the save again does not add a second record. For AI apps, the id follows from the text | Built |
+| The person is offline or signed out when they share something from another app | The phone keeps it. After signing in, or when the connection is back, they continue where they were | Built |
 | Tesseract restarts while an AI app is connected | The app just continues, because no request depends on an earlier one | Built |
 | The answer to an app's token refresh gets lost | The app repeats the request and gets the same tokens | Built |
 | Someone deletes the wrong thing | It can be restored for 30 days | Built |
@@ -238,7 +239,9 @@ Jobs may run twice, for example when Tesseract stops just before marking one as 
 ## Web page
 
 - **Simple.** The search box comes first, and saving is one step away. It works well on a phone, and the design stays minimal.
-- **Forgiving.** Text you typed is kept in the browser until the server confirms it, so a lost connection or a closed page does not lose a note. A photo is only safe once it has arrived, so closing the page during an upload means choosing it again. Requests that fail for a moment are repeated. Signing out deletes what was not saved.
+- **Forgiving.** Text you typed is kept in the browser until the server confirms it, so a lost connection or a closed page does not lose a note. A photo is only safe once it has arrived, so closing the page during an upload means choosing it again, unless it was shared from another app. Requests that fail for a moment are repeated. Signing out deletes what was not saved.
+- **Installable.** Phones can add the page to the home screen. On Android, the installed app receives text and photos from other apps. A [service worker](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API) puts them into the browser's storage before the page opens, and they stay there until they are saved or discarded. iPhones [cannot share into web apps](https://bugs.webkit.org/show_bug.cgi?id=194593).
+- **Never outdated.** The page always comes from the server. A stored copy opens only when the server does not answer within five seconds. An app that stays open looks for a new version whenever someone returns to it, and changes to it when they go to another page.
 - **Small components.** Each has one job. Calls to the API and shared state live outside them, in their own modules.
 - **Tests where something can break.** Components are tested by what a user sees and does. Plain markup gets no test.
 - **Part of the program.** The built files are included in the Rust program, so there is still one container to run. The page loads nothing from other websites, and the browser is told to refuse it.
