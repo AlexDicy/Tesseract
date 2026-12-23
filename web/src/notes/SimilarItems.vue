@@ -35,7 +35,11 @@ const similar = computed(() =>
       class="mt-1.5 divide-y divide-line rounded-lg border border-line"
       :class="{ 'opacity-50': isPlaceholderData }"
     >
-      <li v-for="{ item, workspace } in similar" :key="item.id" class="flex items-center gap-3 p-3">
+      <li
+        v-for="{ item, workspace } in similar"
+        :key="item.id"
+        class="flex flex-col items-start gap-3 p-3 sm:flex-row sm:items-center"
+      >
         <RouterLink :to="addressOf(item)" class="flex min-w-0 grow items-center gap-3">
           <img
             v-if="item.photo_ids[0]"
@@ -52,7 +56,7 @@ const similar = computed(() =>
           </div>
         </RouterLink>
         <AppButton v-if="workspace && canEdit(workspace)" :disabled @click="emit('choose', item)">
-          Add to it
+          Increase count
         </AppButton>
       </li>
     </ul>

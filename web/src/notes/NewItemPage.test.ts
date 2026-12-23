@@ -132,8 +132,8 @@ test("adds to an item that the person already has instead of saving another", as
   expect(within(second!).queryByRole("button")).not.toBeInTheDocument()
   expect(names).toEqual(["Hammer"])
 
-  await user.click(within(first!).getByRole("button", { name: "Add to it" }))
-  const dialog = within(screen.getByRole("dialog", { name: "Add to Claw hammer" }))
+  await user.click(within(first!).getByRole("button", { name: "Increase count" }))
+  const dialog = within(screen.getByRole("dialog", { name: "Increase count of Claw hammer" }))
   expect(await dialog.findByLabelText("How many")).toHaveValue(3)
   await user.click(dialog.getByRole("button", { name: "Save" }))
 

@@ -49,8 +49,8 @@ function save() {
 </script>
 
 <template>
-  <AppDialog :open="true" :label="`Add to ${item.text}`" @update:open="emit('close')">
-    <h2 class="mb-4 line-clamp-2 font-semibold wrap-anywhere">Add to {{ item.text }}</h2>
+  <AppDialog :open="true" :label="`Increase count of ${item.text}`" @update:open="emit('close')">
+    <h2 class="mb-4 line-clamp-2 font-semibold wrap-anywhere">Increase count of {{ item.text }}</h2>
     <template v-if="stock">
       <StockField v-model="stock" :workspace-id="item.workspace_id" />
       <p class="mt-3 text-sm text-muted">

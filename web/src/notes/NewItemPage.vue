@@ -10,7 +10,7 @@ import MutationStatus from "@/components/MutationStatus.vue"
 import { useSuggestedPlace } from "@/places/suggestion"
 import { useWorkspace } from "@/workspaces/current-workspace"
 
-import AddToItemDialog from "./AddToItemDialog.vue"
+import IncreaseCountDialog from "./IncreaseCountDialog.vue"
 import { addressOf } from "./address"
 import { useDraft, useDraftFields } from "./drafts"
 import NoteForm from "./NoteForm.vue"
@@ -65,7 +65,7 @@ function showExisting(item: Note) {
       <MutationStatus :mutation="create" />
     </NoteForm>
     <!-- Outside the form, which would be saved by pressing Enter in a field. -->
-    <AddToItemDialog
+    <IncreaseCountDialog
       v-if="existing"
       :item="existing"
       :new-item="fields"

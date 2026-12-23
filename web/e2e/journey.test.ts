@@ -58,8 +58,8 @@ test("finds an item by what it is for, and adds more of it", async ({ page, cont
 
   await page.getByRole("link", { name: "New item" }).click()
   await page.getByLabel("Name").fill("Hammer")
-  await page.getByRole("button", { name: "Add to it" }).click()
-  const dialog = page.getByRole("dialog", { name: "Add to Claw hammer" })
+  await page.getByRole("button", { name: "Increase count" }).click()
+  const dialog = page.getByRole("dialog", { name: "Increase count of Claw hammer" })
   await expect(dialog.getByRole("button", { name: "House › Storage room" })).toBeVisible()
   await expect(dialog.getByLabel("How many")).toHaveValue("3")
   await dialog.getByRole("button", { name: "Save" }).click()
