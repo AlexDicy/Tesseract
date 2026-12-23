@@ -5,6 +5,7 @@ import PageSection from "@/components/PageSection.vue"
 import { useSignOut } from "@/sign-in/session"
 
 import { useMe } from "./queries"
+import RenameForm from "./RenameForm.vue"
 
 const { data: me } = useMe()
 const signOut = useSignOut()
@@ -12,9 +13,7 @@ const signOut = useSignOut()
 
 <template>
   <PageSection title="Account">
-    <p v-if="me">
-      Signed in as <strong class="font-medium">{{ me.name }}</strong>
-    </p>
+    <RenameForm v-if="me" :current="me.name" />
     <AppButton :pending="signOut.isPending.value" @click="signOut.mutate()">Sign out</AppButton>
     <MutationStatus :mutation="signOut" />
   </PageSection>

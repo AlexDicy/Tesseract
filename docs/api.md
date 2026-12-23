@@ -73,7 +73,9 @@ Removing a way to sign in also ends the sessions that were started with it. The 
 
 ## People
 
-Only for administrators. `GET /api/me` says whether the person is one.
+`PUT /api/me` changes the person's own name. Names are unique, and only for people to recognize and type: everything is stored under the id, which never changes.
+
+The rest is only for administrators. `GET /api/me` says whether the person is one.
 
 ```js
 const { link, expires_at } = await post("/api/people", { id: uuidv7(), name: "Ben" })

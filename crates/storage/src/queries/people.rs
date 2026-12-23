@@ -18,10 +18,7 @@ impl PersonStorage for Store {
         .bind(user.name.to_lowercase())
         .execute(&mut *transaction)
         .await
-        .map_err(|error| match error.as_database_error() {
-            Some(cause) if cause.is_unique_violation() => Error::AlreadyExists("user"),
-            _ => failure(error),
-        })?;
+        .map_err(name_failure)?;
         if !insert_workspace(&mut transaction, workspace, user.id).await? {
             return Err(Error::AlreadyExists("workspace"));
         }
@@ -45,6 +42,17 @@ impl PersonStorage for Store {
                 .await
                 .map_err(failure)?;
         Ok(row.map(|(id, name)| User { id: UserId(id), name }))
+    }
+
+    async fn rename_user(&self, user: &User) -> Result<()> {
+        sqlx::query("UPDATE users SET name = $1, name_lower = $2 WHERE id = $3")
+            .bind(&user.name)
+            .bind(user.name.to_lowercase())
+            .bind(user.id.0)
+            .execute(&self.pool)
+            .await
+            .map_err(name_failure)?;
+        Ok(())
     }
 
     async fn people(&self, now: OffsetDateTime) -> Result<Vec<Person>> {
@@ -131,5 +139,12 @@ impl PersonStorage for Store {
         }
         transaction.commit().await.map_err(failure)?;
         Ok(true)
+    }
+}
+
+fn name_failure(error: sqlx::Error) -> Error {
+    match error.as_database_error() {
+        Some(cause) if cause.is_unique_violation() => Error::AlreadyExists("user"),
+        _ => failure(error),
     }
 }

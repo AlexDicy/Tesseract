@@ -83,6 +83,8 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 
 ## Users and workspaces
 
+**Names can change.** Users have unique names, which others type to share a workspace with them. Access, passkeys and AI apps belong to the user's id, so nothing breaks when someone changes their name.
+
 Every user starts with a private workspace. They can create more and invite others, for example to share the tools of a household while keeping their own notes private. A search covers all of a user's workspaces, ranked together, so nobody has to remember where they saved something. New records go to the workspace that is open.
 
 **A record can move** to another workspace if the user can change both. Its photos move along. An item stays in the places with the same names, and places that the other workspace does not have are added, without their coordinates.

@@ -7,12 +7,13 @@ import { openPage } from "@/testing/open-page"
 import { FAMILY, failure, server } from "@/testing/server"
 
 test("shares a workspace", async () => {
-  const members: Member[] = [{ user_name: "ada", role: "owner" }]
+  const members: Member[] = [{ user_id: "u1", user_name: "ada", role: "owner" }]
   server.use(
     http.get("/api/workspaces/w1/members", () => HttpResponse.json(members)),
-    http.put("/api/workspaces/w1/members/nobody", () => failure("not_found", 404)),
-    http.put("/api/workspaces/w1/members/ben", async ({ request }) => {
-      members.push({ user_name: "ben", ...((await request.json()) as Pick<Member, "role">) })
+    http.post("/api/workspaces/w1/members", async ({ request }) => {
+      const member = (await request.json()) as Omit<Member, "user_id">
+      if (member.user_name === "nobody") return failure("not_found", 404)
+      members.push({ user_id: "u2", ...member })
       return new HttpResponse(null, { status: 204 })
     }),
   )
@@ -40,8 +41,8 @@ test("only owners can share and remove", async () => {
     http.get("/api/workspaces", () => HttpResponse.json([FAMILY])),
     http.get("/api/workspaces/w2/members", () =>
       HttpResponse.json([
-        { user_name: "ada", role: "owner" },
-        { user_name: "ben", role: "reader" },
+        { user_id: "u1", user_name: "ada", role: "owner" },
+        { user_id: "u2", user_name: "ben", role: "reader" },
       ]),
     ),
   )

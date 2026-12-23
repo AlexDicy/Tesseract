@@ -3,10 +3,14 @@ mod common;
 use axum::http::StatusCode;
 use common::{ADDRESS, Browser};
 use serde_json::{Value, json};
-use tesseract_core::{SignInMethod, Token, UserId};
+use tesseract_core::{Role, SignInMethod, Token, UserId};
 use tesseract_testing::{TestDatabase, test_on_each_database};
 
-test_on_each_database!(an_administrator_invites_people, an_unused_invitation_can_be_withdrawn);
+test_on_each_database!(
+    an_administrator_invites_people,
+    an_unused_invitation_can_be_withdrawn,
+    a_new_name_changes_nothing_else,
+);
 
 fn token(invitation: &Value) -> Token {
     let link = invitation["link"].as_str().unwrap();
@@ -64,4 +68,35 @@ async fn an_unused_invitation_can_be_withdrawn(database: &TestDatabase) {
     assert_eq!(browser.delete(&path).await.code(), "not_found");
     assert!(tesseract.invitation(&token(&invitation)).await.is_err());
     assert_eq!(tesseract.workspaces(&ada).await.unwrap().len(), 1);
+}
+
+async fn a_new_name_changes_nothing_else(database: &TestDatabase) {
+    let tesseract = database.open("model").await;
+    let ada = tesseract.create_user("Ada").await.unwrap();
+    let ben = tesseract.create_user("Ben").await.unwrap();
+    let workspace = tesseract.open_workspaces(&ada).await.unwrap().remove(0);
+    tesseract.share_workspace(&workspace, &ben, Role::Reader).await.unwrap();
+    let browser = Browser::new(&tesseract, None);
+    let mut ada = browser.signed_in_as(&tesseract, &ada).await;
+    let mut ben = browser.signed_in_as(&tesseract, &ben).await;
+
+    let mut rename = async |name| ben.put("/api/me", json!({ "name": name })).await;
+    assert_eq!(rename("ada").await.code(), "already_exists");
+    assert_eq!(rename(" ").await.code(), "invalid");
+    rename("Benedict").await.ok();
+    assert_eq!(rename("benedict").await.ok()["name"], "benedict");
+    assert_eq!(ben.get("/api/me").await.ok()["name"], "benedict");
+    assert_eq!(ben.get("/api/workspaces").await.ok().as_array().unwrap().len(), 2);
+
+    // Someone else may take the old name, but not what was shared with it.
+    tesseract.create_user("Ben").await.unwrap();
+    let path = format!("/api/workspaces/{}/members", workspace.workspace().id);
+    let member = ada.get(&path).await.ok()[1].clone();
+    assert_eq!(member["user_name"], "benedict");
+    let member = format!("{path}/{}", member["user_id"].as_str().unwrap());
+    ada.delete(&member).await.ok();
+    assert_eq!(ben.get("/api/workspaces").await.ok().as_array().unwrap().len(), 1);
+    let shared = json!({ "user_name": "BENEDICT", "role": "reader" });
+    ada.post(&path, shared).await.ok();
+    assert_eq!(ben.get("/api/workspaces").await.ok().as_array().unwrap().len(), 2);
 }

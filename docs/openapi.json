@@ -263,6 +263,44 @@
             }
           }
         }
+      },
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Change your name",
+        "description": "Others use it to share workspaces with you. Nothing else depends on it.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/people": {
@@ -1283,10 +1321,8 @@
             }
           }
         }
-      }
-    },
-    "/api/workspaces/{workspace_id}/members/{user_name}": {
-      "put": {
+      },
+      "post": {
         "tags": [
           "workspaces"
         ],
@@ -1301,21 +1337,13 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          {
-            "name": "user_name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewRole"
+                "$ref": "#/components/schemas/NewMember"
               }
             }
           },
@@ -1336,7 +1364,9 @@
             }
           }
         }
-      },
+      }
+    },
+    "/api/workspaces/{workspace_id}/members/{user_id}": {
       "delete": {
         "tags": [
           "workspaces"
@@ -1354,11 +1384,12 @@
             }
           },
           {
-            "name": "user_name",
+            "name": "user_id",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -2678,12 +2709,17 @@
         "type": "object",
         "description": "Someone who can use a workspace",
         "required": [
+          "user_id",
           "user_name",
           "role"
         ],
         "properties": {
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
           },
           "user_name": {
             "type": "string"
@@ -2740,6 +2776,33 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "NewMember": {
+        "type": "object",
+        "required": [
+          "user_name",
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "user_name": {
+            "type": "string"
+          }
+        }
+      },
+      "NewName": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64
           }
         }
       },
@@ -2847,17 +2910,6 @@
             }
           }
         ]
-      },
-      "NewRole": {
-        "type": "object",
-        "required": [
-          "role"
-        ],
-        "properties": {
-          "role": {
-            "$ref": "#/components/schemas/Role"
-          }
-        }
       },
       "NewWorkspace": {
         "type": "object",

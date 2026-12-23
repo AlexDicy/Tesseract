@@ -88,7 +88,7 @@ You need [Rust](https://rustup.rs) and [ONNX Runtime](https://github.com/microso
 ```sh
 cargo install --path crates/cli
 export ORT_DYLIB_PATH=/path/to/libonnxruntime.so
-export TESSERACT_USER=ada
+export TESSERACT_USER=ada   # your name, also after changing it in the settings
 
 tesseract user add ada
 tesseract save "Claw hammer, storage room, first shelf on the right" --context "Used for driving nails and breaking hard things"

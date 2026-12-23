@@ -48,6 +48,9 @@ const DESCRIPTIONS: Record<ErrorCode, string> = {
   internal: "Something went wrong in Tesseract. Try again later.",
 }
 
+export const describeNameError = (error: unknown) =>
+  hasCode(error, "already_exists") ? "Someone here already has this name." : describeError(error)
+
 /** What browsers throw when they are asked for a passkey. */
 const PASSKEY_DESCRIPTIONS: Record<string, string> = {
   NotAllowedError: "Cancelled, or it took too long. Try again when you're ready.",

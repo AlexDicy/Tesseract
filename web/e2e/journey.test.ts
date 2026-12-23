@@ -74,8 +74,11 @@ test("finds an item by what it is for, and adds more of it", async ({ page, cont
   await expect(result).toContainText("3 in House › Storage room")
 })
 
-test("signs out, and in again with the passkey", async ({ page }) => {
+test("changes the name, signs out, and in again with the passkey", async ({ page }) => {
   await page.getByRole("link", { name: "Settings" }).click()
+  await page.getByLabel("Your name").fill(newName())
+  await page.getByRole("button", { name: "Change" }).click()
+  await expect(page.getByRole("button", { name: "Change" })).toBeDisabled()
   await page.getByRole("button", { name: "Sign out" }).click()
   await page.getByRole("button", { name: "Sign in with a passkey" }).click()
   await expect(page.getByRole("searchbox")).toBeVisible()

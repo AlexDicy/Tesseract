@@ -89,6 +89,7 @@ async fn other_workspaces_do_not_exist(database: &TestDatabase) {
 
     let browser = Browser::new(&tesseract, None);
     let mut ada = browser.signed_in_as(&tesseract, &ada).await;
+    let ben_id = ben.id.to_string();
     let mut ben = browser.signed_in_as(&tesseract, &ben).await;
     let bens_workspace = ben.get("/api/workspaces").await.ok()[0]["id"].clone();
     let body = json!({
@@ -107,7 +108,7 @@ async fn other_workspaces_do_not_exist(database: &TestDatabase) {
             .replace("{record_id}", &record.id.to_string())
             .replace("{place_id}", &place.to_string())
             .replace("{photo_id}", &photo.to_string())
-            .replace("{user_name}", "Ben");
+            .replace("{user_id}", &ben_id);
         let answer = ben.send(method.clone(), &path, Some(body.clone())).await;
         assert_eq!(answer.status, StatusCode::NOT_FOUND, "{method} {path}");
         assert_eq!(answer.body["message"], "workspace not found", "{method} {path}");

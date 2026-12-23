@@ -2,7 +2,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
-use tesseract_core::{Tesseract, WorkspaceId};
+use tesseract_core::{Tesseract, UserId, WorkspaceId};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -39,18 +39,20 @@ pub struct NewWorkspace {
 /// Someone who can use a workspace
 #[derive(Serialize, ToSchema)]
 pub struct Member {
+    user_id: Uuid,
     user_name: String,
     role: Role,
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct NewRole {
+pub struct NewMember {
+    user_name: String,
     role: Role,
 }
 
 #[derive(Deserialize)]
 pub struct MemberPath {
-    user_name: String,
+    user_id: Uuid,
 }
 
 impl From<tesseract_core::Role> for Role {
@@ -116,25 +118,25 @@ pub async fn members(
     State(tesseract): State<Tesseract>,
     InWorkspace(access): InWorkspace,
 ) -> Result<Json<Vec<Member>>> {
-    let members = tesseract.members(&access).await?.into_iter();
-    let members =
-        members.map(|member| Member { user_name: member.user.name, role: member.role.into() });
+    let members = tesseract.members(&access).await?.into_iter().map(|member| Member {
+        user_id: member.user.id.0,
+        user_name: member.user.name,
+        role: member.role.into(),
+    });
     Ok(Json(members.collect()))
 }
 
 /// Share a workspace, or change someone's role
 ///
 /// Only for owners. The role of another owner cannot be changed.
-#[utoipa::path(put, path = "/api/workspaces/{workspace_id}/members/{user_name}",
-    tag = "workspaces",
-    params(("workspace_id" = Uuid, Path), ("user_name" = String, Path)),
-    request_body = NewRole,
+#[utoipa::path(post, path = "/api/workspaces/{workspace_id}/members", tag = "workspaces",
+    params(("workspace_id" = Uuid, Path)),
+    request_body = NewMember,
     responses((status = NO_CONTENT, description = "Shared")))]
 pub async fn share(
     State(tesseract): State<Tesseract>,
     InWorkspace(access): InWorkspace,
-    Path(MemberPath { user_name }): Path<MemberPath>,
-    Body(NewRole { role }): Body<NewRole>,
+    Body(NewMember { user_name, role }): Body<NewMember>,
 ) -> Result<StatusCode> {
     let user = tesseract.user_by_name(&user_name).await?;
     tesseract.share_workspace(&access, &user, role.into()).await?;
@@ -144,16 +146,16 @@ pub async fn share(
 /// Stop sharing a workspace with someone
 ///
 /// Only for owners. An owner cannot be removed.
-#[utoipa::path(delete, path = "/api/workspaces/{workspace_id}/members/{user_name}",
+#[utoipa::path(delete, path = "/api/workspaces/{workspace_id}/members/{user_id}",
     tag = "workspaces",
-    params(("workspace_id" = Uuid, Path), ("user_name" = String, Path)),
+    params(("workspace_id" = Uuid, Path), ("user_id" = Uuid, Path)),
     responses((status = NO_CONTENT, description = "No longer shared")))]
 pub async fn remove_member(
     State(tesseract): State<Tesseract>,
     InWorkspace(access): InWorkspace,
-    Path(MemberPath { user_name }): Path<MemberPath>,
+    Path(MemberPath { user_id }): Path<MemberPath>,
 ) -> Result<StatusCode> {
-    let user = tesseract.user_by_name(&user_name).await?;
+    let user = tesseract.user(UserId(user_id)).await?;
     tesseract.remove_member(&access, &user).await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -101,6 +101,34 @@ test("an administrator invites someone, and withdraws the invitation", async () 
   await waitFor(() => expect(section.getAllByRole("listitem")).toHaveLength(1))
 })
 
+test("changes the person's name", async () => {
+  let me = ADA
+  server.use(
+    http.get("/api/me", () => HttpResponse.json(me)),
+    http.put("/api/me", async ({ request }) => {
+      const { name } = (await request.json()) as { name: string }
+      if (name === "ben") return failure("already_exists", 409)
+      me = { ...me, name }
+      return HttpResponse.json(me)
+    }),
+  )
+  const { user } = await openPage("/settings")
+  const section = within(await screen.findByRole("region", { name: "Account" }))
+  const name = await section.findByLabelText("Your name")
+  expect(name).toHaveValue("ada")
+  expect(section.getByRole("button", { name: "Change" })).toBeDisabled()
+
+  await user.clear(name)
+  await user.type(name, "ben{Enter}")
+  expect(await section.findByText("Someone here already has this name.")).toBeVisible()
+
+  await user.clear(name)
+  await user.type(name, "Ada L{Enter}")
+  await waitFor(() => expect(section.getByRole("button", { name: "Change" })).toBeDisabled())
+  expect(me.name).toBe("Ada L")
+  expect(section.queryByRole("alert")).not.toBeInTheDocument()
+})
+
 test("connects an AI app to the chosen workspaces, and removes it", async () => {
   server.use(
     http.get("/api/workspaces", () => HttpResponse.json([PERSONAL, FAMILY])),
@@ -160,7 +188,9 @@ test("signing out forgets unsaved notes", async () => {
   await user.click(await screen.findByRole("link", { name: "Settings" }))
 
   await user.click(
-    within(await screen.findByRole("region", { name: "Account" })).getByRole("button"),
+    within(await screen.findByRole("region", { name: "Account" })).getByRole("button", {
+      name: "Sign out",
+    }),
   )
   await waitFor(() => expect(path()).toBe("/sign-in"))
   await waitFor(() => expect(localStorage.getItem("drafts")).toBe("{}"))

@@ -287,7 +287,42 @@ export interface paths {
                 };
             };
         };
-        put?: never;
+        /**
+         * Change your name
+         * @description Others use it to share workspaces with you. Nothing else depends on it.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewName"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Me"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -1487,38 +1522,22 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/workspaces/{workspace_id}/members/{user_name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
         /**
          * Share a workspace, or change someone's role
          * @description Only for owners. The role of another owner cannot be changed.
          */
-        put: {
+        post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
                     workspace_id: string;
-                    user_name: string;
                 };
                 cookie?: never;
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["NewRole"];
+                    "application/json": components["schemas"]["NewMember"];
                 };
             };
             responses: {
@@ -1540,6 +1559,21 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         post?: never;
         /**
          * Stop sharing a workspace with someone
@@ -1551,7 +1585,7 @@ export interface paths {
                 header?: never;
                 path: {
                     workspace_id: string;
-                    user_name: string;
+                    user_id: string;
                 };
                 cookie?: never;
             };
@@ -2523,6 +2557,8 @@ export interface components {
         /** @description Someone who can use a workspace */
         Member: {
             role: components["schemas"]["Role"];
+            /** Format: uuid */
+            user_id: string;
             user_name: string;
         };
         NewAccessToken: {
@@ -2544,6 +2580,13 @@ export interface components {
              * @description 10 if left out
              */
             limit?: number | null;
+            name: string;
+        };
+        NewMember: {
+            role: components["schemas"]["Role"];
+            user_name: string;
+        };
+        NewName: {
             name: string;
         };
         NewPasskey: {
@@ -2583,9 +2626,6 @@ export interface components {
              * @description A new UUID, version 7, so that a repeated request does not save a second record
              */
             id: string;
-        };
-        NewRole: {
-            role: components["schemas"]["Role"];
         };
         NewWorkspace: {
             /**

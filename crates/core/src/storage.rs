@@ -116,6 +116,8 @@ pub trait PersonStorage: Send + Sync {
     async fn user(&self, id: UserId) -> Result<Option<User>>;
     /// Ignores case.
     async fn user_by_name(&self, name: &str) -> Result<Option<User>>;
+    /// Fails if someone else has the name, ignoring case.
+    async fn rename_user(&self, user: &User) -> Result<()>;
     /// In order of their names. Leaves out invitations that have expired by now.
     async fn people(&self, now: OffsetDateTime) -> Result<Vec<Person>>;
     async fn is_administrator(&self, id: UserId) -> Result<bool>;

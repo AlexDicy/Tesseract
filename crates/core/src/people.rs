@@ -46,6 +46,13 @@ impl Tesseract {
         self.storage.user_by_name(name.trim()).await?.ok_or(Error::NotFound("user"))
     }
 
+    /// Everything else belongs to the user's id, so it stays.
+    pub async fn rename_user(&self, user: &User, name: &str) -> Result<User> {
+        let renamed = User { id: user.id, name: valid_name(name)? };
+        self.storage.rename_user(&renamed).await?;
+        Ok(renamed)
+    }
+
     /// In order of their names.
     pub async fn people(&self) -> Result<Vec<Person>> {
         self.storage.people(now()).await

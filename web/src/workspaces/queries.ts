@@ -37,9 +37,9 @@ export function useShareWorkspace(workspaceId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ userName, role }: { userName: string; role: Role }) =>
-      api.PUT("/api/workspaces/{workspace_id}/members/{user_name}", {
-        params: { path: { workspace_id: workspaceId, user_name: userName } },
-        body: { role },
+      api.POST("/api/workspaces/{workspace_id}/members", {
+        params: { path: { workspace_id: workspaceId } },
+        body: { user_name: userName, role },
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: membersKey(workspaceId) }),
   })
@@ -48,10 +48,10 @@ export function useShareWorkspace(workspaceId: string) {
 export function useRemoveMember(workspaceId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (userName: string) =>
+    mutationFn: (userId: string) =>
       deleted(
-        api.DELETE("/api/workspaces/{workspace_id}/members/{user_name}", {
-          params: { path: { workspace_id: workspaceId, user_name: userName } },
+        api.DELETE("/api/workspaces/{workspace_id}/members/{user_id}", {
+          params: { path: { workspace_id: workspaceId, user_id: userId } },
         }),
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: membersKey(workspaceId) }),

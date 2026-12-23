@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query"
 
 import { api, dataOf, deleted } from "@/api/client"
 import type { NewAccessToken } from "@/api/types"
-import { addPasskey } from "@/sign-in/passkeys"
+import { addPasskey, renamePasskeys } from "@/sign-in/passkeys"
 
 const SIGN_INS = ["sign-ins"]
 const PEOPLE = ["people"]
@@ -11,6 +11,18 @@ const ACCESS_TOKENS = ["access-tokens"]
 
 export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: () => dataOf(api.GET("/api/me")) })
+}
+
+export function useRename() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) => dataOf(api.PUT("/api/me", { body: { name } })),
+    async onSuccess(me) {
+      void renamePasskeys(me)
+      // Several lists show the name.
+      await queryClient.invalidateQueries()
+    },
+  })
 }
 
 export function usePeople() {

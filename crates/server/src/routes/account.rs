@@ -1,13 +1,13 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tesseract_core::{SessionId, Tesseract};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::extract::Path;
+use super::extract::{Json as Body, Path};
 use crate::error::Result;
 use crate::session::SignedIn;
 
@@ -31,6 +31,12 @@ pub struct Me {
     user: User,
     /// Whether they may add people
     is_administrator: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct NewName {
+    #[schema(max_length = 64)]
+    name: String,
 }
 
 /// A browser that is signed in
@@ -63,8 +69,27 @@ pub async fn me(
     State(tesseract): State<Tesseract>,
     SignedIn(session): SignedIn,
 ) -> Result<Json<Me>> {
-    let is_administrator = tesseract.is_administrator(&session.user).await?;
-    Ok(Json(Me { user: session.user.into(), is_administrator }))
+    describe(&tesseract, session.user).await
+}
+
+/// Change your name
+///
+/// Others use it to share workspaces with you. Nothing else depends on it.
+#[utoipa::path(put, path = "/api/me", tag = "account",
+    request_body = NewName,
+    responses((status = OK, body = Me)))]
+pub async fn rename(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+    Body(NewName { name }): Body<NewName>,
+) -> Result<Json<Me>> {
+    let user = tesseract.rename_user(&session.user, &name).await?;
+    describe(&tesseract, user).await
+}
+
+async fn describe(tesseract: &Tesseract, user: tesseract_core::User) -> Result<Json<Me>> {
+    let is_administrator = tesseract.is_administrator(&user).await?;
+    Ok(Json(Me { user: user.into(), is_administrator }))
 }
 
 /// List your sessions, last used first

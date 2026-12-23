@@ -18,8 +18,8 @@ const remove = useRemoveMember(workspaceId)
   <PageSection title="Members">
     <ul v-if="query.data.value">
       <ListRow
-        v-for="{ user_name, role } in query.data.value"
-        :key="user_name"
+        v-for="{ user_id, user_name, role } in query.data.value"
+        :key="user_id"
         :title="user_name"
         :details="ROLES[role].name"
       >
@@ -29,7 +29,7 @@ const remove = useRemoveMember(workspaceId)
           label="Remove"
           :question="`Stop sharing this workspace with ${user_name}?`"
           :pending="remove.isPending.value"
-          @confirm="remove.mutate(user_name)"
+          @confirm="remove.mutate(user_id)"
         />
       </ListRow>
     </ul>

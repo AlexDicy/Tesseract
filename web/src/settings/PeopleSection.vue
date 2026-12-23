@@ -2,7 +2,7 @@
 import { v7 as uuidv7 } from "uuid"
 import { computed, ref } from "vue"
 
-import { describeError, hasCode } from "@/api/errors"
+import { describeError, describeNameError, hasCode } from "@/api/errors"
 import type { InvitationLink, Me, Person } from "@/api/types"
 import AppButton from "@/components/AppButton.vue"
 import { formatDay } from "@/components/dates"
@@ -43,8 +43,6 @@ function describe({ id, is_administrator, can_sign_in, invited_until }: Person) 
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-const describeAddError = (error: unknown) =>
-  hasCode(error, "already_exists") ? "Someone here already has this name." : describeError(error)
 const describeWithdrawError = (error: unknown) =>
   hasCode(error, "invalid")
     ? "They have signed in or saved something, so their account stays."
@@ -94,7 +92,7 @@ function addPerson() {
       />
       <AppButton type="submit" :pending="add.isPending.value">Invite</AppButton>
     </form>
-    <MutationStatus :mutation="add" :describe="describeAddError" />
+    <MutationStatus :mutation="add" :describe="describeNameError" />
     <p class="text-sm text-muted">
       They get a workspace of their own. You can share others with them by their name.
     </p>
