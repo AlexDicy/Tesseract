@@ -110,6 +110,11 @@ pub enum Command {
     },
     /// Copy the SQLite database to the backup folder
     Backup(BackupArguments),
+    /// Copy everything from SQLite to the PostgreSQL database that is set, which must be new
+    ///
+    /// Stop the server first, because the copy misses what is saved later. The photos stay in the
+    /// data folder.
+    CopyToPostgres,
     /// Prepare all notes for a new embedding model
     Reindex,
     /// Manage users

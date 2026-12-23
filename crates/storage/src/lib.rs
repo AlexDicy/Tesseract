@@ -4,10 +4,12 @@
 //! with its connection, its types and what else differs, and includes the queries from there.
 
 mod backup;
+mod copy;
 mod postgres;
 mod sqlite;
 
 pub use backup::Backups;
+pub use copy::copy_to_postgres;
 pub use postgres::PostgresStorage;
 pub use sqlite::SqliteStorage;
 

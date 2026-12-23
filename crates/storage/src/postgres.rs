@@ -24,7 +24,7 @@ const SIMILARITY: &str = "1 - (embeddings.vector <=> ";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub struct PostgresStorage {
-    pool: PgPool,
+    pub(crate) pool: PgPool,
 }
 
 impl PostgresStorage {

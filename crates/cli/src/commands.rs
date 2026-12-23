@@ -4,22 +4,26 @@ use tesseract_core::{
     WorkspaceAccess, WorkspaceId,
 };
 use tesseract_server::WebAddress;
+use tesseract_storage::PostgresStorage;
 use time::OffsetDateTime;
 
 use crate::arguments::{Arguments, Command, Settings, UserCommand, WorkspaceCommand};
-use crate::open::Opened;
+use crate::open::{Opened, open_sqlite, secret, sqlite_path};
 use crate::server;
 
 pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
     let command = match command {
         Command::Serve(arguments) => return server::serve(&settings, arguments).await,
         Command::Health { listen } => return server::check_health(listen),
+        Command::CopyToPostgres => return copy_to_postgres(&settings).await,
         command => command,
     };
     let opened = Opened::new(&settings).await?;
     let tesseract = &opened.tesseract;
     match command {
-        Command::Serve(_) | Command::Health { .. } => unreachable!("handled above"),
+        Command::Serve(_) | Command::Health { .. } | Command::CopyToPostgres => {
+            unreachable!("handled above")
+        }
         Command::Backup(arguments) => {
             let backups =
                 opened.backups(&arguments).context("back up PostgreSQL with its own tools")?;
@@ -135,6 +139,20 @@ pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
             println!("Shared {} with {}", access.workspace().name, with.name);
         }
     }
+    Ok(())
+}
+
+async fn copy_to_postgres(settings: &Settings) -> Result<()> {
+    let url = secret(&settings.database_url, &settings.database_url_file)?
+        .context("set TESSERACT_DATABASE_URL to a new PostgreSQL database")?;
+    let path = sqlite_path(settings);
+    if !path.exists() {
+        bail!("there is no SQLite database at {}", path.display());
+    }
+    let from = open_sqlite(settings).await?;
+    let to = PostgresStorage::connect(&url).await?;
+    let records = tesseract_storage::copy_to_postgres(&from, &to).await?;
+    println!("Copied everything, with {records} notes and items. {} is unchanged", path.display());
     Ok(())
 }
 

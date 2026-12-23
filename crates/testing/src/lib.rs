@@ -88,17 +88,20 @@ impl TestDatabase {
 
     pub async fn storage(&self) -> Arc<dyn Storage> {
         match &self.postgres {
-            None => {
-                let directory = self.directory.path();
-                let storage = SqliteStorage::open(&directory.join("test.db"), directory).await;
-                Arc::new(storage.unwrap())
-            }
-            Some(PostgresDatabase { name, .. }) => {
-                let mut url = Url::parse(&postgres_url()).unwrap();
-                url.set_path(name);
-                Arc::new(PostgresStorage::connect(url.as_str()).await.unwrap())
-            }
+            None => Arc::new(self.sqlite_storage().await),
+            Some(_) => Arc::new(self.postgres_storage().await),
         }
+    }
+
+    pub async fn sqlite_storage(&self) -> SqliteStorage {
+        let directory = self.directory.path();
+        SqliteStorage::open(&directory.join("test.db"), directory).await.unwrap()
+    }
+
+    pub async fn postgres_storage(&self) -> PostgresStorage {
+        let mut url = Url::parse(&postgres_url()).unwrap();
+        url.set_path(&self.postgres.as_ref().unwrap().name);
+        PostgresStorage::connect(url.as_str()).await.unwrap()
     }
 
     pub async fn remove(self) {

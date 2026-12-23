@@ -32,14 +32,11 @@ impl Opened {
         connect: impl AsyncFnOnce(&str) -> tesseract_core::Result<PostgresStorage>,
     ) -> Result<Self> {
         create_private_dir(&settings.data_dir)?;
-        let backup_dir = settings.backup_dir();
         let (storage, sqlite): (Arc<dyn Storage>, _) =
             match secret(&settings.database_url, &settings.database_url_file)? {
                 Some(url) => (Arc::new(connect(&url).await?), None),
                 None => {
-                    let path = settings.data_dir.join("tesseract.db");
-                    create_private_dir(&backup_dir)?;
-                    let storage = SqliteStorage::open(&path, &backup_dir).await?;
+                    let storage = open_sqlite(settings).await?;
                     (Arc::new(storage.clone()), Some(storage))
                 }
             };
@@ -52,7 +49,7 @@ impl Opened {
         let label_reader = Arc::new(LabelReader::new(models));
         let photos = PhotoFolder::new(settings.data_dir.join("photos"), label_reader);
         let tesseract = Tesseract::new(storage, Arc::new(embedder), Arc::new(photos));
-        Ok(Self { tesseract, sqlite, backup_dir })
+        Ok(Self { tesseract, sqlite, backup_dir: settings.backup_dir() })
     }
 
     /// Nothing for PostgreSQL, which has its own tools for this.
@@ -63,6 +60,16 @@ impl Opened {
             keep: arguments.backups_kept.get(),
         })
     }
+}
+
+pub fn sqlite_path(settings: &Settings) -> PathBuf {
+    settings.data_dir.join("tesseract.db")
+}
+
+pub async fn open_sqlite(settings: &Settings) -> Result<SqliteStorage> {
+    let backup_dir = settings.backup_dir();
+    create_private_dir(&backup_dir)?;
+    Ok(SqliteStorage::open(&sqlite_path(settings), &backup_dir).await?)
 }
 
 /// A setting that is given directly or in a file.

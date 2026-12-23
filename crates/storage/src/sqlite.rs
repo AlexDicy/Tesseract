@@ -23,7 +23,7 @@ const SIMILARITY: &str = "1 - vec_distance_cosine(embeddings.vector, ";
 
 #[derive(Clone)]
 pub struct SqliteStorage {
-    pool: SqlitePool,
+    pub(crate) pool: SqlitePool,
 }
 
 impl SqliteStorage {

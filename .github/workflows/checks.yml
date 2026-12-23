@@ -27,7 +27,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
-      - run: cargo test --locked -p tesseract-storage -p tesseract-server -- --ignored
+      - run: cargo test --locked -p tesseract-storage -p tesseract-server -p tesseract-transfer -- --ignored
 
   web:
     runs-on: ubuntu-latest
