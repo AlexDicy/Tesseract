@@ -11,7 +11,7 @@ test("saves a note, finds it by its meaning, changes and deletes it", async ({ p
   await save(page, "The spare keys are with the neighbour on the second floor")
 
   await page.getByRole("searchbox").fill("something to smash these nuts")
-  const results = page.getByRole("region", { name: "Closest notes" }).getByRole("listitem")
+  const results = page.getByRole("region", { name: "Closest matches" }).getByRole("listitem")
   await expect(results.first()).toContainText("Claw hammer")
 
   await results.first().click()
@@ -24,6 +24,36 @@ test("saves a note, finds it by its meaning, changes and deletes it", async ({ p
   await page.getByRole("button", { name: "Delete" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
   await expect(results).toHaveCount(1)
+})
+
+test("finds an item with its photo and place by what it is for", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"])
+  await context.setGeolocation({ latitude: 10, longitude: 20 })
+  await page.getByRole("link", { name: "Places" }).click()
+  await page.getByLabel("New place").fill("House")
+  await page.getByLabel(/I'm there now/).check()
+  await page.getByRole("button", { name: "Add" }).click()
+  await expect(page.getByRole("link", { name: "House" })).toBeVisible()
+  const photo = { name: "hammer.jpg", mimeType: "image/jpeg" }
+  const buffer = await page.screenshot({ type: "jpeg" })
+  await page.getByRole("button", { name: "Back" }).click()
+
+  await page.getByRole("link", { name: "New item" }).click()
+  await page.getByLabel("Choose photos").setInputFiles({ ...photo, buffer })
+  await expect(page.getByRole("link", { name: "Show the photo" })).toBeVisible()
+  await page.getByLabel("Name").fill("Claw hammer")
+  await page.getByRole("button", { name: "One more" }).click()
+  await page.getByRole("button", { name: "House" }).click()
+  await page.getByLabel("New place in House").fill("Storage room")
+  await page.getByRole("button", { name: "Add" }).click()
+  await page.getByRole("button", { name: "Choose Storage room" }).click()
+  await page.getByLabel("More words to find it by").fill("Breaks hard things")
+  await page.getByRole("button", { name: "Save" }).click()
+
+  await page.getByRole("searchbox").fill("something to smash these nuts")
+  const result = page.getByRole("region", { name: "Closest matches" }).getByRole("listitem")
+  await expect(result).toContainText("2 in House › Storage room")
+  await expect(result.locator("img")).not.toHaveJSProperty("naturalWidth", 0)
 })
 
 test("signs out, and in again with the passkey", async ({ page }) => {

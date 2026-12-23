@@ -10,12 +10,13 @@ export const FAMILY: Workspace = { id: "w2", name: "Family", role: "reader" }
 export const server = setupServer(
   http.get("/api/sign-in", () => HttpResponse.json({ provider: null })),
   http.get("/api/workspaces", () => HttpResponse.json([PERSONAL])),
+  http.get("/api/workspaces/:workspace/places", () => HttpResponse.json([])),
   http.get("/api/workspaces/:workspace/records", () => HttpResponse.json({ records: [] })),
 )
 
 export function note(id: string, text: string, context: string | null = null): Note {
   const time = "2026-12-22T10:00:00Z"
-  return { id, text, context, created_at: time, updated_at: time }
+  return { id, text, context, stock: [], photo_ids: [], created_at: time, updated_at: time }
 }
 
 export function failure(code: string, status: number) {

@@ -2,11 +2,12 @@
 
 use sha2::{Digest, Sha256};
 use tesseract_core::{
-    AccessTokenId, AppTokens, Draft, Embedding, Error, Record, RecordId, Role, SignInMethod,
-    Tesseract, Token, TokenHash, User, WorkspaceAccess,
+    AccessTokenId, AppTokens, Checksum, Draft, Embedding, Error, Location, PhotoId, PhotoSize,
+    Place, PlaceId, Places, Record, RecordId, Role, SignInMethod, Stock, Tesseract, Token,
+    TokenHash, User, WorkspaceAccess,
 };
-use tesseract_testing::{TestDatabase, test_on_each_database};
-use time::Duration;
+use tesseract_testing::{PHOTO, TestDatabase, test_on_each_database};
+use time::{Duration, OffsetDateTime};
 
 test_on_each_database!(
     workspaces_are_separate,
@@ -17,6 +18,11 @@ test_on_each_database!(
     an_edited_record_gets_no_outdated_vector,
     refuses_what_it_should_not_store,
     lists_records_page_by_page,
+    items_are_found_by_their_place,
+    a_place_keeps_its_contents,
+    places_are_found_or_added_by_name,
+    a_photo_belongs_to_one_record,
+    unused_photos_are_deleted,
     an_invitation_works_once_until_it_expires,
     sessions_end_with_their_way_to_sign_in,
     an_access_token_opens_one_workspace,
@@ -32,7 +38,7 @@ async fn user_with_workspace(tesseract: &Tesseract, name: &str) -> (User, Worksp
 }
 
 fn note(text: &str) -> Draft {
-    Draft { text: text.to_owned(), context: None }
+    Draft { text: text.to_owned(), ..Draft::default() }
 }
 
 async fn best(tesseract: &Tesseract, access: &WorkspaceAccess, question: &str) -> Record {
@@ -50,7 +56,7 @@ async fn workspaces_are_separate(database: &TestDatabase) {
     assert!(matches!(opened, Err(Error::NotFound(_))));
 
     assert!(tesseract.search(&ben, "party", 10).await.unwrap().is_empty());
-    assert!(tesseract.recent(&ben, None, 10).await.unwrap().is_empty());
+    assert!(tesseract.recent(&ben, None, None, 10).await.unwrap().is_empty());
     let read = tesseract.record(&ben, secret.id).await;
     assert!(matches!(read, Err(Error::NotFound(_))));
     let changed = tesseract.update(&ben, secret.id, note("No party")).await;
@@ -100,6 +106,7 @@ async fn words_follow_every_change(database: &TestDatabase) {
     let coffee = Draft {
         text: "The good espresso place".to_owned(),
         context: Some("Caffè near the station".to_owned()),
+        ..Draft::default()
     };
     let coffee = tesseract.save(&access, RecordId::generate(), coffee).await.unwrap();
     let other = tesseract
@@ -129,7 +136,7 @@ async fn a_repeated_save_changes_nothing(database: &TestDatabase) {
     let first = tesseract.save(&ada, id, note("Water the plants")).await.unwrap();
     let second = tesseract.save(&ada, id, note("Water the plants")).await.unwrap();
     assert_eq!(second, first);
-    assert_eq!(tesseract.recent(&ada, None, 10).await.unwrap(), [first]);
+    assert_eq!(tesseract.recent(&ada, None, None, 10).await.unwrap(), [first]);
 
     let elsewhere = tesseract.save(&ben, id, note("Water the plants")).await;
     assert!(matches!(elsewhere, Err(Error::AlreadyExists(_))));
@@ -167,12 +174,12 @@ async fn refuses_what_it_should_not_store(database: &TestDatabase) {
     let tesseract = database.open("old").await;
     let (_, access) = user_with_workspace(&tesseract, "Ada").await;
 
-    let phrase = Draft { text: "Backup".to_owned(), context: Some("abandon ".repeat(12)) };
+    let phrase = Draft { context: Some("abandon ".repeat(12)), ..note("Backup") };
     let saved = tesseract.save(&access, RecordId::generate(), phrase).await;
     assert!(matches!(saved, Err(Error::ContainsSecret(_))));
     let saved = tesseract.save(&access, RecordId::generate(), note("  ")).await;
     assert!(matches!(saved, Err(Error::Invalid(_))));
-    assert!(tesseract.recent(&access, None, 10).await.unwrap().is_empty());
+    assert!(tesseract.recent(&access, None, None, 10).await.unwrap().is_empty());
 
     let duplicate = tesseract.create_user("ADA").await;
     assert!(matches!(duplicate, Err(Error::AlreadyExists(_))));
@@ -187,10 +194,160 @@ async fn lists_records_page_by_page(database: &TestDatabase) {
     }
     let [first, second, third] = saved.try_into().unwrap();
 
-    assert_eq!(tesseract.recent(&access, None, 2).await.unwrap(), [third, second.clone()]);
+    assert_eq!(tesseract.recent(&access, None, None, 2).await.unwrap(), [third, second.clone()]);
     let position = second.position();
     tesseract.delete(&access, second.id).await.unwrap();
-    assert_eq!(tesseract.recent(&access, Some(position), 2).await.unwrap(), [first]);
+    assert_eq!(tesseract.recent(&access, None, Some(position), 2).await.unwrap(), [first]);
+}
+
+fn item(name: &str, stock: &[(u32, Option<PlaceId>)]) -> Draft {
+    let stock = stock.iter().map(|&(count, place)| Stock { count, place }).collect();
+    Draft { stock, ..note(name) }
+}
+
+fn path(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+async fn items_are_found_by_their_place(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (_, access) = user_with_workspace(&tesseract, "Ada").await;
+    let shelf = tesseract.place_named(&access, &path(&["House", "Cellar", "Shelf"])).await.unwrap();
+    let garage = tesseract.place_named(&access, &path(&["House", "Garage"])).await.unwrap();
+
+    let screws = item("Screws", &[(200, Some(garage)), (0, Some(shelf)), (5, None)]);
+    let screws = tesseract.save(&access, RecordId::generate(), screws).await.unwrap();
+    let jam = item("Jam", &[(3, Some(shelf))]);
+    let jam = tesseract.save(&access, RecordId::generate(), jam).await.unwrap();
+    tesseract.save(&access, RecordId::generate(), note("Bins go out on Monday")).await.unwrap();
+    assert_eq!(tesseract.record(&access, screws.id).await.unwrap(), screws);
+
+    assert_eq!(best(&tesseract, &access, "what is in the garage").await, screws);
+    let cellar = tesseract.place_named(&access, &path(&["House", "Cellar"])).await.unwrap();
+    let inside = tesseract.recent(&access, Some(cellar), None, 10).await.unwrap();
+    assert_eq!(inside, [jam.clone(), screws]);
+
+    let moved = tesseract.update(&access, jam.id, item("Jam", &[(2, Some(garage))])).await.unwrap();
+    assert_eq!(tesseract.record(&access, jam.id).await.unwrap(), moved);
+    tesseract.change_place(&access, garage, "Shed", None).await.unwrap();
+    assert_eq!(best(&tesseract, &access, "what is in the shed").await, moved);
+
+    let (_, ben) = user_with_workspace(&tesseract, "Ben").await;
+    let hidden = tesseract.save(&ben, RecordId::generate(), item("Jam", &[(1, Some(shelf))])).await;
+    assert!(matches!(hidden, Err(Error::NotFound("place"))));
+    assert!(tesseract.recent(&ben, None, None, 10).await.unwrap().is_empty());
+    let twice = item("Jam", &[(1, Some(shelf)), (2, Some(shelf))]);
+    let twice = tesseract.save(&access, RecordId::generate(), twice).await;
+    assert!(matches!(twice, Err(Error::Invalid(_))));
+}
+
+async fn a_place_keeps_its_contents(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (_, access) = user_with_workspace(&tesseract, "Ada").await;
+    let location = Location::new(10.0, 20.0).unwrap();
+    let house = Place {
+        id: PlaceId::generate(),
+        parent: None,
+        name: "House".to_owned(),
+        location: Some(location),
+    };
+    let added = tesseract.add_place(&access, house.clone()).await.unwrap();
+    assert_eq!(tesseract.add_place(&access, house.clone()).await.unwrap(), added);
+    let room = tesseract.place_named(&access, &path(&["House", "Room"])).await.unwrap();
+    let boxed = tesseract.place_named(&access, &path(&["House", "Room", "Box"])).await.unwrap();
+    assert_eq!(tesseract.place_at(&access, location).await.unwrap(), Some(house.id));
+
+    let same_name = Place { id: PlaceId::generate(), name: "HOUSE".to_owned(), ..house.clone() };
+    let same_name = tesseract.add_place(&access, same_name).await;
+    assert!(matches!(same_name, Err(Error::AlreadyExists(_))));
+    let inside_itself = tesseract.change_place(&access, room, "Room", Some(boxed)).await;
+    assert!(matches!(inside_itself, Err(Error::Invalid(_))));
+    let removed = tesseract.remove_place(&access, room).await;
+    assert!(matches!(removed, Err(Error::PlaceNotEmpty)));
+
+    let jam = tesseract.save(&access, RecordId::generate(), item("Jam", &[(1, Some(boxed))])).await;
+    let removed = tesseract.remove_place(&access, boxed).await;
+    assert!(matches!(removed, Err(Error::PlaceNotEmpty)));
+    tesseract.delete(&access, jam.unwrap().id).await.unwrap();
+    tesseract.remove_place(&access, boxed).await.unwrap();
+
+    let street = tesseract.place_named(&access, &path(&["Street"])).await.unwrap();
+    let moved = tesseract.change_place(&access, house.id, "House", Some(street)).await.unwrap();
+    assert_eq!(moved.location, None);
+    let places = tesseract.places(&access).await.unwrap();
+    assert_eq!(places.path(room), ["Street", "House", "Room"]);
+
+    let (_, ben) = user_with_workspace(&tesseract, "Ben").await;
+    let hidden = tesseract.change_place(&ben, room, "Mine", None).await;
+    assert!(matches!(hidden, Err(Error::NotFound(_))));
+    let outside = Place { id: PlaceId::generate(), parent: Some(room), location: None, ..house };
+    let outside = tesseract.add_place(&ben, outside).await;
+    assert!(matches!(outside, Err(Error::NotFound(_))));
+    assert!(matches!(tesseract.remove_place(&ben, room).await, Err(Error::NotFound(_))));
+    assert_eq!(tesseract.places(&ben).await.unwrap(), Places::default());
+}
+
+async fn places_are_found_or_added_by_name(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (_, access) = user_with_workspace(&tesseract, "Ada").await;
+    let shelf = tesseract.place_named(&access, &path(&["House", "Shelf"])).await.unwrap();
+    assert_eq!(tesseract.place_named(&access, &path(&["house ", "SHELF"])).await.unwrap(), shelf);
+    let other = tesseract.place_named(&access, &path(&["Shed", "Shelf"])).await.unwrap();
+    assert_ne!(other, shelf);
+    assert_eq!(tesseract.places(&access).await.unwrap().iter().count(), 4);
+}
+
+async fn upload(tesseract: &Tesseract, access: &WorkspaceAccess) -> PhotoId {
+    let id = PhotoId::generate();
+    tesseract.start_photo(access, id).await.unwrap();
+    tesseract.receive_photo(access, id, 0, PHOTO.to_vec()).await.unwrap();
+    let checksum = Checksum(Sha256::digest(PHOTO).into());
+    tesseract.finish_photo(access, id, checksum).await.unwrap();
+    id
+}
+
+async fn a_photo_belongs_to_one_record(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (_, ada) = user_with_workspace(&tesseract, "Ada").await;
+    let (_, ben) = user_with_workspace(&tesseract, "Ben").await;
+    let with_photos = |photos: &[PhotoId]| Draft { photos: photos.to_vec(), ..note("Jam") };
+    let [first, second] = [upload(&tesseract, &ada).await, upload(&tesseract, &ada).await];
+    let unfinished = PhotoId::generate();
+    tesseract.start_photo(&ada, unfinished).await.unwrap();
+
+    let id = RecordId::generate();
+    tesseract.save(&ada, id, with_photos(&[first, second])).await.unwrap();
+    let swapped = tesseract.update(&ada, id, with_photos(&[second, first])).await.unwrap();
+    assert_eq!(tesseract.record(&ada, id).await.unwrap(), swapped);
+
+    for (access, photo) in [(&ada, first), (&ada, unfinished), (&ben, first)] {
+        let saved = tesseract.save(access, RecordId::generate(), with_photos(&[photo])).await;
+        assert!(matches!(saved, Err(Error::NotFound("photo"))));
+    }
+    assert!(!tesseract.read_photo(&ada, first, PhotoSize::Small).await.unwrap().is_empty());
+    let hidden = tesseract.read_photo(&ben, first, PhotoSize::Small).await;
+    assert!(matches!(hidden, Err(Error::NotFound(_))));
+    assert!(matches!(tesseract.start_photo(&ben, first).await, Err(Error::AlreadyExists(_))));
+}
+
+async fn unused_photos_are_deleted(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (_, access) = user_with_workspace(&tesseract, "Ada").await;
+    let [used, unused] = [upload(&tesseract, &access).await, upload(&tesseract, &access).await];
+    let draft = Draft { photos: vec![used], ..note("Jam") };
+    let record = tesseract.save(&access, RecordId::generate(), draft).await.unwrap();
+
+    assert_eq!(tesseract.delete_unused_photos().await.unwrap(), 0);
+    let storage = database.storage().await;
+    let later = OffsetDateTime::now_utc() + Duration::DAY;
+    assert_eq!(storage.discard_unused_photos(later).await.unwrap(), [unused]);
+    // An interrupted run has not deleted it yet, but nobody can use it.
+    let late = Draft { photos: vec![unused], ..note("Late") };
+    let late = tesseract.save(&access, RecordId::generate(), late).await;
+    assert!(matches!(late, Err(Error::NotFound(_))));
+
+    tesseract.delete(&access, record.id).await.unwrap();
+    assert_eq!(storage.discard_unused_photos(later).await.unwrap().len(), 2);
 }
 
 fn account(subject: &str) -> SignInMethod {

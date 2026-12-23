@@ -2,7 +2,6 @@
 import { refDebounced } from "@vueuse/core"
 import { computed, ref } from "vue"
 
-import AppButton from "@/components/AppButton.vue"
 import AppIcon from "@/components/AppIcon.vue"
 import IconButton from "@/components/IconButton.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
@@ -11,7 +10,8 @@ import WorkspaceSwitcher from "@/workspaces/WorkspaceSwitcher.vue"
 
 import { useDraft } from "./drafts"
 import NoteList from "./NoteList.vue"
-import { useNoteSearch, useRecentNotes } from "./queries"
+import { useNoteSearch } from "./queries"
+import RecentNotes from "./RecentNotes.vue"
 import SearchBox from "./SearchBox.vue"
 
 const TYPING_PAUSE = 300
@@ -22,9 +22,13 @@ const question = refDebounced(
   computed(() => typed.value.trim()),
   TYPING_PAUSE,
 )
-const recent = useRecentNotes(workspace.value.id)
 const search = useNoteSearch(workspace.value.id, question)
-const draft = useDraft(workspace.value.id)
+const noteDraft = useDraft(workspace.value.id, "new")
+const itemDraft = useDraft(workspace.value.id, "new-item")
+const newLinks = computed(() => [
+  { to: "/items/new", label: itemDraft.value ? "Continue item" : "New item" },
+  { to: "/notes/new", label: noteDraft.value ? "Continue note" : "New note" },
+])
 </script>
 
 <template>
@@ -32,13 +36,14 @@ const draft = useDraft(workspace.value.id)
     <header class="-mr-2.5 flex h-16 items-center gap-3">
       <AppIcon name="tesseract" />
       <WorkspaceSwitcher class="mr-auto" />
+      <IconButton label="Places" icon="pin" to="/places" />
       <IconButton label="Settings" icon="settings" to="/settings" />
     </header>
 
     <main class="flex grow flex-col">
       <SearchBox v-model="typed" />
 
-      <section v-if="question" aria-label="Closest notes" class="mt-6 grow">
+      <section v-if="question" aria-label="Closest matches" class="mt-6 grow">
         <p class="text-sm text-muted">Closest matches</p>
         <NoteList
           v-if="search.data.value"
@@ -48,33 +53,30 @@ const draft = useDraft(workspace.value.id)
         <QueryStatus v-else :query="search" />
       </section>
 
-      <section v-else aria-label="Newest notes" class="mt-6 grow">
-        <template v-if="recent.data.value">
-          <NoteList :notes="recent.data.value" />
-          <AppButton
-            v-if="recent.hasNextPage.value"
-            class="mt-4 w-full"
-            :pending="recent.isFetchingNextPage.value"
-            @click="recent.fetchNextPage()"
-          >
-            Show older notes
-          </AppButton>
-          <p v-if="recent.data.value.length === 0" class="text-muted">
+      <section v-else aria-label="Newest notes and items" class="mt-6 grow">
+        <RecentNotes :workspace-id="workspace.id">
+          <p class="text-muted">
             Nothing here yet. Save something you'll want to find again, such as where the spare keys
-            are.
+            are, or an item with a photo and its place.
           </p>
-        </template>
-        <QueryStatus v-else :query="recent" />
+        </RecentNotes>
       </section>
 
-      <RouterLink
+      <nav
         v-if="canEdit(workspace)"
-        to="/notes/new"
-        class="sticky bottom-[calc(1.25rem+env(safe-area-inset-bottom))] mt-6 mb-5 flex h-13 items-center gap-2 self-end rounded-full bg-ink pr-6 pl-5 font-medium text-page shadow-lg"
+        aria-label="New"
+        class="sticky bottom-[calc(1.25rem+env(safe-area-inset-bottom))] mt-6 mb-5 flex gap-2 self-end"
       >
-        <AppIcon name="plus" />
-        {{ draft ? "Continue note" : "New note" }}
-      </RouterLink>
+        <RouterLink
+          v-for="{ to, label } in newLinks"
+          :key="to"
+          :to
+          class="flex h-13 items-center gap-2 rounded-full bg-ink pr-6 pl-5 font-medium text-page shadow-lg"
+        >
+          <AppIcon name="plus" />
+          {{ label }}
+        </RouterLink>
+      </nav>
     </main>
   </div>
 </template>

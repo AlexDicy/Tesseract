@@ -84,3 +84,20 @@ questions = [
     ["what do I cook with that is stored downstairs", "it_oil"],
     ["my shirt is wrinkled", "it_iron"],
 ]
+
+# Where several items are in the place, any of them is right.
+[places]
+minimum = 0.8
+questions = [
+    ["what is on the balcony", "ladder"],
+    ["what do I keep in the camping box", "flash"],
+    ["what is in the bike corner", "pump"],
+    ["what is on the second shelf in the storage room", "mallet"],
+    ["things in the garage cabinet", "drill clamp"],
+    ["which tools are in the craft box", "glue knife stapler"],
+    ["what is hanging on the garage wall", "level saw"],
+    ["is there anything in the electronics drawer", "multimeter solder"],
+    ["something to cut with from the craft box", "knife"],
+    ["cosa c'è in soffitta", "it_tent"],
+    ["cosa c'è nel ripostiglio", "it_iron"],
+]

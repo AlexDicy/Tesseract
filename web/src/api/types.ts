@@ -8,8 +8,12 @@ export type AuthorizationRequest = paths["/api/authorization"]["get"]["parameter
 export type Invitation = Schemas["Invitation"]
 export type Member = Schemas["Member"]
 export type NewAccessToken = Schemas["NewAccessToken"]
+/** A note, or an item if it has stock. */
 export type Note = Schemas["Record"]
+export type Place = Schemas["Place"]
 export type Role = Schemas["Role"]
 export type Session = Schemas["Session"]
 export type SignIn = Schemas["SignIn"]
+/** How many of an item are in one place. */
+export type Stock = Schemas["Stock"]
 export type Workspace = Schemas["Workspace"]

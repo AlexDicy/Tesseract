@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 use std::sync::Arc;
 
 use time::OffsetDateTime;
@@ -8,15 +9,18 @@ use crate::retry::retry;
 use crate::secrets::find_secret;
 use crate::words::{key_words, words};
 use crate::{
-    Draft, Embedder, Embedding, Error, Member, Membership, Record, RecordId, RecordPosition,
-    Result, Role, SearchHit, SearchIndex, Storage, User, UserId, Workspace, WorkspaceAccess,
-    WorkspaceId,
+    Draft, Embedder, Embedding, Error, Member, Membership, PhotoFiles, PlaceId, Record, RecordId,
+    RecordPosition, Result, Role, SearchHit, SearchIndex, Stock, Storage, User, UserId, WordMatch,
+    Workspace, WorkspaceAccess, WorkspaceId,
 };
 
 const FIRST_WORKSPACE: &str = "Personal";
 const MAX_NAME_CHARS: usize = 64;
 /// About as much as the embedding model can read.
 const MAX_TEXT_CHARS: usize = 6_000;
+const MAX_COUNT: u32 = 1_000_000;
+const MAX_STOCK: usize = 50;
+const MAX_PHOTOS: usize = 10;
 const REFRESH_BATCH: u32 = 64;
 
 /// Everything Tesseract can do, for the command line, the API and the MCP server.
@@ -24,11 +28,16 @@ const REFRESH_BATCH: u32 = 64;
 pub struct Tesseract {
     pub(crate) storage: Arc<dyn Storage>,
     embedder: Arc<dyn Embedder>,
+    pub(crate) photos: Arc<dyn PhotoFiles>,
 }
 
 impl Tesseract {
-    pub fn new(storage: Arc<dyn Storage>, embedder: Arc<dyn Embedder>) -> Self {
-        Self { storage, embedder }
+    pub fn new(
+        storage: Arc<dyn Storage>,
+        embedder: Arc<dyn Embedder>,
+        photos: Arc<dyn PhotoFiles>,
+    ) -> Self {
+        Self { storage, embedder, photos }
     }
 
     /// Fails if the database cannot be reached.
@@ -125,6 +134,8 @@ impl Tesseract {
             id,
             text: draft.text,
             context: draft.context,
+            stock: draft.stock,
+            photos: draft.photos,
             created_at: now,
             updated_at: now,
         };
@@ -153,6 +164,8 @@ impl Tesseract {
         let record = Record {
             text: draft.text,
             context: draft.context,
+            stock: draft.stock,
+            photos: draft.photos,
             updated_at: now(),
             ..self.record(access, id).await?
         };
@@ -175,14 +188,24 @@ impl Tesseract {
         found.pop().ok_or(Error::NotFound("record"))
     }
 
-    /// Newest first, starting after the given position.
+    /// Newest first, starting after the given position. With a place, only the items in it and in
+    /// the places inside it.
     pub async fn recent(
         &self,
         access: &WorkspaceAccess,
+        place: Option<PlaceId>,
         after: Option<RecordPosition>,
         limit: u32,
     ) -> Result<Vec<Record>> {
-        self.storage.recent_records(access.id(), after, limit).await
+        let places = match place {
+            Some(place) => {
+                let places = self.places(access).await?;
+                places.get(place).ok_or(Error::NotFound("place"))?;
+                Some(places.within(place))
+            }
+            None => None,
+        };
+        self.storage.recent_records(access.id(), places.as_deref(), after, limit).await
     }
 
     /// Best first. There is always a best one, even if nothing answers the question.
@@ -197,9 +220,10 @@ impl Tesseract {
         let similarities = self.storage.similarities(access.id(), self.embedding(&vector)).await?;
         let words = key_words(question);
         let matches = self.storage.word_matches(access.id(), &words).await?;
+        let place_matches = self.place_matches(access, &words).await?;
         let record_count = self.storage.count_records(access.id()).await?;
 
-        let mut best = rank(&similarities, &words, &matches, record_count);
+        let mut best = rank(&similarities, &words, &matches, &place_matches, record_count);
         best.truncate(limit);
 
         let ids: Vec<RecordId> = best.iter().map(|(id, _)| *id).collect();
@@ -211,6 +235,35 @@ impl Tesseract {
             .filter_map(|(id, score)| {
                 let record = records.remove(&id)?;
                 Some(SearchHit { record, score })
+            })
+            .collect())
+    }
+
+    /// The items in places whose names, or those of the places around them, contain the words.
+    ///
+    /// Looked up while searching, so that renaming or moving a place changes no records.
+    async fn place_matches(
+        &self,
+        access: &WorkspaceAccess,
+        key_words: &[String],
+    ) -> Result<Vec<WordMatch>> {
+        let places = self.places(access).await?;
+        let mut words_by_place = HashMap::new();
+        for place in places.iter() {
+            let mut found = words(&places.path(place.id).join(" "));
+            found.retain(|word| key_words.contains(word));
+            if !found.is_empty() {
+                words_by_place.insert(place.id, found);
+            }
+        }
+        let ids = Vec::from_iter(words_by_place.keys().copied());
+        let items = self.storage.records_in_places(access.id(), &ids).await?;
+        Ok(items
+            .into_iter()
+            .flat_map(|(place, record)| {
+                words_by_place[&place]
+                    .iter()
+                    .map(move |word| WordMatch { word: word.clone(), record })
             })
             .collect())
     }
@@ -273,10 +326,11 @@ pub(crate) fn valid_name(name: &str) -> Result<String> {
     }
 }
 
-fn valid_draft(draft: Draft) -> Result<Draft> {
+fn valid_draft(mut draft: Draft) -> Result<Draft> {
     let text = valid_text(&draft.text, "the text is empty")?.to_owned();
     let context = draft
         .context
+        .take()
         .map(|context| context.trim().to_owned())
         .filter(|context| !context.is_empty());
 
@@ -293,7 +347,28 @@ fn valid_draft(draft: Draft) -> Result<Draft> {
             return Err(Error::ContainsSecret(kind));
         }
     }
-    Ok(Draft { text, context })
+    check_stock(&draft.stock)?;
+    if draft.photos.len() > MAX_PHOTOS || has_duplicates(&draft.photos) {
+        return Err(Error::Invalid("there are more than 10 photos, or one is there twice"));
+    }
+    Ok(Draft { text, context, ..draft })
+}
+
+fn check_stock(stock: &[Stock]) -> Result<()> {
+    if stock.iter().any(|stock| stock.count > MAX_COUNT) {
+        Err(Error::Invalid("the count is higher than 1,000,000"))
+    } else if stock.len() > MAX_STOCK {
+        Err(Error::Invalid("the item is in more than 50 places"))
+    } else if has_duplicates(&Vec::from_iter(stock.iter().map(|stock| stock.place))) {
+        Err(Error::Invalid("the same place is there twice"))
+    } else {
+        Ok(())
+    }
+}
+
+fn has_duplicates<T: Eq + Hash>(values: &[T]) -> bool {
+    let mut seen = HashSet::new();
+    !values.iter().all(|value| seen.insert(value))
 }
 
 fn valid_text<'a>(text: &'a str, if_empty: &'static str) -> Result<&'a str> {

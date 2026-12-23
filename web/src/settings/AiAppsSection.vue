@@ -16,7 +16,7 @@ const query = useAccessTokens()
 const remove = useDeleteAccessToken()
 
 function describe({ website, workspace_name, read_only, last_used_at }: AccessToken) {
-  const access = read_only ? "can search" : "can search and save"
+  const access = read_only ? "can search" : "can search, save and move items"
   const use = last_used_at ? `last used ${formatDay(last_used_at)}` : "not used yet"
   return [website, workspace_name, access, use].filter(Boolean).join(", ")
 }
@@ -25,8 +25,8 @@ function describe({ website, workspace_name, read_only, last_used_at }: AccessTo
 <template>
   <PageSection title="AI apps">
     <p class="text-sm text-muted">
-      Let Claude and other AI apps use the notes of one workspace. What they find is sent to the
-      company that runs the app.
+      Let Claude and other AI apps use the notes and items of one workspace. What they find is sent
+      to the company that runs the app.
     </p>
     <ul v-if="query.data.value">
       <ListRow
@@ -37,7 +37,7 @@ function describe({ website, workspace_name, read_only, last_used_at }: AccessTo
       >
         <ConfirmButton
           label="Remove"
-          :question="`Remove ${token.name}? It can no longer use your notes.`"
+          :question="`Remove ${token.name}? It can no longer use your notes and items.`"
           :pending="remove.isPending.value"
           @confirm="remove.mutate(token.id)"
         />

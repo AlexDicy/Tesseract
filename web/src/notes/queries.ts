@@ -10,18 +10,19 @@ import { computed, type Ref } from "vue"
 import { api, dataOf, deleted } from "@/api/client"
 import type { Note } from "@/api/types"
 
-import { type Draft, useDraft } from "./drafts"
+import { type Draft, type Fields, isSaved, useDraft } from "./drafts"
 
 const notesKey = (workspaceId: string) => ["workspaces", workspaceId, "notes"]
 const noteKey = (workspaceId: string, noteId: string) => [...notesKey(workspaceId), "one", noteId]
 
-export function useRecentNotes(workspaceId: string) {
+/** With a place, only the items in it. */
+export function useRecentNotes(workspaceId: string, placeId?: string) {
   return useInfiniteQuery({
-    queryKey: [...notesKey(workspaceId), "recent"],
+    queryKey: [...notesKey(workspaceId), "recent", placeId],
     queryFn: ({ pageParam: after }) =>
       dataOf(
         api.GET("/api/workspaces/{workspace_id}/records", {
-          params: { path: { workspace_id: workspaceId }, query: { after } },
+          params: { path: { workspace_id: workspaceId }, query: { after, place_id: placeId } },
         }),
       ),
     initialPageParam: undefined as string | undefined,
@@ -59,55 +60,60 @@ export function useNote(workspaceId: string, noteId: string) {
   })
 }
 
+/** What to save, with its id. */
+interface Change extends Fields {
+  id: string
+}
+
 export function useCreateNote(workspaceId: string, draft: Ref<Draft | undefined>) {
-  return useSaveNote(workspaceId, draft, async ({ id, text, context }) => {
+  return useSaveNote(workspaceId, draft, async (change) => {
     const saved = await dataOf(
       api.POST("/api/workspaces/{workspace_id}/records", {
         params: { path: { workspace_id: workspaceId } },
-        body: { id, text, context },
+        body: { id: change.id, ...bodyOf(change) },
       }),
     )
     // An earlier attempt may have worked without an answer, and the text was changed since.
-    return isSaved(saved, { text, context })
-      ? saved
-      : updateNote(workspaceId, { id, text, context })
+    return isSaved(saved, change) ? saved : updateNote(workspaceId, change)
   })
 }
 
 export function useUpdateNote(workspaceId: string, draft: Ref<Draft | undefined>) {
-  return useSaveNote(workspaceId, draft, (changed) => updateNote(workspaceId, changed))
+  return useSaveNote(workspaceId, draft, (change) => updateNote(workspaceId, change))
 }
 
 function useSaveNote(
   workspaceId: string,
   draft: Ref<Draft | undefined>,
-  save: (draft: Draft) => Promise<Note>,
+  save: (change: Change) => Promise<Note>,
 ) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: save,
     onSuccess(note) {
       // Someone may have left the page and typed more in the meantime.
-      if (draft.value && isSaved(note, draft.value)) draft.value = undefined
+      if (draft.value && isSaved(note, draft.value.fields)) draft.value = undefined
       void queryClient.invalidateQueries({ queryKey: notesKey(workspaceId) })
       queryClient.setQueryData(noteKey(workspaceId, note.id), note)
     },
   })
 }
 
-function updateNote(workspaceId: string, { id, text, context }: Draft) {
+function updateNote(workspaceId: string, change: Change) {
   return dataOf(
     api.PUT("/api/workspaces/{workspace_id}/records/{record_id}", {
-      params: { path: { workspace_id: workspaceId, record_id: id } },
-      body: { text, context },
+      params: { path: { workspace_id: workspaceId, record_id: change.id } },
+      body: bodyOf(change),
     }),
   )
 }
 
-/** The server removes spaces around the text. */
-function isSaved(note: Note, { text, context }: Pick<Draft, "text" | "context">): boolean {
-  return note.text === text.trim() && (note.context ?? "") === context.trim()
-}
+const bodyOf = ({ text, context, stock, photoIds }: Fields) => ({
+  text,
+  context,
+  stock,
+  photo_ids: photoIds,
+})
 
 export function useDeleteNote(workspaceId: string) {
   const queryClient = useQueryClient()

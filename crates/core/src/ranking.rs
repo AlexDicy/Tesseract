@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::{RecordId, Similarity, WordMatch};
 
@@ -6,34 +6,52 @@ use crate::{RecordId, Similarity, WordMatch};
 ///
 /// Small on purpose: words only settle close calls. A larger bonus gave worse results.
 const WORD_BONUS: f32 = 0.1;
+/// What an item gains if the names of its place contain every key word of the question.
+///
+/// Larger, because nothing else says where an item is: vectors leave places out, so that they
+/// can be renamed.
+const PLACE_BONUS: f32 = 0.3;
 
 /// Orders records from best to worst.
 pub fn rank(
     similarities: &[Similarity],
     words: &[String],
     matches: &[WordMatch],
+    place_matches: &[WordMatch],
     record_count: u64,
 ) -> Vec<(RecordId, f32)> {
     let mut scores: HashMap<RecordId, f32> =
         similarities.iter().map(|s| (s.record, s.value)).collect();
 
-    let mut records_by_word: HashMap<&str, Vec<RecordId>> =
-        words.iter().map(|word| (word.as_str(), Vec::new())).collect();
-    for WordMatch { word, record } in matches {
-        records_by_word.entry(word).or_default().push(*record);
-    }
-    let weight = |records: &[RecordId]| rarity(records.len(), record_count);
-    let total: f32 = records_by_word.values().map(|records| weight(records)).sum();
-    for records in records_by_word.values() {
-        for record in records {
-            *scores.entry(*record).or_default() += WORD_BONUS * weight(records) / total;
-        }
-    }
+    add_bonus(&mut scores, WORD_BONUS, words, matches, record_count);
+    add_bonus(&mut scores, PLACE_BONUS, words, place_matches, record_count);
 
     let mut ranked: Vec<_> = scores.into_iter().collect();
     // Newest first among equals.
     ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.0.cmp(&a.0)));
     ranked
+}
+
+/// A match counts once, however often it is there.
+fn add_bonus(
+    scores: &mut HashMap<RecordId, f32>,
+    bonus: f32,
+    words: &[String],
+    matches: &[WordMatch],
+    record_count: u64,
+) {
+    let mut records_by_word: HashMap<&str, HashSet<RecordId>> =
+        words.iter().map(|word| (word.as_str(), HashSet::new())).collect();
+    for WordMatch { word, record } in matches {
+        records_by_word.entry(word).or_default().insert(*record);
+    }
+    let weight = |records: &HashSet<RecordId>| rarity(records.len(), record_count);
+    let total: f32 = records_by_word.values().map(weight).sum();
+    for records in records_by_word.values() {
+        for record in records {
+            *scores.entry(*record).or_default() += bonus * weight(records) / total;
+        }
+    }
 }
 
 /// Always above 0, and larger the fewer records contain the word.
@@ -60,7 +78,7 @@ mod tests {
     ) -> Vec<RecordId> {
         let words = ["saw", "4711"].map(str::to_owned);
         let matches = matches.map(|(word, record)| WordMatch { word: word.to_owned(), record });
-        rank(similarities, &words, &matches, 100).into_iter().map(|(id, _)| id).collect()
+        rank(similarities, &words, &matches, &[], 100).into_iter().map(|(id, _)| id).collect()
     }
 
     #[test]

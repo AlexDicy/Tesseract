@@ -15,6 +15,11 @@ HTMLDialogElement.prototype.close = function () {
   this.open = false
 }
 
+// Nor does it show files.
+URL.createObjectURL = () => "blob:preview"
+URL.revokeObjectURL = () => undefined
+window.scrollTo = () => undefined
+
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }))
 afterEach(() => {
   cleanup()

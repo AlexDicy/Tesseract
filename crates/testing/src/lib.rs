@@ -6,9 +6,13 @@ use async_trait::async_trait;
 use sqlx::{AssertSqlSafe, PgPool};
 use tempfile::TempDir;
 use tesseract_core::{Embedder, Result, Storage, Tesseract};
+use tesseract_photos::PhotoFolder;
 use tesseract_storage::{PostgresStorage, SqliteStorage};
 use url::Url;
 use uuid::Uuid;
+
+/// The smallest possible photo.
+pub const PHOTO: &[u8] = include_bytes!("photo.png");
 
 /// Finds everything equally similar, so that only words make a difference.
 pub struct SameForAll {
@@ -30,15 +34,21 @@ impl Embedder for SameForAll {
     }
 }
 
-/// An empty database, removed after the test.
-pub enum TestDatabase {
-    Sqlite(TempDir),
-    Postgres { server: PgPool, name: String },
+/// An empty database and photo folder, removed after the test.
+pub struct TestDatabase {
+    directory: TempDir,
+    /// Instead of SQLite in the directory.
+    postgres: Option<PostgresDatabase>,
+}
+
+struct PostgresDatabase {
+    server: PgPool,
+    name: String,
 }
 
 impl TestDatabase {
     pub fn sqlite() -> Self {
-        Self::Sqlite(tempfile::tempdir().unwrap())
+        Self { directory: tempfile::tempdir().unwrap(), postgres: None }
     }
 
     pub async fn postgres() -> Self {
@@ -46,20 +56,22 @@ impl TestDatabase {
         let name = format!("test_{}", Uuid::now_v7().simple());
         let create = AssertSqlSafe(format!("CREATE DATABASE {name}"));
         sqlx::query(create).execute(&server).await.unwrap();
-        Self::Postgres { server, name }
+        Self { postgres: Some(PostgresDatabase { server, name }), ..Self::sqlite() }
     }
 
     pub async fn open(&self, model: &'static str) -> Tesseract {
-        Tesseract::new(self.storage().await, Arc::new(SameForAll { model }))
+        let photos = PhotoFolder::new(self.directory.path().join("photos"));
+        Tesseract::new(self.storage().await, Arc::new(SameForAll { model }), Arc::new(photos))
     }
 
     pub async fn storage(&self) -> Arc<dyn Storage> {
-        match self {
-            Self::Sqlite(directory) => {
-                let path = directory.path().join("test.db");
-                Arc::new(SqliteStorage::open(&path, directory.path()).await.unwrap())
+        match &self.postgres {
+            None => {
+                let directory = self.directory.path();
+                let storage = SqliteStorage::open(&directory.join("test.db"), directory).await;
+                Arc::new(storage.unwrap())
             }
-            Self::Postgres { name, .. } => {
+            Some(PostgresDatabase { name, .. }) => {
                 let mut url = Url::parse(&postgres_url()).unwrap();
                 url.set_path(name);
                 Arc::new(PostgresStorage::connect(url.as_str()).await.unwrap())
@@ -68,7 +80,7 @@ impl TestDatabase {
     }
 
     pub async fn remove(self) {
-        if let Self::Postgres { server, name } = self {
+        if let Some(PostgresDatabase { server, name }) = self.postgres {
             let drop = AssertSqlSafe(format!("DROP DATABASE {name} WITH (FORCE)"));
             sqlx::query(drop).execute(&server).await.unwrap();
         }

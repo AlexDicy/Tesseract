@@ -18,10 +18,12 @@ How to use the REST API, for the web page and other programs. [openapi.json](ope
 | `not_allowed` | 403 | The person's role in the workspace does not allow this |
 | `not_found` | 404 | It does not exist, or this person may not know that it does |
 | `already_exists` | 409 | The id or account belongs to something else |
+| `place_not_empty` | 409 | Move or delete what is in the place first |
+| `unsupported_photo` | 415 | Ask for a JPEG, PNG or WebP file |
 | `unavailable` | 503 | Try again shortly |
 | `internal` | 500 | A fault in Tesseract. The cause is in its log |
 
-**Saving can be repeated.** The caller chooses the id of a new record or workspace, a UUID of version 7. If the answer to a save gets lost, send it again with the same id: you get the record that is already there. A repeated deletion answers `not_found`, which means that it worked. No request takes longer than 45 seconds, and most take well under one. Only a very long note takes several.
+**Saving can be repeated.** The caller chooses the id of a new record, place, photo or workspace, a UUID of version 7. If the answer to a save gets lost, send it again with the same id: you get the record that is already there. A repeated deletion answers `not_found`, which means that it worked. No request takes longer than 45 seconds, and most take well under one. Only a very long note takes several.
 
 ## Addresses that the server opens
 
@@ -81,11 +83,36 @@ const { records } = await post(`${workspace}/search`, { question: "How do I reac
 
 - **Searching** returns the best record first. There is always a best one, even if nothing answers the question, so show results as suggestions.
 - **Listing** returns the newest records first, in pages. Pass `next` as `after` to get the next page.
-- **Changing** a record replaces its text and context. Leaving out the context removes it.
+- **Changing** a record replaces everything in it. Leaving out the context, `stock` or `photo_ids` removes them.
+- **An item** is a record with `stock`, which says how many there are in each place: `[{ count: 3, place_id }]`. The place is null if it is unknown.
+
+## Places
+
+A place is inside another one, or outermost, such as a house. `GET` on `/places` returns all of them as a flat list, in which `parent_id` makes the tree. `?place_id=` on the list of records shows the items in a place and in everything inside it.
+
+An outermost place can have a location. The API never returns it, only `has_location`. Send where the person is to `/place-at-location` to get the known place there, or null.
+
+## Photos
+
+A photo is uploaded in parts, so that a lost connection costs little:
+
+```js
+const id = uuidv7()
+let { received } = await post(`${workspace}/photos`, { id })
+while (received < file.size) {
+  const part = file.slice(received, received + 512 * 1024)
+  ;({ received } = await put(`${workspace}/photos/${id}/content?offset=${received}`, part))
+}
+const { place_id } = await post(`${workspace}/photos/${id}/finish`, { sha256 })
+```
+
+After a failure, start again from the second line with the same id: it says how much has arrived. Then put the id into the `photo_ids` of one record. `place_id` is the known place where the photo was taken, if the photo says so. `GET` on `/photos/{photo_id}?size=small` or `large` returns a JPEG for an `<img>`.
+
+A photo that no record uses is deleted a week after its upload.
 
 ## Access for AI apps
 
-An access token lets an app use the [MCP](https://modelcontextprotocol.io) server at `/mcp`, which has the tools `search` and `save_note`. It is for one person and one workspace, and does not work for the REST API. An app can ask for one, or a person creates one.
+An access token lets an app use the [MCP](https://modelcontextprotocol.io) server at `/mcp`, which has the tools `search`, `save_note`, `save_item`, `update_stock` and `list_places`. It is for one person and one workspace, and does not work for the REST API. An app can ask for one, or a person creates one.
 
 **An app asks with OAuth,** as [MCP describes it](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization). It finds the addresses it needs through the 401 answer of `/mcp`.
 

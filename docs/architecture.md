@@ -1,6 +1,6 @@
 # Architecture
 
-Status: steps 1 to 6 of [the plan](#plan) are built. Last changed on 23 December 2026.
+Status: steps 1 to 7 of [the plan](#plan) are built. Last changed on 23 December 2026.
 
 ## Summary
 
@@ -68,16 +68,16 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 | `access_tokens` | The AI apps that may use a workspace |
 | `workspaces` | Separate collections, each with its own records, places and photos |
 | `memberships` | Who can use which workspace, as owner, editor or reader |
-| `records` | Every entry: its kind (`note` or `item`), the user's text, its context, language and dates |
+| `records` | Every note and item: the text or name, its context and dates |
 | `places` | Places inside places, such as a house > storage room > first shelf on the right. A house can have coordinates |
-| `stock` | How many of an item are in each place |
-| `photos` | File name, checksum, and the record it belongs to |
+| `stock` | How many of an item are in each place. A record with stock is an item |
+| `photos` | The record that a photo belongs to, and whether its upload has finished. The photo itself is in a folder |
 | `record_words` | The distinct words of each record, for exact matches |
 | `embeddings` | The vector, plus the model and version that made it |
-| `jobs` | Work still to do in the background, such as describing a photo, with its attempts and last error |
+| `jobs` | Later: work still to do in the background, such as describing a photo, with its attempts and last error |
 
-- **Context** is one optional free-text field on any record. For a tool, the draft says what it is used for. For a note, it can hold a few words you might search with later. It is marked as drafted or written by you, and it never changes your original text.
-- **Counts are stored per place.** "You have 3" can then become "2 on the first shelf on the right, 1 in the garage".
+- **Context** is one optional free-text field on any record. For a tool, the draft says what it is used for. For a note, it can hold a few words you might search with later. It never changes your original text. Once photos can be described, it will be marked as drafted or written by you.
+- **Counts are stored per place.** "You have 3" can then become "2 on the first shelf on the right, 1 in the garage". The place may be unknown, and the count may be 0.
 - **Each vector records its model,** because vectors of different models cannot be compared.
 
 ## Users and workspaces
@@ -107,13 +107,15 @@ Sessions are kept in the database, end after 90 days without use, and can be end
 
 > You have one, but not here: it is in the garage of the other house.
 
-When you save something, the web page can ask the browser for your location and suggest the nearest known house. You then pick the room and shelf. If no known house is near, it offers to add one. Choosing the house by hand always works too.
+When you add a house, you can say that you are there now. From then on, the web page asks the browser for your location when you add an item, and suggests the known house within a kilometre. You then pick the room and shelf, or add new ones. Choosing the house by hand always works too.
 
-**Why the browser and not the photo?** Phones often remove the location from a photo before a web page receives it. Android's [photo picker strips it](https://www.androidauthority.com/android-photo-picker-location-3683074/), and iPhones leave it out unless you [choose to include it](https://bugs.webkit.org/show_bug.cgi?id=257534) when picking the photo. If a photo does contain a location, Tesseract uses it as the suggestion.
+A place can be renamed, or moved with everything in it, such as a toolbox that goes to another room. It can only be removed when it is empty.
+
+**Why the browser and not the photo?** Phones often remove the location from a photo before a web page receives it. Android's [photo picker strips it](https://www.androidauthority.com/android-photo-picker-location-3683074/), and iPhones leave it out unless you [choose to include it](https://bugs.webkit.org/show_bug.cgi?id=257534) when picking the photo. If a photo does contain a location, Tesseract suggests the house at that location instead.
 
 **This needs HTTPS.** Browsers [only share a location with a secure page](https://developer.chrome.com/blog/geolocation-on-secure-contexts-only). Without it, you choose the house by hand.
 
-**Coordinates are private.** They are rounded to about 100 metres and stay in the database. They are removed from any copy of a photo that is shared or sent to a cloud service, and are never included in MCP results; those only give the place's name.
+**Coordinates are private.** They are rounded to about 100 metres and stay in the database: the API only says whether a place has them, and MCP results only give its name. The original photo keeps its location in the photo folder. The copies that people see have none, and neither will one that is sent to a cloud service.
 
 ## Saving
 
@@ -122,18 +124,21 @@ When you save something, the web page can ask the browser for your location and 
 **An item from a photo** takes a confirmation step:
 
 1. You upload the photo, and the page suggests the house.
-2. The photo describer drafts a name, context and count.
-3. Tesseract looks for similar items: "You already have a claw hammer. Is this another one?"
+2. Step 8: the photo describer drafts a name, context and count.
+3. Step 8: Tesseract looks for similar items: "You already have a claw hammer. Is this another one?"
 4. You correct the draft, choose the place and save.
 
 The confirmation matters because a model can misread a photo, and a wrong count or name would be trusted later. Without a photo describer, you type the name and context yourself and everything else works the same.
+
+**A photo** is kept exactly as it was uploaded, next to two smaller copies for the page, which are upright and contain nothing but the picture. JPEG, PNG and WebP work, up to 40 MB. A photo that belongs to no record is deleted a week after its upload, so a photo that you remove may stay on the disk until then.
 
 ## Searching
 
 1. Calculate the vector of the question.
 2. Score every record in the workspace by closeness in meaning.
 3. Add a small bonus for matching words, ignoring case, accents and filler words. Rare words, such as a brand or serial number, count more.
-4. Return the best results with their place, count and photo.
+4. Add a larger bonus to items if the names of their places match. The vectors leave places out, so renaming or moving a place takes effect at once. In our tests this found the right item for 10 of 11 questions about a place, and changed nothing for the others.
+5. Return the best results with their place, count and photo.
 
 **"Do I already own this?"** goes one step further, because ranking always returns something, even when you own nothing similar.
 
@@ -156,6 +161,7 @@ Chrome's [built-in Gemini Nano](https://developer.chrome.com/docs/ai/prompt-api)
 | Vectors in PostgreSQL | [pgvector](https://github.com/pgvector/pgvector) | For people who already run it, or want many users |
 | Embeddings | EmbeddingGemma, 4-bit, on [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Runs inside the program, without a GPU |
 | Photo describer | Off, local through Ollama, or Claude | Loaded only when a photo arrives |
+| Photos | [image](https://github.com/image-rs/image) and [kamadak-exif](https://github.com/kamadak/exif-rs) | Decode photos in Rust, which is safer with files from outside than a C library |
 | API | [axum](https://github.com/tokio-rs/axum) | Widely used and small |
 | Sign-in | [webauthn-rs](https://github.com/kanidm/webauthn-rs) for passkeys, [openidconnect](https://github.com/ramosbugs/openidconnect-rs) for providers | Security code we should not write ourselves |
 | API description | [utoipa](https://github.com/juhaku/utoipa) | Generated from the code, so that the web page can rely on it |
@@ -201,17 +207,18 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 | The answer to a save gets lost | The app chooses the record's id, so sending the save again does not add a second record. For AI apps, the id follows from the text | Built |
 | Tesseract restarts while an AI app is connected | The app just continues, because no request depends on an earlier one | Built |
 | The answer to an app's token refresh gets lost | The app repeats the request and gets the same tokens | Built |
-| Tesseract stops during a job | Jobs are rows in the database. A job left unfinished is picked up again | Step 7 |
-| A job keeps failing | It is tried again later, a few times over some hours. Then it is marked as failed, with the reason and a button to try again. Other jobs carry on | Step 7 |
-| A cloud service is slow or down | Every call has a time limit, and the job is tried again later. Saving never waits for it | Step 7 |
-| The phone changes network during an upload | The photo is sent in parts. The page asks which parts arrived and sends the rest | Step 7 |
+| Tesseract stops while it deletes unused photos | The next run, within an hour, continues | Built |
+| Tesseract stops during a job | Jobs are rows in the database. A job left unfinished is picked up again | Step 8 |
+| A job keeps failing | It is tried again later, a few times over some hours. Then it is marked as failed, with the reason and a button to try again. Other jobs carry on | Step 8 |
+| A cloud service is slow or down | Every call has a time limit, and the job is tried again later. Saving never waits for it | Step 8 |
+| The phone changes network during an upload | The photo is sent in parts of 512 KB. The page asks how much arrived and sends the rest. A checksum confirms that the photo is complete | Built |
 
 Jobs may run twice, for example when Tesseract stops just before marking one as done, so each must be safe to repeat.
 
 ## Web page
 
 - **Simple.** The search box comes first, and saving is one step away. It works well on a phone, and the design stays minimal.
-- **Forgiving.** Text you typed is kept in the browser until the server confirms it, so a lost connection or a closed page does not lose a note. Requests that fail for a moment are repeated. Signing out deletes what was not saved.
+- **Forgiving.** Text you typed is kept in the browser until the server confirms it, so a lost connection or a closed page does not lose a note. A photo is only safe once it has arrived, so closing the page during an upload means choosing it again. Requests that fail for a moment are repeated. Signing out deletes what was not saved.
 - **Small components.** Each has one job. Calls to the API and shared state live outside them, in their own modules.
 - **Tests where something can break.** Components are tested by what a user sees and does. Plain markup gets no test.
 - **Part of the program.** The built files are included in the Rust program, so there is still one container to run. The page loads nothing from other websites, and the browser is told to refuse it.
@@ -223,14 +230,14 @@ The reference machine is a home-built NAS with about 6 GB of memory to spare. Th
 | Part | When it uses memory | Size |
 |---|---|---|
 | Command line, with the embedding model | Once a question or note needs the model | 244 MB at its peak, measured |
-| Server | Always | 265 MB, measured. The longest possible note needs about 100 MB more for a moment |
+| Server | Always | 265 MB, measured. The longest possible note needs about 100 MB more for a moment, and a photo with 50 megapixels about 165 MB |
 | Local photo describer, if turned on | Only while describing photos, then unloaded | About 4 GB, estimated from the 3.3 GB download of [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b) |
 
 - **Describing a photo is the only heavy job.** Without a GPU it can take [10 seconds to over a minute](https://docs.photoprism.app/user-guide/ai/ollama-models/) for each photo. It runs in the background, one photo at a time, with a limit on CPU cores, so it does not disturb other services.
 - **A GPU can be turned on.** It would make photo descriptions faster and move their memory use to the card, but costs power. Ollama [supports cards as old as the GTX 10 series](https://docs.ollama.com/gpu).
 - **An SQLite database must be on the NAS's own disks.** Its write-ahead log [does not work over a network share](https://www.sqlite.org/wal.html).
 - **Long notes take longer to save.** A short one takes about 50 ms, one of the maximum length up to 10 seconds on two cores of a cloud machine. Searches wait in the meantime.
-- **Daily backups** are made by the server, which keeps the newest 14. They use the database's own backup command, because copying a live database file can produce a broken copy. This covers SQLite. PostgreSQL has its own tools, and whoever runs it usually has a routine for them.
+- **Daily backups** are made by the server, which keeps the newest 14. They use the database's own backup command, because copying a live database file can produce a broken copy. This covers SQLite. PostgreSQL has its own tools, and whoever runs it usually has a routine for them. Photos are not included either: their files never change, so any backup tool can copy them while Tesseract runs.
 - **A copy before every database update.** A new version updates the tables when it starts. It first copies an SQLite database, and stops if it cannot, so there is always a way back to the version before.
 - **The container has few rights.** It runs without root and can only write to its data and backup folders.
 
@@ -244,7 +251,7 @@ Data retention differs by model. Claude Opus 5.6 is on Anthropic's list of [mode
 
 ## Claude and other AI apps
 
-The MCP server offers a small set of tools: `search` and `save_note` today, and `find_items`, `update_item` and `list_places` with step 7. Deleting stays on the web page, where a person confirms it.
+The MCP server offers a small set of tools: `search`, `save_note`, `save_item`, `update_stock` and `list_places`. An app names a place by its path, such as house, room and shelf, and what does not exist yet is added. It can change how many of an item are where, but not the texts. Deleting and photos stay on the web page.
 
 An app gets access to one workspace of one user. It never may do more than its user, and can be limited to searching. The settings page lists the apps, shows when each was last used, and removes them.
 
@@ -274,9 +281,10 @@ Search results given to Claude are sent to Anthropic as part of the conversation
 
 ```
 crates/
-  core/        Records, workspaces, saving, searching. No HTTP, no SQL.
+  core/        Records, places, workspaces, saving, searching. No HTTP, no SQL.
   storage/     SQLite and PostgreSQL
   models/      Embedding model, later photo describers and judge
+  photos/      The photo folder, and the smaller copies
   server/      REST API, sign-in and MCP server
   cli/         The program: runs the server, or works from the command line
   testing/     Lets the same tests run on both databases
@@ -297,5 +305,5 @@ tests/
 4. ~~**Web page.** Notes and search.~~
 5. ~~**MCP server at home.** Claude can save and search.~~
 6. ~~**Access from outside.** OAuth, for claude.ai and the phone.~~
-7. **Items.** Places, counts and photos, with location suggestions.
-8. **"Do I already own this?"** Including the optional language models.
+7. ~~**Items.** Places, counts and photos, with location suggestions.~~
+8. **"Do I already own this?"** Similar items while saving, and the optional language models, which also describe photos in background jobs.

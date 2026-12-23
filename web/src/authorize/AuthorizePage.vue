@@ -30,8 +30,8 @@ const refuse = (url: string) => location.assign(url)
   <EntrancePage v-else-if="app" :title="`Let ${app.name} use your notes?`">
     <p>
       <strong class="wrap-anywhere">{{ app.website }}</strong> asks for this. It could search your
-      notes and save new ones, but not change or delete any. What it finds is sent to the company
-      that runs it.
+      notes and items, save new ones, and change how many items are where. It can't change texts or
+      delete anything. What it finds is sent to the company that runs it.
     </p>
     <p v-if="app.is_local" class="text-danger">
       This gives access to a program on this computer ({{ app.redirect_host }}). Only allow it if

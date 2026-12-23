@@ -2,6 +2,8 @@ mod access_tokens;
 mod account;
 mod extract;
 mod oauth;
+mod photos;
+mod places;
 mod records;
 mod sign_in;
 mod sign_ins;
@@ -55,7 +57,15 @@ pub fn all() -> OpenApiRouter<App> {
         .routes(routes!(oauth::tokens))
         .routes(routes!(records::list, records::save))
         .routes(routes!(records::read, records::update, records::delete))
-        .routes(routes!(records::search));
+        .routes(routes!(records::search))
+        .routes(routes!(places::list, places::add))
+        .routes(routes!(places::change, places::remove))
+        .routes(routes!(places::set_location, places::forget_location))
+        .routes(routes!(places::at_location))
+        .routes(routes!(photos::start))
+        .routes(routes!(photos::receive))
+        .routes(routes!(photos::finish))
+        .routes(routes!(photos::show));
     complete(router.get_openapi_mut());
     router
 }

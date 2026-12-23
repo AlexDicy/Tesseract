@@ -72,6 +72,36 @@ async fn a_repeated_save_adds_nothing_until_the_note_is_edited() {
 }
 
 #[tokio::test]
+async fn items_are_saved_and_moved_by_the_names_of_places() {
+    let database = TestDatabase::sqlite();
+    let tesseract = database.open("model").await;
+    let user = tesseract.create_user("Ada").await.unwrap();
+    let (mut browser, workspace) = signed_in(&tesseract, &user).await;
+    let mut app = connect(&mut browser, &workspace, false).await;
+
+    let shelf = json!([{ "count": 3, "place": ["House", "Cellar", "Shelf"] }]);
+    let hammer = json!({ "name": "Claw hammer", "context": "Drives nails", "stock": shelf });
+    let saved = app.call("save_item", hammer.clone()).await.unwrap();
+    assert_eq!(app.call("save_item", hammer).await.unwrap(), saved);
+    assert_eq!(saved["stock"], shelf);
+    let places = app.call("list_places", json!({})).await.unwrap();
+    let expected = json!([["House"], ["House", "Cellar"], ["House", "Cellar", "Shelf"]]);
+    assert_eq!(places["places"], expected);
+
+    let split = json!([{ "count": 2, "place": ["house", "cellar"] }, { "count": 1, "place": [] }]);
+    let update = json!({ "item_id": saved["id"], "stock": split });
+    app.call("update_stock", update).await.unwrap();
+    let found = app.call("search", json!({ "question": "hammer" })).await.unwrap();
+    let split = json!([{ "count": 2, "place": ["House", "Cellar"] }, { "count": 1, "place": [] }]);
+    assert_eq!(found["notes"][0]["stock"], split);
+    assert_eq!(found["notes"].as_array().unwrap().len(), 1);
+
+    let note = app.call("save_note", json!({ "text": "Bins go out" })).await.unwrap();
+    let update = json!({ "item_id": note["id"], "stock": shelf });
+    assert!(app.call("update_stock", update).await.is_err());
+}
+
+#[tokio::test]
 async fn a_deleted_token_stops_working() {
     let database = TestDatabase::sqlite();
     let tesseract = database.open("model").await;
@@ -79,7 +109,7 @@ async fn a_deleted_token_stops_working() {
     let (mut browser, workspace) = signed_in(&tesseract, &user).await;
     let mut app = connect(&mut browser, &workspace, false).await;
     let tools = app.request("tools/list", json!({})).await.ok();
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 2);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 5);
 
     let tokens = browser.get("/api/access-tokens").await.ok();
     assert_eq!(tokens[0]["workspace_name"], "Personal");

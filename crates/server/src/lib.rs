@@ -75,7 +75,7 @@ pub fn router(
         .method_not_allowed_fallback(async || ApiError::NotFound)
         .layer(middleware::from_fn(limit_time))
         .layer(middleware::from_fn_with_state(app.clone(), refuse_other_websites))
-        .layer(SetResponseHeaderLayer::overriding(
+        .layer(SetResponseHeaderLayer::if_not_present(
             CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
         ))

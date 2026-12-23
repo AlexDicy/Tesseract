@@ -18,7 +18,7 @@ pub struct Arguments {
 
 #[derive(Args)]
 pub struct Settings {
-    /// Folder for the SQLite database and the model
+    /// Folder for the photos, the SQLite database and the model
     #[arg(long, env = "TESSERACT_DATA_DIR", default_value = "data", global = true)]
     pub data_dir: PathBuf,
     /// Folder for copies of the SQLite database. By default "backups" in the data folder

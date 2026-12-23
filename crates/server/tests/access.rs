@@ -5,7 +5,7 @@ mod common;
 use axum::http::{Method, StatusCode};
 use common::Browser;
 use serde_json::{Value, json};
-use tesseract_core::{Draft, RecordId};
+use tesseract_core::{Draft, PhotoId, RecordId};
 use tesseract_testing::{TestDatabase, test_on_each_database};
 
 test_on_each_database!(everything_else_needs_a_session, other_workspaces_do_not_exist);
@@ -59,7 +59,10 @@ async fn other_workspaces_do_not_exist(database: &TestDatabase) {
     let ben = tesseract.create_user("Ben").await.unwrap();
     let workspace = tesseract.workspaces(&ada).await.unwrap().remove(0).workspace;
     let access = tesseract.open_workspace(&ada, workspace.id).await.unwrap();
-    let draft = Draft { text: "Party on Friday".to_owned(), context: None };
+    let place = tesseract.place_named(&access, &["House".to_owned()]).await.unwrap();
+    let photo = PhotoId::generate();
+    tesseract.start_photo(&access, photo).await.unwrap();
+    let draft = Draft { text: "Party on Friday".to_owned(), ..Draft::default() };
     let record = tesseract.save(&access, RecordId::generate(), draft).await.unwrap();
 
     let browser = Browser::new(&tesseract, None);
@@ -78,6 +81,8 @@ async fn other_workspaces_do_not_exist(database: &TestDatabase) {
         let path = path
             .replace("{workspace_id}", &workspace.id.to_string())
             .replace("{record_id}", &record.id.to_string())
+            .replace("{place_id}", &place.to_string())
+            .replace("{photo_id}", &photo.to_string())
             .replace("{user_name}", "Ben");
         let answer = ben.send(method.clone(), &path, Some(body.clone())).await;
         assert_eq!(answer.status, StatusCode::NOT_FOUND, "{method} {path}");

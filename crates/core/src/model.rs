@@ -37,6 +37,8 @@ id!(RecordId);
 id!(SignInId);
 id!(SessionId);
 id!(AccessTokenId);
+id!(PlaceId);
+id!(PhotoId);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct User {
@@ -70,12 +72,15 @@ pub struct Member {
     pub role: Role,
 }
 
+/// A note, or an item if it has stock.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     pub id: RecordId,
     pub text: String,
     /// Extra words that help to find the record, such as what a tool is used for.
     pub context: Option<String>,
+    pub stock: Vec<Stock>,
+    pub photos: Vec<PhotoId>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }
@@ -84,6 +89,14 @@ impl Record {
     pub fn position(&self) -> RecordPosition {
         RecordPosition { created_at: self.created_at, id: self.id }
     }
+}
+
+/// How many of an item are in one place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stock {
+    pub count: u32,
+    /// Nothing if it is unknown.
+    pub place: Option<PlaceId>,
 }
 
 /// Where a record is in the list of all records. Stays valid when the record is deleted.
@@ -97,6 +110,8 @@ pub struct RecordPosition {
 pub struct Draft {
     pub text: String,
     pub context: Option<String>,
+    pub stock: Vec<Stock>,
+    pub photos: Vec<PhotoId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

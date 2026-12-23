@@ -1291,6 +1291,527 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start to upload a photo, or continue after the connection was lost */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspace_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewPhoto"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UploadProgress"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show a photo
+         * @description These copies do not say where the photo was taken.
+         */
+        get: {
+            parameters: {
+                query: {
+                    size: "small" | "large";
+                };
+                header?: never;
+                path: {
+                    workspace_id: string;
+                    photo_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "image/jpeg": number[];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/photos/{photo_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload the next part of a photo, up to 1 MB
+         * @description A part that starts at the wrong position changes nothing. In any case, continue at the
+         *     position in the answer.
+         */
+        put: {
+            parameters: {
+                query: {
+                    /** @description The position of the part's first byte */
+                    offset: number;
+                };
+                header?: never;
+                path: {
+                    workspace_id: string;
+                    photo_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UploadProgress"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/photos/{photo_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish an upload, after which a record can have the photo
+         * @description Can be repeated. If the checksum is wrong, the upload starts over.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspace_id: string;
+                    photo_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WholePhoto"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinishedPhoto"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/place-at-location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find the known place at a location
+         * @description It is the nearest within a kilometre, and never one inside another place. It is a POST
+         *     request to keep the location out of the logs of proxies.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspace_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Location"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KnownPlace"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all places, in order of their names */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspace_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Place"][];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a place
+         * @description Can be repeated with the same id, which returns the place that is already there. Two places
+         *     next to each other cannot have the same name.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspace_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewPlace"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Place"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/places/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename a place, or move it with everything inside it
+         * @description It forgets its location when it moves into another place.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspace_id: string;
+                    place_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PlaceChange"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Place"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Remove an empty place */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspace_id: string;
+                    place_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/places/{place_id}/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Remember where a place is, so that it can be recognized
+         * @description Only for a place that is not inside another.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspace_id: string;
+                    place_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Location"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Place"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Forget where a place is */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspace_id: string;
+                    place_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Place"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/records": {
         parameters: {
             query?: never;
@@ -1302,6 +1823,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Only the items in this place and in the places inside it */
+                    place_id?: string;
                     /** @description `next` of the previous page */
                     after?: string;
                     /** @description 50 if left out */
@@ -1592,6 +2115,10 @@ export interface components {
         Draft: {
             /** @description Extra words that help to find the record, such as what a tool is used for */
             context?: string | null;
+            /** @description Photos whose upload has finished */
+            photo_ids?: string[];
+            /** @description Makes the record an item. Each place can be there once */
+            stock?: components["schemas"]["Stock"][];
             text: string;
         };
         /** @description The body of every answer that is not a success */
@@ -1601,7 +2128,15 @@ export interface components {
             message: string;
         };
         /** @enum {string} */
-        ErrorCode: "invalid" | "contains_secret" | "not_signed_in" | "passkey_refused" | "attempt_expired" | "not_allowed" | "not_found" | "already_exists" | "unavailable" | "internal";
+        ErrorCode: "invalid" | "contains_secret" | "not_signed_in" | "passkey_refused" | "attempt_expired" | "not_allowed" | "not_found" | "already_exists" | "place_not_empty" | "unsupported_photo" | "unavailable" | "internal";
+        FinishedPhoto: {
+            /**
+             * Format: uuid
+             * @description The known place where the photo was taken, if the photo says where that was. Never one
+             *     inside another place
+             */
+            place_id?: string | null;
+        };
         Invitation: {
             /** Format: date-time */
             expires_at: string;
@@ -1610,6 +2145,20 @@ export interface components {
         InvitationToken: {
             /** @description The part of the invitation link after the `#` */
             token: string;
+        };
+        KnownPlace: {
+            /**
+             * Format: uuid
+             * @description Null if no known place is near
+             */
+            place_id?: string | null;
+        };
+        /** @description Rounded to about 100 metres before it is used */
+        Location: {
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            longitude: number;
         };
         /** @description Someone who can use a workspace */
         Member: {
@@ -1634,6 +2183,21 @@ export interface components {
             credential: Record<string, never>;
             /** @description To tell it apart from others, such as "Phone" */
             name: string;
+        };
+        NewPhoto: {
+            /**
+             * Format: uuid
+             * @description A new UUID, version 7. The same id continues the upload
+             */
+            id: string;
+        };
+        NewPlace: components["schemas"]["PlaceChange"] & {
+            /**
+             * Format: uuid
+             * @description A new UUID, version 7, so that a repeated request does not add a second place
+             */
+            id: string;
+            location?: components["schemas"]["Location"] | null;
         };
         NewRecord: components["schemas"]["Draft"] & {
             /**
@@ -1674,6 +2238,24 @@ export interface components {
             /** @description Send the person here, which brings them back to the app */
             url: string;
         };
+        /** @description A house, a room, a shelf, or anything else that things are in */
+        Place: {
+            /** @description Whether it can be recognized by its location. The coordinates stay on the server */
+            has_location: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: uuid
+             * @description The place that this one is inside
+             */
+            parent_id?: string | null;
+        };
+        PlaceChange: {
+            name: string;
+            /** Format: uuid */
+            parent_id?: string | null;
+        };
         /** @description Where to continue */
         ProviderPage: {
             /** @description Send the browser there */
@@ -1688,6 +2270,7 @@ export interface components {
             /** @description In plain words */
             question: string;
         };
+        /** @description A note, or an item if it has stock */
         Record: {
             /** @description Extra words that help to find the record */
             context?: string | null;
@@ -1695,6 +2278,9 @@ export interface components {
             created_at: string;
             /** Format: uuid */
             id: string;
+            photo_ids: string[];
+            /** @description Empty for a note */
+            stock: components["schemas"]["Stock"][];
             text: string;
             /** Format: date-time */
             updated_at: string;
@@ -1748,6 +2334,19 @@ export interface components {
             /** @description The name of the OpenID Connect provider, if one is set up. Passkeys always work */
             provider?: string | null;
         };
+        /** @description How many of an item are in one place */
+        Stock: {
+            /**
+             * Format: int32
+             * @description 0 if there are none left
+             */
+            count: number;
+            /**
+             * Format: uuid
+             * @description Null if it is unknown
+             */
+            place_id?: string | null;
+        };
         /** @description In the format of OAuth */
         TokenFailure: {
             /** @description `invalid_grant` if the person has to connect the app again */
@@ -1780,11 +2379,22 @@ export interface components {
             /** @description `Bearer` */
             token_type: string;
         };
+        UploadProgress: {
+            /**
+             * Format: int64
+             * @description How many bytes have arrived, which is where the next part must start
+             */
+            received: number;
+        };
         /** @description The person who is signed in */
         User: {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        WholePhoto: {
+            /** @description The SHA-256 checksum of the photo, in base64url without padding */
+            sha256: string;
         };
         /** @description A separate collection of records */
         Workspace: {

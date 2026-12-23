@@ -64,5 +64,5 @@ test("saves the latest text when an earlier attempt had worked without an answer
   await user.type(await textField(), "New text")
   await user.click(saveButton())
   await waitFor(() => expect(path()).toBe("/"))
-  expect(updated).toEqual({ text: "New text", context: "" })
+  expect(updated).toMatchObject({ text: "New text", context: "" })
 })

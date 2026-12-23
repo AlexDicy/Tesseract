@@ -1,14 +1,18 @@
 mod access_tokens;
+mod items;
+mod photos;
+mod places;
 mod sign_in;
 
 use async_trait::async_trait;
 use sqlx::{FromRow, QueryBuilder, Row as _};
 use tesseract_core::{
-    Embedding, Error, Member, Membership, Record, RecordId, RecordPosition, Result, Role,
+    Embedding, Error, Member, Membership, PlaceId, Record, RecordId, RecordPosition, Result, Role,
     SearchIndex, Similarity, Storage, User, UserId, WordMatch, Workspace, WorkspaceId,
 };
 use uuid::Uuid;
 
+use self::items::set_stock_and_photos;
 use super::{Connection, Database, Row, SIMILARITIES, Store, is_temporary, vector_value};
 
 /// Databases limit the number of values in one query.
@@ -132,6 +136,7 @@ impl Storage for Store {
         if result.rows_affected() == 0 {
             return Ok(false);
         }
+        set_stock_and_photos(&mut transaction, workspace, record).await?;
         insert_words(&mut transaction, workspace, record.id, index.words).await?;
         upsert_embedding(&mut transaction, record, index.embedding).await?;
         transaction.commit().await.map_err(failure)?;
@@ -170,6 +175,7 @@ impl Storage for Store {
                 .await
                 .map_err(failure)?;
         }
+        set_stock_and_photos(&mut transaction, workspace, record).await?;
         insert_words(&mut transaction, workspace, record.id, index.words).await?;
         upsert_embedding(&mut transaction, record, index.embedding).await?;
         transaction.commit().await.map_err(failure)?;
@@ -203,12 +209,13 @@ impl Storage for Store {
                 query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
             records.extend(rows.into_iter().map(|row| row.0));
         }
-        Ok(records)
+        self.complete(records).await
     }
 
     async fn recent_records(
         &self,
         workspace: WorkspaceId,
+        places: Option<&[PlaceId]>,
         after: Option<RecordPosition>,
         limit: u32,
     ) -> Result<Vec<Record>> {
@@ -220,10 +227,18 @@ impl Storage for Store {
             query.push(" AND (created_at, id) < (").push_bind(created_at);
             query.push(", ").push_bind(id.0).push(")");
         }
+        if let Some(places) = places {
+            query.push(" AND id IN (SELECT record_id FROM stock WHERE place_id IN (");
+            let mut list = query.separated(", ");
+            for place in places {
+                list.push_bind(place.0);
+            }
+            query.push("))");
+        }
         query.push(" ORDER BY created_at DESC, id DESC LIMIT ").push_bind(i64::from(limit));
         let rows: Vec<RecordRow> =
             query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
-        Ok(rows.into_iter().map(|row| row.0).collect())
+        self.complete(rows.into_iter().map(|row| row.0).collect()).await
     }
 
     async fn count_records(&self, workspace: WorkspaceId) -> Result<u64> {
@@ -292,7 +307,7 @@ impl Storage for Store {
         .fetch_all(&self.pool)
         .await
         .map_err(failure)?;
-        Ok(rows.into_iter().map(|row| row.0).collect())
+        self.complete(rows.into_iter().map(|row| row.0).collect()).await
     }
 
     async fn set_embedding(&self, record: &Record, embedding: Embedding<'_>) -> Result<()> {
@@ -398,6 +413,7 @@ async fn upsert_embedding(
     Ok(())
 }
 
+/// Without stock and photos.
 struct RecordRow(Record);
 
 impl FromRow<'_, Row> for RecordRow {
@@ -406,6 +422,8 @@ impl FromRow<'_, Row> for RecordRow {
             id: RecordId(row.try_get("id")?),
             text: row.try_get("text")?,
             context: row.try_get("context")?,
+            stock: Vec::new(),
+            photos: Vec::new(),
             created_at: row.try_get("created_at")?,
             updated_at: row.try_get("updated_at")?,
         }))

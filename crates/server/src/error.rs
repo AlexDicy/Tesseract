@@ -1,7 +1,7 @@
 use std::error::Error as _;
 
 use axum::Json;
-use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::rejection::{BytesRejection, JsonRejection, PathRejection, QueryRejection};
 use axum::http::StatusCode;
 use axum::http::header::WWW_AUTHENTICATE;
 use axum::response::{IntoResponse, Response};
@@ -58,6 +58,8 @@ pub enum ErrorCode {
     NotAllowed,
     NotFound,
     AlreadyExists,
+    PlaceNotEmpty,
+    UnsupportedPhoto,
     Unavailable,
     Internal,
 }
@@ -83,6 +85,10 @@ impl ApiError {
                 (StatusCode::NOT_FOUND, ErrorCode::NotFound)
             }
             Self::Core(Error::AlreadyExists(_)) => (StatusCode::CONFLICT, ErrorCode::AlreadyExists),
+            Self::Core(Error::PlaceNotEmpty) => (StatusCode::CONFLICT, ErrorCode::PlaceNotEmpty),
+            Self::Core(Error::UnsupportedPhoto) => {
+                (StatusCode::UNSUPPORTED_MEDIA_TYPE, ErrorCode::UnsupportedPhoto)
+            }
             Self::Unavailable | Self::Core(Error::Unavailable(_)) => {
                 (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable)
             }
@@ -118,6 +124,12 @@ impl IntoResponse for ApiError {
             }
             _ => (status, body).into_response(),
         }
+    }
+}
+
+impl From<BytesRejection> for ApiError {
+    fn from(rejection: BytesRejection) -> Self {
+        Self::InvalidRequest(rejection.body_text())
     }
 }
 

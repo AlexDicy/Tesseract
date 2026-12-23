@@ -1,4 +1,4 @@
-use axum::extract::{FromRef, FromRequest, FromRequestParts, Path as AxumPath};
+use axum::extract::{FromRef, FromRequest, FromRequestParts, Path as AxumPath, Request};
 use axum::http::request::Parts;
 use serde::Deserialize;
 use tesseract_core::{WorkspaceAccess, WorkspaceId};
@@ -19,6 +19,17 @@ pub struct Path<T>(pub T);
 #[derive(FromRequestParts)]
 #[from_request(via(axum::extract::Query), rejection(ApiError))]
 pub struct Query<T>(pub T);
+
+/// The body as it is.
+pub struct Bytes(pub axum::body::Bytes);
+
+impl<S: Send + Sync> FromRequest<S> for Bytes {
+    type Rejection = ApiError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self> {
+        Ok(Self(axum::body::Bytes::from_request(request, state).await?))
+    }
+}
 
 /// Requires a session of someone who may use the workspace in the path.
 pub struct InWorkspace(pub WorkspaceAccess);

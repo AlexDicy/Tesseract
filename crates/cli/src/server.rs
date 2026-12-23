@@ -6,11 +6,13 @@ use anyhow::{Context, Result};
 use tesseract_core::Tesseract;
 use tesseract_server::ProviderSettings;
 use tokio::net::TcpListener;
+use tokio::time::sleep;
 use tracing_subscriber::EnvFilter;
 
 use crate::arguments::{ProviderArguments, ServeArguments, Settings};
 use crate::open::{Opened, secret};
 
+const CLEANING_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const HEALTH_TIME_LIMIT: Duration = Duration::from_secs(5);
 
 pub async fn serve(settings: &Settings, arguments: ServeArguments) -> Result<()> {
@@ -26,6 +28,7 @@ pub async fn serve(settings: &Settings, arguments: ServeArguments) -> Result<()>
         tokio::spawn(backups.run());
     }
     tokio::spawn(prepare_search(opened.tesseract.clone()));
+    tokio::spawn(delete_unused_photos(opened.tesseract.clone()));
 
     let listener = TcpListener::bind(arguments.listen)
         .await
@@ -49,6 +52,18 @@ async fn prepare_search(tesseract: Tesseract) {
             let error = anyhow::Error::from(error);
             tracing::error!("search is not ready, and starts with the next request: {error:#}");
         }
+    }
+}
+
+/// Never ends. What fails is tried again with the next run.
+async fn delete_unused_photos(tesseract: Tesseract) {
+    loop {
+        match tesseract.delete_unused_photos().await {
+            Ok(0) => {}
+            Ok(deleted) => tracing::info!(deleted, "deleted unused photos"),
+            Err(error) => tracing::error!(error = ?error, "could not delete unused photos"),
+        }
+        sleep(CLEANING_INTERVAL).await;
     }
 }
 

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use tesseract_core::{Storage, Tesseract, retry};
 use tesseract_models::EmbeddingGemma;
+use tesseract_photos::PhotoFolder;
 use tesseract_storage::{Backups, PostgresStorage, SqliteStorage};
 
 use crate::arguments::{BackupArguments, Settings};
@@ -47,7 +48,9 @@ impl Opened {
             onnx_runtime: settings.onnx_runtime.clone(),
             threads: settings.threads,
         });
-        Ok(Self { tesseract: Tesseract::new(storage, Arc::new(embedder)), sqlite, backup_dir })
+        let photos = PhotoFolder::new(settings.data_dir.join("photos"));
+        let tesseract = Tesseract::new(storage, Arc::new(embedder), Arc::new(photos));
+        Ok(Self { tesseract, sqlite, backup_dir })
     }
 
     /// Nothing for PostgreSQL, which has its own tools for this.

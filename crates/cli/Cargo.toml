@@ -16,6 +16,7 @@ anyhow.workspace = true
 clap.workspace = true
 tesseract-core.workspace = true
 tesseract-models.workspace = true
+tesseract-photos.workspace = true
 tesseract-server.workspace = true
 tesseract-storage.workspace = true
 time.workspace = true

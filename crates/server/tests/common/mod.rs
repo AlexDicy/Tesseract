@@ -86,6 +86,11 @@ impl Browser {
         self.send(Method::PUT, path, Some(body)).await
     }
 
+    pub async fn put_bytes(&mut self, path: &str, bytes: &[u8]) -> Answer {
+        let body = Body::from(bytes.to_vec());
+        self.send_as("application/octet-stream", Method::PUT, path, body).await
+    }
+
     pub async fn delete(&mut self, path: &str) -> Answer {
         self.send(Method::DELETE, path, None).await
     }
@@ -120,8 +125,8 @@ impl Browser {
             self.keep_cookie(cookie.to_str().unwrap());
         }
         let body = body.collect().await.unwrap().to_bytes();
-        let body =
-            if body.is_empty() { Value::Null } else { serde_json::from_slice(&body).unwrap() };
+        let is_json = head.headers.get(CONTENT_TYPE).is_some_and(|kind| kind == "application/json");
+        let body = if is_json { serde_json::from_slice(&body).unwrap() } else { Value::Null };
         Answer { status: head.status, headers: head.headers, body }
     }
 

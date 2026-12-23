@@ -12,6 +12,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Something that the browser refused. The message is for the person. */
+export class LocalError extends Error {}
+
 export async function errorOf(response: Response): Promise<ApiError> {
   const body = (await response.json().catch(() => null)) as Partial<ErrorBody> | null
   if (body?.code) return new ApiError(body.code, body.message)
@@ -38,6 +41,8 @@ const DESCRIPTIONS: Record<ErrorCode, string> = {
   not_allowed: "You aren't allowed to do this.",
   not_found: "This doesn't exist any more.",
   already_exists: "This is already in use.",
+  place_not_empty: "There are still things in this place, or other places. Move them first.",
+  unsupported_photo: "This photo can't be read. Use a JPEG, PNG or WebP file.",
   unavailable: "Tesseract can't answer right now. Try again in a moment.",
   unreachable: "Can't reach Tesseract. Check your connection and try again.",
   internal: "Something went wrong in Tesseract. Try again later.",
@@ -52,6 +57,7 @@ const PASSKEY_DESCRIPTIONS: Record<string, string> = {
 
 export function describeError(error: unknown): string {
   if (error instanceof ApiError) return DESCRIPTIONS[error.code]
+  if (error instanceof LocalError) return error.message
   const description = error instanceof DOMException && PASSKEY_DESCRIPTIONS[error.name]
   return description || "Something went wrong. Try again."
 }

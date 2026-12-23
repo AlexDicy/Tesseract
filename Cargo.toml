@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 tesseract-core = { path = "crates/core" }
 tesseract-models = { path = "crates/models" }
+tesseract-photos = { path = "crates/photos" }
 tesseract-server = { path = "crates/server" }
 tesseract-storage = { path = "crates/storage" }
 tesseract-testing = { path = "crates/testing" }
@@ -24,6 +25,8 @@ base64 = "0.23"
 bip39 = { version = "3", features = ["italian"] }
 clap = { version = "4", features = ["derive", "env"] }
 http-body-util = "0.1"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+kamadak-exif = "0.6"
 openidconnect = { version = "4", default-features = false }
 passkey-authenticator = "0.6"
 passkey-client = "0.6"

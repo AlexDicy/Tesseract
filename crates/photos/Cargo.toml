@@ -1,0 +1,22 @@
+[package]
+name = "tesseract-photos"
+description = "Keeps photos in a folder, with smaller copies for the web page."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+image.workspace = true
+kamadak-exif.workspace = true
+sha2.workspace = true
+tesseract-core.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

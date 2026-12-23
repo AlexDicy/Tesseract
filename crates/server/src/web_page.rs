@@ -18,7 +18,7 @@ const ASSETS: &str = "assets/";
 /// Programs look here for what a server supports. The page would confuse them.
 const WELL_KNOWN: &str = ".well-known/";
 const ONLY_FROM_HERE: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
-    img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; \
+    img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; \
     frame-ancestors 'none'";
 
 /// Everything outside the API.

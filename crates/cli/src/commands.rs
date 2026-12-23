@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, bail};
 use tesseract_core::{
-    Draft, Membership, Record, RecordId, Role, Tesseract, User, WorkspaceAccess, WorkspaceId,
+    Draft, Membership, Places, Record, RecordId, Role, Stock, Tesseract, User, WorkspaceAccess,
+    WorkspaceId,
 };
 use tesseract_server::WebAddress;
 use time::OffsetDateTime;
@@ -26,25 +27,29 @@ pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
         }
         Command::Save { text, context } => {
             let access = workspace(tesseract, &settings).await?;
-            let record =
-                tesseract.save(&access, RecordId::generate(), Draft { text, context }).await?;
+            let record = tesseract.save(&access, RecordId::generate(), note(text, context)).await?;
             println!("Saved {}", record.id);
         }
         Command::Search { question, limit } => {
             let access = workspace(tesseract, &settings).await?;
+            let places = tesseract.places(&access).await?;
             for hit in tesseract.search(&access, &question, limit).await? {
-                print_record(&hit.record);
+                print_record(&hit.record, &places);
             }
         }
         Command::List { limit } => {
             let access = workspace(tesseract, &settings).await?;
-            for record in tesseract.recent(&access, None, limit).await? {
-                print_record(&record);
+            let places = tesseract.places(&access).await?;
+            for record in tesseract.recent(&access, None, None, limit).await? {
+                print_record(&record, &places);
             }
         }
         Command::Edit { id, text, context } => {
             let access = workspace(tesseract, &settings).await?;
-            tesseract.update(&access, id, Draft { text, context }).await?;
+            let record = tesseract.record(&access, id).await?;
+            // Items keep what the command line cannot change.
+            let draft = Draft { text, context, stock: record.stock, photos: record.photos };
+            tesseract.update(&access, id, draft).await?;
             println!("Changed {id}");
         }
         Command::Delete { id } => {
@@ -119,10 +124,18 @@ async fn workspace(tesseract: &Tesseract, settings: &Settings) -> Result<Workspa
     }
 }
 
-fn print_record(record: &Record) {
+fn note(text: String, context: Option<String>) -> Draft {
+    Draft { text, context, ..Draft::default() }
+}
+
+fn print_record(record: &Record, places: &Places) {
     println!("{}  {}  {}", record.id, record.created_at.date(), record.text);
     if let Some(context) = &record.context {
         println!("    {context}");
+    }
+    for Stock { count, place } in &record.stock {
+        let place = place.map_or("unknown place".to_owned(), |id| places.path(id).join(" > "));
+        println!("    {count} in {place}");
     }
 }
 

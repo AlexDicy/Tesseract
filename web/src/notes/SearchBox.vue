@@ -17,7 +17,7 @@ const input = useTemplateRef("input")
       type="search"
       enterkeyhint="search"
       autocomplete="off"
-      aria-label="Search your notes"
+      aria-label="Search your notes and items"
       placeholder="What are you looking for?"
       class="h-14 w-full rounded-xl bg-raised pr-4 pl-12 text-lg placeholder:text-muted"
     />

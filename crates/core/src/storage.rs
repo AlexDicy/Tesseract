@@ -2,9 +2,9 @@ use async_trait::async_trait;
 use time::OffsetDateTime;
 
 use crate::{
-    AccessToken, AccessTokenId, ConnectedApp, Invitation, Member, Membership, Record, RecordId,
-    RecordPosition, Result, Role, Session, SessionId, SignIn, SignInId, TokenHash, User, UserId,
-    Workspace, WorkspaceId,
+    AccessToken, AccessTokenId, ConnectedApp, Invitation, Member, Membership, Photo, PhotoId,
+    Place, PlaceId, Record, RecordId, RecordPosition, Result, Role, Session, SessionId, SignIn,
+    SignInId, TokenHash, User, UserId, Workspace, WorkspaceId,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -36,7 +36,7 @@ pub struct WordMatch {
 
 /// Access checks and ranking belong to the core, so that every database behaves the same.
 #[async_trait]
-pub trait Storage: AccessTokenStorage + SignInStorage {
+pub trait Storage: AccessTokenStorage + PhotoStorage + PlaceStorage + SignInStorage {
     /// Checks that the database answers.
     async fn ping(&self) -> Result<()>;
 
@@ -53,7 +53,8 @@ pub trait Storage: AccessTokenStorage + SignInStorage {
     async fn set_role(&self, workspace: WorkspaceId, user: UserId, role: Role) -> Result<()>;
     async fn remove_member(&self, workspace: WorkspaceId, user: UserId) -> Result<()>;
 
-    /// Returns false, and changes nothing, if the id is taken.
+    /// Returns false, and changes nothing, if the id is taken. Fails if a place or complete photo
+    /// is not in the workspace, or if the photo belongs to another record.
     async fn insert_record(
         &self,
         workspace: WorkspaceId,
@@ -72,10 +73,11 @@ pub trait Storage: AccessTokenStorage + SignInStorage {
     async fn delete_record(&self, workspace: WorkspaceId, record: RecordId) -> Result<bool>;
     /// In any order, without the ids that are not in the workspace.
     async fn records(&self, workspace: WorkspaceId, ids: &[RecordId]) -> Result<Vec<Record>>;
-    /// Newest first, starting after the given position.
+    /// Newest first, starting after the given position. With places, only the items in them.
     async fn recent_records(
         &self,
         workspace: WorkspaceId,
+        places: Option<&[PlaceId]>,
         after: Option<RecordPosition>,
         limit: u32,
     ) -> Result<Vec<Record>>;
@@ -100,6 +102,44 @@ pub trait Storage: AccessTokenStorage + SignInStorage {
     async fn set_embedding(&self, record: &Record, embedding: Embedding<'_>) -> Result<()>;
     /// Deletes the vectors of every model but this one.
     async fn delete_other_embeddings(&self, model: &str) -> Result<()>;
+}
+
+#[async_trait]
+pub trait PlaceStorage: Send + Sync {
+    /// In order of their names.
+    async fn places(&self, workspace: WorkspaceId) -> Result<Vec<Place>>;
+    /// Returns false, and changes nothing, if the id is taken. Fails if there is a place with the
+    /// same name next to it, ignoring case.
+    async fn insert_place(&self, workspace: WorkspaceId, place: &Place) -> Result<bool>;
+    /// Fails like `insert_place`, and if the place would be inside itself. Returns false if there
+    /// is no such place.
+    async fn update_place(&self, workspace: WorkspaceId, place: &Place) -> Result<bool>;
+    /// Fails if something is in it. Returns false if there is no such place.
+    async fn delete_place(&self, workspace: WorkspaceId, id: PlaceId) -> Result<bool>;
+    /// The items that are directly in one of these places, once for each place.
+    async fn records_in_places(
+        &self,
+        workspace: WorkspaceId,
+        places: &[PlaceId],
+    ) -> Result<Vec<(PlaceId, RecordId)>>;
+}
+
+/// The files are in [`PhotoFiles`](crate::PhotoFiles).
+#[async_trait]
+pub trait PhotoStorage: Send + Sync {
+    /// Returns false, and changes nothing, if the id is taken.
+    async fn insert_photo(
+        &self,
+        workspace: WorkspaceId,
+        id: PhotoId,
+        created_at: OffsetDateTime,
+    ) -> Result<bool>;
+    async fn photo(&self, workspace: WorkspaceId, id: PhotoId) -> Result<Option<Photo>>;
+    async fn set_photo_complete(&self, id: PhotoId) -> Result<()>;
+    /// Finds photos from before the given time that belong to no record, and marks them as
+    /// incomplete, so that no record can use them any more.
+    async fn discard_unused_photos(&self, before: OffsetDateTime) -> Result<Vec<PhotoId>>;
+    async fn delete_photo(&self, id: PhotoId) -> Result<()>;
 }
 
 /// Functions that take the current time ignore everything that has expired by then.

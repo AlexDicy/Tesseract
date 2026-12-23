@@ -61,83 +61,103 @@ text = "The lasagna needs two hours in the oven at low heat"
 text = "Backups of the laptop run every night to the NAS in the closet"
 
 [hammer]
-text = "Claw hammer, storage room, first shelf on the right"
+text = "Claw hammer"
+place = ["Storage room", "First shelf on the right"]
 context = "Steel head hand tool with wooden handle. Used for driving and pulling nails, striking, breaking and crushing hard things."
 
 [mallet]
-text = "Rubber mallet, storage room, second shelf"
+text = "Rubber mallet"
+place = ["Storage room", "Second shelf"]
 context = "Soft-faced striking tool. Used for tapping tiles, wood joints and tent pegs without leaving marks."
 
 [phillips]
-text = "Phillips screwdriver, toolbox"
+text = "Phillips screwdriver"
+place = ["Toolbox"]
 context = "Cross-head hand tool. Used for tightening and loosening screws, assembling furniture."
 
 [drill]
-text = "Bosch cordless drill, garage cabinet"
+text = "Bosch cordless drill"
+place = ["Garage cabinet"]
 context = "Battery powered tool. Used for making holes in walls, wood and metal and driving screws."
 
 [tape]
-text = "Tape measure 5 m, toolbox"
+text = "Tape measure 5 m"
+place = ["Toolbox"]
 context = "Retractable ruler. Used for measuring lengths, rooms and furniture."
 
 [level]
-text = "Spirit level, garage wall"
+text = "Spirit level"
+place = ["Garage wall"]
 context = "Long bar with a bubble. Used for checking that shelves and pictures are straight and horizontal."
 
 [pliers]
-text = "Needle nose pliers, toolbox"
+text = "Needle nose pliers"
+place = ["Toolbox"]
 context = "Gripping hand tool. Used for holding, bending and cutting wire and reaching small parts."
 
 [wrench]
-text = "Adjustable wrench, toolbox"
+text = "Adjustable wrench"
+place = ["Toolbox"]
 context = "Gripping tool with movable jaw. Used for turning nuts and bolts and plumbing fittings."
 
 [saw]
-text = "Hand saw, garage wall"
+text = "Hand saw"
+place = ["Garage wall"]
 context = "Toothed blade with handle. Used for cutting wood, planks and branches."
 
 [glue]
-text = "Hot glue gun, craft box"
+text = "Hot glue gun"
+place = ["Craft box"]
 context = "Heated applicator that melts glue sticks. Used for sticking crafts, fabric and plastic together."
 
 [multimeter]
-text = "Multimeter, electronics drawer"
+text = "Multimeter"
+place = ["Electronics drawer"]
 context = "Electrical test instrument. Used for measuring voltage, current and checking if a battery is dead."
 
 [solder]
-text = "Soldering iron, electronics drawer"
+text = "Soldering iron"
+place = ["Electronics drawer"]
 context = "Heated tool that melts tin. Used for joining wires and electronic components."
 
 [ladder]
-text = "Folding ladder, balcony"
+text = "Folding ladder"
+place = ["Balcony"]
 context = "Step ladder. Used for reaching high places, ceilings and changing light bulbs."
 
 [flash]
-text = "Head torch, camping box"
+text = "Head torch"
+place = ["Camping box"]
 context = "Wearable light on a strap. Used for seeing in the dark with free hands."
 
 [pump]
-text = "Bicycle pump, bike corner"
+text = "Bicycle pump"
+place = ["Bike corner"]
 context = "Hand air pump. Used for inflating flat tyres and balls."
 
 [knife]
-text = "Utility knife, craft box"
+text = "Utility knife"
+place = ["Craft box"]
 context = "Retractable blade cutter. Used for opening boxes and cutting cardboard and carpet."
 
 [vac]
-text = "Wet and dry vacuum, garage"
+text = "Wet and dry vacuum"
+place = ["Garage"]
 context = "Workshop vacuum cleaner. Used for sucking up water, dust and debris."
 
 [clamp]
-text = "Wood clamps, garage cabinet"
+text = "Wood clamps"
+place = ["Garage cabinet"]
 context = "Adjustable holding tool. Used for pressing pieces together while glue dries."
 
 [allen]
-text = "Set of Allen keys, toolbox"
+text = "Set of Allen keys"
+place = ["Toolbox"]
 context = "Hexagonal L-shaped keys. Used for hex socket screws and flat-pack furniture."
 
 [stapler]
-text = "Staple gun, craft box"
+text = "Staple gun"
+place = ["Craft box"]
 context = "Spring loaded tool. Used for fixing fabric, upholstery and paper to wood."
 
 [it_int]
@@ -156,13 +176,16 @@ text = "Le ricevute per la dichiarazione dei redditi sono nel raccoglitore rosso
 text = "Il medico ha detto di prendere la vitamina D una volta a settimana"
 
 [it_tent]
-text = "Tenda da campeggio per tre persone, soffitta"
+text = "Tenda da campeggio per tre persone"
+place = ["Soffitta"]
 context = "Riparo portatile. Serve per dormire all'aperto."
 
 [it_iron]
-text = "Ferro da stiro, ripostiglio"
+text = "Ferro da stiro"
+place = ["Ripostiglio"]
 context = "Piccolo elettrodomestico. Serve per togliere le pieghe dai vestiti."
 
 [it_sew]
-text = "Scatola del cucito, armadio in camera"
+text = "Scatola del cucito"
+place = ["Armadio in camera"]
 context = "Aghi e fili. Serve per rammendare e attaccare bottoni."

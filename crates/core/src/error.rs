@@ -21,6 +21,10 @@ pub enum Error {
          note where you keep it instead"
     )]
     ContainsSecret(SecretKind),
+    #[error("there are still things in this place")]
+    PlaceNotEmpty,
+    #[error("photos must be JPEG, PNG or WebP")]
+    UnsupportedPhoto,
     #[error("storage failed")]
     Storage(#[source] Source),
     /// A temporary failure, such as a lost connection. Trying again may work.

@@ -7,7 +7,7 @@ The mind palace: tell it things in plain words, and find them again in plain wor
 
 Tesseract is a Rust program designed to run on a home NAS, with your data staying on it. Several people can use it, each with their own workspaces. Cloud AI services are an option you can switch on, never a requirement.
 
-**Status:** notes and search work on the web page, from the command line, over [the API](docs/api.md) and in Claude. The rest follows the plan in [the architecture](docs/architecture.md).
+**Status:** notes, items with places and photos, and search work on the web page, over [the API](docs/api.md) and in Claude. The command line can save notes and search everything. The rest follows the plan in [the architecture](docs/architecture.md).
 
 ## Install
 
@@ -39,7 +39,7 @@ The last command prints a link that lets the new user in. It works once, for thr
 
 **Signing in with Google** is optional. Create an OAuth client for a web application, allow the redirect address `https://<your domain>/api/sign-in/provider/callback`, and set the client's id and secret in `.env`. Other OpenID Connect providers work too.
 
-**Folders.** Everything is in two Docker volumes, `data` and `backups`. To use folders instead, replace the names in `compose.yaml` with their paths, and set `user:` to their owner. The data folder must be on a local disk, not on a network share.
+**Folders.** Everything is in two Docker volumes, `data` and `backups`. Photos are in the folder `photos` in `data`. To use folders instead, replace the names in `compose.yaml` with their paths, and set `user:` to their owner. The data folder must be on a local disk, not on a network share.
 
 ## Upgrade
 
@@ -54,6 +54,8 @@ Your data stays, and the database is updated when the new version starts. This g
 ## Backups
 
 The server copies the SQLite database once a day and keeps the newest 14 copies. A copy contains everyone's notes, so encrypt it before it leaves the machine. PostgreSQL is not included: back it up with its own tools, also before an upgrade.
+
+**Photos are not included either.** Add the folder `photos` in `data` to your own backups. Its files never change after the upload, so they can be copied at any time. Original photos may say where they were taken.
 
 To restore a copy, which loses everything saved since, put its name in the third line:
 
@@ -71,11 +73,11 @@ Add the address `https://<your domain>/mcp`, then sign in to Tesseract, and choo
 - **claude.ai and the phone app:** open [Connectors](https://claude.ai/customize/connectors) on claude.ai and add a custom connector. If it asks, choose "Sign in now" and "Use Claude's published identity". The phone app then has it too. Claude connects from Anthropic's servers, so your domain must be reachable from the internet over IPv4, without another sign-in in front of it.
 - **Claude Code:** run `claude mcp add --transport http --scope user tesseract https://<your domain>/mcp`, then `claude mcp login tesseract`. This also works if only your own network can reach Tesseract.
 
-Then ask "where did I put the ladder?" or say "remember that the ladder is in the garage".
+Then ask "where did I put the ladder?" or say "remember that I have two ladders in the garage".
 
 Other apps work too if they support MCP. For those that cannot sign in, create an access token under "AI apps" in the settings.
 
-**What an app finds leaves your server.** Claude sends it to Anthropic as part of the conversation, even though everything else runs at home. An app cannot change or delete notes, and removing it in the settings ends its access at once.
+**What an app finds leaves your server.** Claude sends it to Anthropic as part of the conversation, even though everything else runs at home. An app can save notes and items and change how many items are where, unless you only let it search. It cannot change texts, see photos or delete anything, and removing it in the settings ends its access at once.
 
 ## Use it without Docker
 
