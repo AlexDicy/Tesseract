@@ -10,7 +10,7 @@ use common::Browser;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tesseract_core::RecordId;
-use tesseract_testing::{PHOTO, TestDatabase};
+use tesseract_testing::{LABEL, PHOTO, TestDatabase};
 
 /// A browser that is signed in, and the address of its workspace.
 async fn signed_in(database: &TestDatabase) -> (Browser, String) {
@@ -82,6 +82,32 @@ async fn a_photo_arrives_in_parts() {
     assert_eq!(shown.status, StatusCode::OK);
     assert_eq!(shown.headers[CONTENT_TYPE], "image/jpeg");
     assert!(shown.headers[CACHE_CONTROL].to_str().unwrap().contains("immutable"));
+}
+
+#[tokio::test]
+async fn codes_are_listed_until_they_are_removed() {
+    let database = TestDatabase::sqlite();
+    let (mut browser, workspace) = signed_in(&database).await;
+    let photo = new_id();
+    let address = format!("{workspace}/photos/{photo}");
+    browser.post(&format!("{workspace}/photos"), json!({ "id": photo })).await.ok();
+    browser.put_bytes(&format!("{address}/content?offset=0"), LABEL).await.ok();
+    let checksum = BASE64_URL_SAFE_NO_PAD.encode(Sha256::digest(LABEL));
+    browser.post(&format!("{address}/finish"), json!({ "sha256": checksum })).await.ok();
+    let id = new_id();
+    let drill = json!({ "id": id, "text": "Drill", "photo_ids": [photo] });
+    browser.post(&format!("{workspace}/records"), drill).await.ok();
+    database.open("model").await.read_photos().await.unwrap();
+
+    let address = format!("{workspace}/records/{id}/codes");
+    let codes = browser.get(&address).await.ok()["codes"].take();
+    assert_eq!(
+        (&codes[0]["format"], &codes[0]["text"]),
+        (&json!("Code 128"), &json!("SN-4711-AB1234"))
+    );
+    let code = format!("{address}/{}", codes[0]["id"].as_str().unwrap());
+    assert_eq!(browser.delete(&code).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(browser.get(&address).await.ok()["codes"], json!([]));
 }
 
 #[tokio::test]

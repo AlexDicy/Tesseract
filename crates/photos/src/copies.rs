@@ -18,13 +18,7 @@ pub struct Copies {
 }
 
 pub fn make(photo: &[u8]) -> Result<Copies> {
-    let reader = ImageReader::new(Cursor::new(photo)).with_guessed_format();
-    let decoder = reader.map_err(Error::storage)?.into_decoder();
-    let decoder = decoder.map_err(|_| Error::UnsupportedPhoto)?;
-    if decoder.total_bytes() > MAX_MEMORY {
-        return Err(Error::Invalid("the photo has too many pixels"));
-    }
-    let (photo, colours) = decode(decoder).map_err(|_| Error::UnsupportedPhoto)?;
+    let (photo, colours) = decode(photo)?;
     let encode = |photo: &DynamicImage| encode(photo, colours.as_deref()).map_err(Error::storage);
 
     let large = shrink(photo, LARGE_SIDE);
@@ -33,10 +27,20 @@ pub fn make(photo: &[u8]) -> Result<Copies> {
 }
 
 /// The upright photo, and the colour profile that its colours are meant for.
-fn decode(mut decoder: impl ImageDecoder) -> image::ImageResult<(DynamicImage, Option<Vec<u8>>)> {
-    let orientation = decoder.orientation()?;
-    let colours = decoder.icc_profile()?;
-    let mut photo = DynamicImage::from_decoder(decoder)?;
+pub fn decode(photo: &[u8]) -> Result<(DynamicImage, Option<Vec<u8>>)> {
+    let reader = ImageReader::new(Cursor::new(photo)).with_guessed_format();
+    let decoder = reader.map_err(Error::storage)?.into_decoder();
+    let mut decoder = decoder.map_err(|_| Error::UnsupportedPhoto)?;
+    if decoder.total_bytes() > MAX_MEMORY {
+        return Err(Error::Invalid("the photo has too many pixels"));
+    }
+    let mut decode = || {
+        let orientation = decoder.orientation()?;
+        let colours = decoder.icc_profile()?;
+        Ok((orientation, colours))
+    };
+    let (orientation, colours) = decode().map_err(|_: ImageError| Error::UnsupportedPhoto)?;
+    let mut photo = DynamicImage::from_decoder(decoder).map_err(|_| Error::UnsupportedPhoto)?;
     photo.apply_orientation(orientation);
     Ok((photo, colours))
 }

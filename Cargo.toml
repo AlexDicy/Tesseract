@@ -60,6 +60,7 @@ utoipa-axum = "0.3"
 uuid = { version = "1", features = ["serde", "v5", "v7"] }
 webauthn-rs = { version = "0.6", default-features = false, features = ["conditional-ui"] }
 webauthn-rs-proto = { version = "0.6", default-features = false }
+zxing-cpp = { version = "0.5.6", features = ["bundled", "image"] }
 
 # Pinned: both are young, and a new version may change results or file formats.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["api-24", "load-dynamic", "std"] }

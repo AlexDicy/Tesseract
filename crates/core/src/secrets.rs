@@ -43,6 +43,18 @@ static ACCESS_KEYS: LazyLock<RegexSet> = LazyLock::new(|| {
     ])
 });
 
+/// What a code contains that lets whoever scans it into a network, account or device.
+static ACCESS_CODES: LazyLock<RegexSet> = LazyLock::new(|| {
+    patterns(&[
+        r"(?i)^(wifi|dpp):",                             // Wi-Fi
+        r"(?i)^(otpauth|otpauth-migration|fido):",       // sign-in codes and passkeys
+        r"(?i)^(mt|x-hm|lpa):",                          // smart home devices and mobile plans
+        r"(?i)^[a-z][a-z0-9+.-]*://[^/\s:@]*:[^/\s@]*@", // a password in an address
+        r"(?i)[?&#;][\w.-]*(token|passw|pwd|secret|signature|api_?key|jwt|otp)[\w.-]*=",
+        r"(?i)[?&#;](auth|key|pass|pin|psk|sig)=",
+    ])
+});
+
 fn patterns(patterns: &[&str]) -> RegexSet {
     RegexSet::new(patterns).expect("the patterns are valid")
 }
@@ -57,6 +69,11 @@ pub fn find_secret(text: &str) -> Option<SecretKind> {
     } else {
         None
     }
+}
+
+/// For codes in photos, whose meaning the person cannot see. Product codes and addresses pass.
+pub fn gives_access(code: &str) -> bool {
+    ACCESS_CODES.is_match(code)
 }
 
 /// Looks for many words in a row from a BIP 39 list. The lists leave out words like "the" and
@@ -96,6 +113,23 @@ mod tests {
         let italian = "keep this: ".to_owned() + &"abaco ".repeat(12);
         for phrase in [&english, &numbered, &italian] {
             assert_eq!(find_secret(phrase), Some(SecretKind::RecoveryPhrase));
+        }
+    }
+
+    #[test]
+    fn recognises_codes_that_give_access() {
+        for code in [
+            "WIFI:T:WPA;S:Home;P:invented;;",
+            "otpauth://totp/Example:ada?issuer=Example",
+            "MT:ABCDEF0123",
+            "https://ada:invented@example.com/",
+            "https://example.com/login?id=1&access_token=invented",
+            "http://192.0.2.1/setup#pin=1234",
+        ] {
+            assert!(gives_access(code), "{code}");
+        }
+        for code in ["8001916002326", "SN:4711", "https://example.com/manual?model=AB-12&sn=47"] {
+            assert!(!gives_access(code), "{code}");
         }
     }
 

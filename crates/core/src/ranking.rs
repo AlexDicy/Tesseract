@@ -11,6 +11,9 @@ const WORD_BONUS: f32 = 0.1;
 /// Larger, because nothing else says where an item is: vectors leave places out, so that they
 /// can be renamed.
 const PLACE_BONUS: f32 = 0.3;
+/// What a record gains if the question contains one of its codes. More than everything else
+/// together, because a code means exactly one thing.
+const CODE_BONUS: f32 = 2.0;
 
 /// Orders records from best to worst.
 pub fn rank(
@@ -18,6 +21,7 @@ pub fn rank(
     words: &[String],
     matches: &[WordMatch],
     place_matches: &[WordMatch],
+    code_matches: &HashSet<RecordId>,
     record_count: u64,
 ) -> Vec<(RecordId, f32)> {
     let mut scores: HashMap<RecordId, f32> =
@@ -25,6 +29,9 @@ pub fn rank(
 
     add_bonus(&mut scores, WORD_BONUS, words, matches, record_count);
     add_bonus(&mut scores, PLACE_BONUS, words, place_matches, record_count);
+    for record in code_matches {
+        *scores.entry(*record).or_default() += CODE_BONUS;
+    }
 
     let mut ranked: Vec<_> = scores.into_iter().collect();
     // Newest first among equals.
@@ -78,7 +85,8 @@ mod tests {
     ) -> Vec<RecordId> {
         let words = ["saw", "4711"].map(str::to_owned);
         let matches = matches.map(|(word, record)| WordMatch { word: word.to_owned(), record });
-        rank(similarities, &words, &matches, &[], 100).into_iter().map(|(id, _)| id).collect()
+        let ranked = rank(similarities, &words, &matches, &[], &HashSet::new(), 100);
+        ranked.into_iter().map(|(id, _)| id).collect()
     }
 
     #[test]

@@ -20,13 +20,21 @@ const MAX_KEY_WORDS: usize = 32;
 
 /// The distinct words of a text, in lower case and without accents.
 pub fn words(text: &str) -> BTreeSet<String> {
-    let folded: String = text.nfkd().filter(|c| !is_combining_mark(*c)).collect();
-    folded
-        .to_lowercase()
+    simplify(text)
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_owned)
         .collect()
+}
+
+/// Only the letters and digits, in lower case and without accents, because codes are printed and
+/// typed with different spaces and dashes.
+pub fn fold(text: &str) -> String {
+    simplify(text).chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+fn simplify(text: &str) -> String {
+    text.nfkd().filter(|c| !is_combining_mark(*c)).collect::<String>().to_lowercase()
 }
 
 /// The words of a question that say what it is about.

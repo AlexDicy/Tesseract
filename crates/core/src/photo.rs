@@ -4,7 +4,9 @@ use async_trait::async_trait;
 use time::Duration;
 
 use crate::service::now;
-use crate::{Error, Location, PhotoId, PlaceId, Result, Role, Tesseract, WorkspaceAccess};
+use crate::{
+    Error, FoundCode, Location, PhotoId, PlaceId, Result, Role, Tesseract, WorkspaceAccess,
+};
 
 const MAX_BYTES: u64 = 40 * 1024 * 1024;
 /// Someone may still save the note or item that the photo was meant for.
@@ -41,6 +43,8 @@ pub trait PhotoFiles: Send + Sync {
     async fn complete(&self, id: PhotoId, checksum: Checksum) -> Result<()>;
     /// Where the photo was taken, if the camera saved it.
     async fn location(&self, id: PhotoId) -> Result<Option<Location>>;
+    /// Everything that can be read, in any order.
+    async fn codes(&self, id: PhotoId) -> Result<Vec<FoundCode>>;
     /// As JPEG.
     async fn read(&self, id: PhotoId, size: PhotoSize) -> Result<Vec<u8>>;
     /// Does nothing if there is no such photo.
@@ -85,6 +89,7 @@ impl Tesseract {
         if !self.photo(access, id).await?.is_complete {
             self.photos.complete(id, checksum).await?;
             self.storage.set_photo_complete(id).await?;
+            self.photo_arrived.notify_one();
         }
         match self.photos.location(id).await? {
             Some(location) => self.place_at(access, location).await,

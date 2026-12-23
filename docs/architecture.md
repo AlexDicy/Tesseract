@@ -72,7 +72,8 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 | `records` | Every note and item: the text or name, its context and dates, and when it was moved to the trash |
 | `places` | Places inside places, such as a house > storage room > first shelf on the right. A house can have coordinates |
 | `stock` | How many of an item are in each place. A record with stock is an item |
-| `photos` | The record that a photo belongs to, and whether its upload has finished. The photo itself is in a folder |
+| `photos` | The record that a photo belongs to, and whether its upload has finished and its codes were read. The photo itself is in a folder |
+| `photo_codes` | The QR codes, barcodes and the like that were read from a photo |
 | `record_words` | The distinct words of each record, for exact matches |
 | `embeddings` | The vector, plus the model and version that made it |
 | `jobs` | Later: work still to do in the background, such as describing a photo, with its attempts and last error |
@@ -141,6 +142,17 @@ The confirmation matters because a model can misread a photo, and a wrong count 
 
 **A photo** is kept exactly as it was uploaded, next to two smaller copies for the page, which are upright and contain nothing but the picture. JPEG, PNG and WebP work, up to 40 MB. A photo that belongs to no record is deleted a week after its upload, so a photo that you remove may stay on the disk until then.
 
+## Codes in photos
+
+A photo of a label is enough to find the item by its serial number later. QR codes, barcodes, Data Matrix, PDF417 and Aztec codes are read from every photo in the background, shortly after it arrives. Photos from before this feature are read after the upgrade.
+
+- **What was read stays apart** from what the person wrote. It belongs to the photo, so it goes with it when the photo is removed or the item moves. The page of the item lists it, and a code that a person removes does not come back.
+- **Codes that give access are not kept,** because nobody can see what a code contains. This covers Wi-Fi passwords, sign-in codes, addresses with a password or token, setup codes of smart home devices, and what the [check for secrets](#security-and-privacy) finds in a note. Neither are codes that only contain bytes, or more than 500 characters. The photo itself still shows them.
+- **Tesseract's own labels are left out,** because the label on a box says where something is, not what it is.
+- **A crash is not repeated forever.** Each attempt is counted before it starts, and a photo is given up after three.
+
+We compared two libraries on 22 everyday photos with small, bent and crowded codes. [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) read them in 0.8 seconds without a mistake. [rxing](https://github.com/rxing-core/rxing), which is written in Rust, found about as many but took 9 seconds and read two codes that were not there. zxing-cpp is C++, so it only gets the pixels, which Rust code has decoded.
+
 ## Deleting
 
 **A deleted note or item goes to the trash** with its photos, and can be restored for 30 days. After that, the server deletes it for good within an hour. Anyone who can change records in the workspace sees its trash, and can also delete something at once.
@@ -155,7 +167,8 @@ Photos of a record that is gone for good are deleted like other unused ones. The
 2. Score every record in all of your workspaces by closeness in meaning, or in only one if you choose it.
 3. Add a small bonus for matching words, ignoring case, accents and filler words. Rare words, such as a brand or serial number, count more.
 4. Add a larger bonus to items if the names of their places match. The vectors leave places out, so renaming or moving a place takes effect at once. In our tests this found the right item for 10 of 11 questions about a place, and changed nothing for the others.
-5. Return the best results with their place, count and photo.
+5. Put items first if the question contains a [code from their photos](#codes-in-photos), or at least six characters of it with a digit. Spaces and dashes do not matter. Shorter parts, which can also be a year or a size, count like a matching word, unless they are the whole question.
+6. Return the best results with their place, count and photo.
 
 **"Do I already own this?"** compares the name of a new item with the items in all of your workspaces, leaving out notes and the names of places. Among 23 test items, it put the right one first for 17 of 18 names in the same or other words. Across languages it is weaker: for 15 Italian names of mostly English items, the right one was among the first three 11 times.
 
@@ -181,6 +194,7 @@ Chrome's [built-in Gemini Nano](https://developer.chrome.com/docs/ai/prompt-api)
 | Embeddings | EmbeddingGemma, 4-bit, on [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Runs inside the program, without a GPU |
 | Photo describer | Off, local through Ollama, or Claude | Loaded only when a photo arrives |
 | Photos | [image](https://github.com/image-rs/image) and [kamadak-exif](https://github.com/kamadak/exif-rs) | Decode photos in Rust, which is safer with files from outside than a C library |
+| Codes in photos | [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) | [Faster and more reliable](#codes-in-photos) than what exists in Rust |
 | API | [axum](https://github.com/tokio-rs/axum) | Widely used and small |
 | Sign-in | [webauthn-rs](https://github.com/kanidm/webauthn-rs) for passkeys, [openidconnect](https://github.com/ramosbugs/openidconnect-rs) for providers | Security code we should not write ourselves |
 | API description | [utoipa](https://github.com/juhaku/utoipa) | Generated from the code, so that the web page can rely on it |
@@ -229,6 +243,7 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 | The answer to an app's token refresh gets lost | The app repeats the request and gets the same tokens | Built |
 | Someone deletes the wrong thing | It can be restored for 30 days | Built |
 | Tesseract stops while it deletes old trash or unused photos | The next run, within an hour, continues | Built |
+| Tesseract stops while it reads the codes in photos | The next start continues with the photos that are left | Built |
 | Tesseract stops during a job | Jobs are rows in the database. A job left unfinished is picked up again | Step 8 |
 | A job keeps failing | It is tried again later, a few times over some hours. Then it is marked as failed, with the reason and a button to try again. Other jobs carry on | Step 8 |
 | A cloud service is slow or down | Every call has a time limit, and the job is tried again later. Saving never waits for it | Step 8 |
@@ -253,7 +268,7 @@ The reference machine is a home-built NAS with about 6 GB of memory to spare. Th
 | Part | When it uses memory | Size |
 |---|---|---|
 | Command line, with the embedding model | Once a question or note needs the model | 244 MB at its peak, measured |
-| Server | Always | 265 MB, measured. The longest possible note needs about 100 MB more for a moment, and a photo with 50 megapixels about 165 MB |
+| Server | Always | 265 MB, measured. The longest possible note needs about 100 MB more for a moment, and a photo with 50 megapixels about 190 MB |
 | Local photo describer, if turned on | Only while describing photos, then unloaded | About 4 GB, estimated from the 3.3 GB download of [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b) |
 
 - **Describing a photo is the only heavy job.** Without a GPU it can take [10 seconds to over a minute](https://docs.photoprism.app/user-guide/ai/ollama-models/) for each photo. It runs in the background, one photo at a time, with a limit on CPU cores, so it does not disturb other services.

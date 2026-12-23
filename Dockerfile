@@ -17,6 +17,9 @@ COPY web .
 RUN npm run build
 
 FROM rust:1.97-slim-trixie AS build
+# For the C++ library that reads barcodes.
+RUN apt-get update && apt-get install --yes --no-install-recommends cmake g++ \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=onnxruntime /onnxruntime.tgz /tmp/
 RUN mkdir -p /image/lib /image/data /image/backups \
     && tar -xzf /tmp/onnxruntime.tgz -C /tmp \

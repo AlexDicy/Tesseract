@@ -13,6 +13,8 @@ use uuid::Uuid;
 
 /// The smallest possible photo.
 pub const PHOTO: &[u8] = include_bytes!("photo.png");
+/// A photo of a barcode that says `SN-4711-AB1234`.
+pub const LABEL: &[u8] = include_bytes!("label.png");
 
 /// Finds everything equally similar, so that only words make a difference.
 pub struct SameForAll {

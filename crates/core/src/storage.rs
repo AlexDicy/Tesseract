@@ -4,9 +4,9 @@ use async_trait::async_trait;
 use time::OffsetDateTime;
 
 use crate::{
-    AccessToken, AccessTokenId, ConnectedApp, Invitation, Member, Membership, Person, Photo,
-    PhotoId, Place, PlaceId, Record, RecordId, RecordPosition, Result, Role, Session, SessionId,
-    SignIn, SignInId, TokenHash, TrashedRecord, User, UserId, Workspace, WorkspaceId,
+    AccessToken, AccessTokenId, Code, CodeId, ConnectedApp, Invitation, Member, Membership, Person,
+    Photo, PhotoId, Place, PlaceId, Record, RecordId, RecordPosition, Result, Role, Session,
+    SessionId, SignIn, SignInId, TokenHash, TrashedRecord, User, UserId, Workspace, WorkspaceId,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -42,7 +42,13 @@ pub struct WordMatch {
 /// says so.
 #[async_trait]
 pub trait Storage:
-    AccessTokenStorage + PersonStorage + PhotoStorage + PlaceStorage + SignInStorage + TrashStorage
+    AccessTokenStorage
+    + CodeStorage
+    + PersonStorage
+    + PhotoStorage
+    + PlaceStorage
+    + SignInStorage
+    + TrashStorage
 {
     /// Checks that the database answers.
     async fn ping(&self) -> Result<()>;
@@ -191,6 +197,36 @@ pub trait PhotoStorage: Send + Sync {
     /// incomplete, so that no record can use them any more.
     async fn discard_unused_photos(&self, before: OffsetDateTime) -> Result<Vec<PhotoId>>;
     async fn delete_photo(&self, id: PhotoId) -> Result<()>;
+}
+
+/// What was read from photos. It belongs to the photo, and through it to a record.
+#[async_trait]
+pub trait CodeStorage: Send + Sync {
+    /// Complete photos that were not read yet, and were tried fewer times than this. Newest first.
+    async fn unread_photos(&self, max_attempts: u32) -> Result<Vec<PhotoId>>;
+    async fn count_read_attempt(&self, photo: PhotoId) -> Result<()>;
+    /// Also marks the photo as read. Does nothing if it already was, or was deleted.
+    async fn set_codes(&self, photo: PhotoId, codes: &[Code]) -> Result<()>;
+    /// In the order of the photos of each record.
+    async fn codes(
+        &self,
+        workspaces: &[WorkspaceId],
+        records: &[RecordId],
+    ) -> Result<Vec<(RecordId, Code)>>;
+    /// Also deletes codes with the same text from the other photos of the record. Returns false if
+    /// there is no such code.
+    async fn delete_code(
+        &self,
+        workspace: WorkspaceId,
+        record: RecordId,
+        code: CodeId,
+    ) -> Result<bool>;
+    /// The records with a code that contains any of these folded parts, for each code and part.
+    async fn code_matches(
+        &self,
+        workspaces: &[WorkspaceId],
+        parts: &[String],
+    ) -> Result<Vec<WordMatch>>;
 }
 
 /// Functions that take the current time ignore everything that has expired by then.

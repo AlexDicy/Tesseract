@@ -1,5 +1,6 @@
 mod access_tokens;
 mod account;
+mod codes;
 mod extract;
 mod oauth;
 mod people;
@@ -66,6 +67,8 @@ pub fn all() -> OpenApiRouter<App> {
         .routes(routes!(records::search_all))
         .routes(routes!(records::search))
         .routes(routes!(records::similar_items))
+        .routes(routes!(codes::list))
+        .routes(routes!(codes::remove))
         .routes(routes!(trash::list))
         .routes(routes!(trash::restore))
         .routes(routes!(trash::delete))

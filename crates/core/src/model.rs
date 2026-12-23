@@ -39,6 +39,7 @@ id!(SessionId);
 id!(AccessTokenId);
 id!(PlaceId);
 id!(PhotoId);
+id!(CodeId);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct User {

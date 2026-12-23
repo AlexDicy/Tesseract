@@ -3,7 +3,9 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 use time::OffsetDateTime;
+use tokio::sync::Notify;
 
+use crate::code::{code_parts, names_code};
 use crate::ranking::rank;
 use crate::retry::retry;
 use crate::secrets::find_secret;
@@ -29,6 +31,8 @@ pub struct Tesseract {
     pub(crate) storage: Arc<dyn Storage>,
     embedder: Arc<dyn Embedder>,
     pub(crate) photos: Arc<dyn PhotoFiles>,
+    /// Wakes the reader of codes.
+    pub(crate) photo_arrived: Arc<Notify>,
 }
 
 impl Tesseract {
@@ -37,7 +41,7 @@ impl Tesseract {
         embedder: Arc<dyn Embedder>,
         photos: Arc<dyn PhotoFiles>,
     ) -> Self {
-        Self { storage, embedder, photos }
+        Self { storage, embedder, photos, photo_arrived: Arc::default() }
     }
 
     /// Fails if the database cannot be reached.
@@ -260,14 +264,24 @@ impl Tesseract {
         let workspaces = ids(accesses);
         let similarities = self.storage.similarities(&workspaces, self.embedding(&vector)).await?;
         let words = key_words(question);
-        let matches = self.storage.word_matches(&workspaces, &words).await?;
+        let mut matches = self.storage.word_matches(&workspaces, &words).await?;
         let mut place_matches = Vec::new();
         for access in accesses {
             place_matches.extend(self.place_matches(access, &words).await?);
         }
+        let parts = code_parts(question);
+        let mut code_matches = HashSet::new();
+        for found in self.storage.code_matches(&workspaces, &parts).await? {
+            if names_code(&found.word, question) {
+                code_matches.insert(found.record);
+            } else {
+                matches.push(found);
+            }
+        }
         let record_count = self.storage.count_records(&workspaces).await?;
 
-        let mut best = rank(&similarities, &words, &matches, &place_matches, record_count);
+        let mut best =
+            rank(&similarities, &words, &matches, &place_matches, &code_matches, record_count);
         best.truncate(limit);
         self.hits(&workspaces, best).await
     }
@@ -299,7 +313,8 @@ impl Tesseract {
         let mut matches = self.storage.word_matches(&workspaces, &words).await?;
         matches.retain(|word| items.contains(&word.record));
 
-        let mut best = rank(&similarities, &words, &matches, &[], items.len() as u64);
+        let no_codes = HashSet::new();
+        let mut best = rank(&similarities, &words, &matches, &[], &no_codes, items.len() as u64);
         best.truncate(limit);
         self.hits(&workspaces, best).await
     }

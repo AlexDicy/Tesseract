@@ -15,7 +15,7 @@ import { type Draft, type Fields, isSaved, useDraft } from "./drafts"
 
 const SEARCH = ["search"]
 export const TRASH = ["trash"]
-const notesKey = (workspaceId: string) => ["workspaces", workspaceId, "notes"]
+export const notesKey = (workspaceId: string) => ["workspaces", workspaceId, "notes"]
 const noteKey = (workspaceId: string, noteId: string) => [...notesKey(workspaceId), "one", noteId]
 
 /** Every search can contain notes of any workspace. */

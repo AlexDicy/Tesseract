@@ -15,8 +15,8 @@ use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, Stream
 use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use serde::{Deserialize, Serialize};
 use tesseract_core::{
-    AppAccess, Draft, Error, PlaceId, Places, Record, RecordId, SearchHit, Stock, Tesseract, Token,
-    Workspace, WorkspaceAccess,
+    AppAccess, Code, Draft, Error, PlaceId, Places, Record, RecordId, SearchHit, Stock, Tesseract,
+    Token, Workspace, WorkspaceAccess,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -142,13 +142,23 @@ struct Note {
     context: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     stock: Vec<Count>,
+    /// Read from its photos, such as barcodes and serial numbers
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    codes: Vec<ReadCode>,
     #[serde(with = "time::serde::rfc3339")]
     #[schemars(with = "String")]
     last_changed: OffsetDateTime,
 }
 
+#[derive(Serialize, JsonSchema)]
+struct ReadCode {
+    /// Such as "QR Code" or "EAN-13"
+    format: String,
+    text: String,
+}
+
 impl Note {
-    fn new(record: Record, workspace: String, places: &Places) -> Self {
+    fn new(record: Record, workspace: String, places: &Places, codes: Vec<Code>) -> Self {
         let stock = record.stock.into_iter().map(|Stock { count, place }| Count {
             count,
             place: place.map(|place| path(places, place)).unwrap_or_default(),
@@ -159,6 +169,10 @@ impl Note {
             text: record.text,
             context: record.context,
             stock: stock.collect(),
+            codes: codes
+                .into_iter()
+                .map(|Code { format, text, .. }| ReadCode { format, text })
+                .collect(),
             last_changed: record.updated_at,
         }
     }
@@ -180,7 +194,8 @@ struct PlacesInWorkspace {
 #[tool_router]
 impl Tools {
     /// Find the person's saved notes and the things they own by meaning, such as a tool by what it
-    /// is used for. Items say how many there are and where.
+    /// is used for, or by a serial number or barcode from a photo. Items say how many there are
+    /// and where.
     #[tool(annotations(
         title = "Search notes and items",
         read_only_hint = true,
@@ -318,9 +333,12 @@ impl Tools {
             let places = self.tesseract.places(access).await.map_err(explain)?;
             workspaces.insert(access.workspace().id, (self.name(access), places));
         }
+        let ids = Vec::from_iter(records.iter().map(|record| record.id));
+        let mut codes = self.tesseract.codes(self.access.all(), &ids).await.map_err(explain)?;
         let describe = |record: Record| {
             let (name, places) = &workspaces[&record.workspace];
-            Note::new(record, name.clone(), places)
+            let codes = codes.remove(&record.id).unwrap_or_default();
+            Note::new(record, name.clone(), places, codes)
         };
         Ok(records.into_iter().map(describe).collect())
     }

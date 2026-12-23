@@ -14,6 +14,7 @@ kamadak-exif.workspace = true
 sha2.workspace = true
 tesseract-core.workspace = true
 tokio = { workspace = true, features = ["rt"] }
+zxing-cpp.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

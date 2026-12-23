@@ -3,6 +3,7 @@ import { computed } from "vue"
 
 import AppPage from "@/components/AppPage.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
+import PhotoCodes from "@/photos/PhotoCodes.vue"
 import PhotoTile from "@/photos/PhotoTile.vue"
 import StockLines from "@/places/StockLines.vue"
 import { canEdit } from "@/workspaces/current-workspace"
@@ -51,5 +52,11 @@ const query = useNote(workspaceId, noteId)
         {{ query.data.value.context }}
       </p>
     </template>
+    <PhotoCodes
+      v-if="query.data.value?.photo_ids.length"
+      :note="query.data.value"
+      :can-remove="isEditable"
+      class="mt-8"
+    />
   </AppPage>
 </template>

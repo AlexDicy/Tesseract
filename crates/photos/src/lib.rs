@@ -1,16 +1,19 @@
 //! [`PhotoFiles`] in a folder, with a subfolder for each photo.
 
+mod codes;
 mod copies;
 mod location;
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, BufReader, ErrorKind, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use sha2::{Digest, Sha256};
-use tesseract_core::{Checksum, Error, Location, PhotoFiles, PhotoId, PhotoSize, Result};
+use tesseract_core::{
+    Checksum, Error, FoundCode, Location, PhotoFiles, PhotoId, PhotoSize, Result,
+};
 use tokio::task::spawn_blocking;
 
 /// Exactly what was uploaded, with everything that the camera saved.
@@ -22,13 +25,13 @@ const LARGE: &str = "large.jpg";
 #[derive(Clone)]
 pub struct PhotoFolder {
     path: PathBuf,
-    /// A photo needs up to 260 MB while its copies are made, so only one is handled at a time.
-    making_copies: Arc<Mutex<()>>,
+    /// A photo needs up to 350 MB while it is decoded, so only one is handled at a time.
+    decoding: Arc<Mutex<()>>,
 }
 
 impl PhotoFolder {
     pub fn new(path: PathBuf) -> Self {
-        Self { path, making_copies: Arc::default() }
+        Self { path, decoding: Arc::default() }
     }
 
     async fn run<T: Send + 'static>(
@@ -39,6 +42,10 @@ impl PhotoFolder {
         let folder = self.clone();
         let path = self.path.join(id.to_string());
         spawn_blocking(move || work(&folder, &path)).await.map_err(Error::storage)?
+    }
+
+    fn one_at_a_time(&self) -> MutexGuard<'_, ()> {
+        self.decoding.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn complete_in(&self, folder: &Path, expected: Checksum) -> Result<()> {
@@ -52,7 +59,7 @@ impl PhotoFolder {
             return Err(Error::Invalid("the photo arrived damaged; send it again"));
         }
         let copies = {
-            let _one_at_a_time = self.making_copies.lock().unwrap_or_else(PoisonError::into_inner);
+            let _one_at_a_time = self.one_at_a_time();
             copies::make(&photo)?
         };
         let save = || {
@@ -85,6 +92,15 @@ impl PhotoFiles for PhotoFolder {
         self.run(id, |_, folder| {
             let photo = File::open(folder.join(ORIGINAL)).map_err(Error::storage)?;
             Ok(location::read(BufReader::new(photo)))
+        })
+        .await
+    }
+
+    async fn codes(&self, id: PhotoId) -> Result<Vec<FoundCode>> {
+        self.run(id, |photos, folder| {
+            let photo = fs::read(folder.join(ORIGINAL)).map_err(Error::storage)?;
+            let _one_at_a_time = photos.one_at_a_time();
+            codes::read(&photo)
         })
         .await
     }

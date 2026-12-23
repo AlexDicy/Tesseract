@@ -3,6 +3,7 @@
 
 mod access;
 mod access_token;
+mod code;
 mod connected_app;
 mod embedder;
 mod error;
@@ -22,12 +23,14 @@ mod words;
 
 pub use access::{AppAccess, WorkspaceAccess};
 pub use access_token::AccessToken;
+pub use code::{Code, FoundCode};
 pub use connected_app::{AppTokens, ConnectedApp};
 pub use embedder::Embedder;
 pub use error::{Error, Result};
 pub use model::{
-    AccessTokenId, Draft, Member, Membership, PhotoId, PlaceId, Record, RecordId, RecordPosition,
-    Role, SearchHit, SessionId, SignInId, Stock, User, UserId, Workspace, WorkspaceId,
+    AccessTokenId, CodeId, Draft, Member, Membership, PhotoId, PlaceId, Record, RecordId,
+    RecordPosition, Role, SearchHit, SessionId, SignInId, Stock, User, UserId, Workspace,
+    WorkspaceId,
 };
 pub use people::Person;
 pub use photo::{Checksum, Photo, PhotoFiles, PhotoSize};
@@ -37,8 +40,9 @@ pub use secrets::SecretKind;
 pub use service::Tesseract;
 pub use sign_in::{Invitation, Session, SignIn, SignInMethod};
 pub use storage::{
-    AccessTokenStorage, Embedding, PersonStorage, PhotoStorage, PlaceStorage, SearchIndex,
-    SignInStorage, Similarity, Storage, TrashStorage, WordMatch,
+    AccessTokenStorage, CodeStorage, Embedding, PersonStorage, PhotoStorage, PlaceStorage,
+    SearchIndex, SignInStorage, Similarity, Storage, TrashStorage, WordMatch,
 };
 pub use token::{Token, TokenHash};
 pub use trash::TrashedRecord;
+pub use words::fold;

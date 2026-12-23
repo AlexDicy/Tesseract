@@ -102,3 +102,27 @@ test("readers see the note without fields", async () => {
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
   expect(screen.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument()
 })
+
+test("removes a code that was read from a photo", async () => {
+  let codes = [
+    { id: "c1", format: "Code 128", text: "SN-4711" },
+    { id: "c2", format: "QR Code", text: "https://example.com/manual" },
+  ]
+  server.use(
+    http.get(RECORD, () => HttpResponse.json({ ...hammer, photo_ids: ["p1"] })),
+    http.get(`${RECORD}/codes`, () => HttpResponse.json({ codes })),
+    http.delete(`${RECORD}/codes/:id`, ({ params }) => {
+      codes = codes.filter(({ id }) => id !== params.id)
+      return new HttpResponse(null, { status: 204 })
+    }),
+  )
+  const { user } = await openPage(PAGE)
+
+  const read = within(await screen.findByRole("region", { name: "Read from the photos" }))
+  expect(read.getByRole("link")).toHaveAttribute("href", "https://example.com/manual")
+  await user.click(read.getAllByRole("button", { name: "Remove" })[0]!)
+  const dialog = within(screen.getByRole("dialog"))
+  await user.click(dialog.getByRole("button", { name: "Remove" }))
+  await waitFor(() => expect(read.queryByText("SN-4711")).not.toBeInTheDocument())
+  expect(read.getByRole("link")).toBeVisible()
+})

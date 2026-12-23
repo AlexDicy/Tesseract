@@ -29,6 +29,7 @@ pub async fn serve(settings: &Settings, arguments: ServeArguments) -> Result<()>
     }
     tokio::spawn(prepare_search(opened.tesseract.clone()));
     tokio::spawn(clean_up(opened.tesseract.clone()));
+    tokio::spawn(read_photos(opened.tesseract.clone()));
 
     let listener = TcpListener::bind(arguments.listen)
         .await
@@ -69,6 +70,21 @@ async fn clean_up(tesseract: Tesseract) {
             Err(error) => tracing::error!(error = ?error, "could not delete unused photos"),
         }
         sleep(CLEANING_INTERVAL).await;
+    }
+}
+
+/// Never ends. Also reads the photos from before Tesseract could read codes.
+async fn read_photos(tesseract: Tesseract) {
+    loop {
+        match tesseract.read_photos().await {
+            Ok(0) => {}
+            Ok(read) => tracing::info!(read, "read the codes in photos"),
+            Err(error) => tracing::error!(error = ?error, "could not read the codes in a photo"),
+        }
+        tokio::select! {
+            () = tesseract.photo_arrived() => {}
+            () = sleep(CLEANING_INTERVAL) => {}
+        }
     }
 }
 

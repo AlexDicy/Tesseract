@@ -108,6 +108,7 @@ async fn other_workspaces_do_not_exist(database: &TestDatabase) {
             .replace("{record_id}", &record.id.to_string())
             .replace("{place_id}", &place.to_string())
             .replace("{photo_id}", &photo.to_string())
+            .replace("{code_id}", &photo.to_string())
             .replace("{user_id}", &ben_id);
         let answer = ben.send(method.clone(), &path, Some(body.clone())).await;
         assert_eq!(answer.status, StatusCode::NOT_FOUND, "{method} {path}");

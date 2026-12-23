@@ -2336,6 +2336,108 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/{record_id}/codes": {
+      "get": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "List what was read from the photos of a record",
+        "description": "Photos are read shortly after they arrive. Codes that contain a secret are left out.",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Codes"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/{record_id}/codes/{code_id}": {
+      "delete": {
+        "tags": [
+          "photos"
+        ],
+        "summary": "Forget a code, so that the record is no longer found by it",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "code_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Forgotten"
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/records/{record_id}/move": {
       "post": {
         "tags": [
@@ -2637,6 +2739,42 @@
           },
           "website": {
             "type": "string"
+          }
+        }
+      },
+      "Code": {
+        "type": "object",
+        "description": "A QR code, barcode or similar that was read from a photo",
+        "required": [
+          "id",
+          "format",
+          "text"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "Such as \"QR Code\" or \"EAN-13\""
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "Codes": {
+        "type": "object",
+        "required": [
+          "codes"
+        ],
+        "properties": {
+          "codes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Code"
+            }
           }
         }
       },
