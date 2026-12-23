@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    branches: [agent/project-thread-0zkd2v]
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -11,6 +11,9 @@ env:
   IMAGE: ghcr.io/alexdicy/tesseract
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   build:
     strategy:
       matrix:
@@ -42,7 +45,7 @@ jobs:
           labels: ${{ steps.metadata.outputs.labels }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
       - name: Check that the image runs and has the version of the tag
-        run: test "$(docker run --rm "$IMAGE@$DIGEST" --version)" = "tesseract 0.1.0"
+        run: test "$(docker run --rm "$IMAGE@$DIGEST" --version)" = "tesseract ${GITHUB_REF_NAME#v}"
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
       - run: echo "$IMAGE@${{ steps.build.outputs.digest }}" > ${{ matrix.architecture }}.txt
@@ -52,7 +55,7 @@ jobs:
           path: ${{ matrix.architecture }}.txt
 
   publish:
-    needs: build
+    needs: [checks, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -70,9 +73,9 @@ jobs:
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=semver,pattern={{version}},value=v0.1.0
-            type=semver,pattern={{major}}.{{minor}},value=v0.1.0
-            type=semver,pattern={{major}},value=v0.1.0
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
           sep-tags: " "
       - uses: actions/download-artifact@v8
         with:
@@ -80,6 +83,12 @@ jobs:
           pattern: image-*
           merge-multiple: true
       - name: Publish one image for all architectures
-        run: docker buildx imagetools create --dry-run $(printf -- '--tag %s ' $TAGS) $(cat images/*.txt)
+        run: docker buildx imagetools create $(printf -- '--tag %s ' $TAGS) $(cat images/*.txt)
         env:
           TAGS: ${{ steps.metadata.outputs.tags }}
+      - name: Add compose.yaml to the release, which may exist already
+        run: |
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release upload "$GITHUB_REF_NAME" compose.yaml --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
