@@ -25,7 +25,7 @@ questions = [
 ]
 
 [italian_new_items]
-minimum = 0.6
+minimum = 0.7
 questions = [
     ["Martello", "hammer"],
     ["Cacciavite a croce", "phillips"],

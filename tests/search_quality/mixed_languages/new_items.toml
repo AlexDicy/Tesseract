@@ -1,0 +1,101 @@
+# As in ../new_items.toml, for this collection.
+
+[english_names_english_items]
+minimum = 0.9
+questions = [
+    ["Food scale", "scale"],
+    ["Water boiler", "kettle"],
+    ["Leaf rake", "rake"],
+    ["Hosepipe", "hose"],
+    ["Electric sander", "sander"],
+    ["Hot air gun", "heatgun"],
+    ["Trolley jack", "jack"],
+    ["Tyre inflator", "compressor"],
+    ["Sleeping bag", "sleeping"],
+    ["Field glasses", "binoc"],
+    ["Office printer", "printer"],
+    ["USB camera", "webcam"],
+    ["Forehead thermometer", "thermometer"],
+    ["Air moisturiser", "humidifier"],
+    ["Pushchair", "stroller"],
+    ["Video projector", "projector"],
+    ["Camera stand", "tripod"],
+    ["Sealant gun", "caulk"],
+    ["Wall scanner", "studfinder"],
+    ["Trolley case", "suitcase"],
+]
+
+[english_names_italian_items]
+minimum = 0.8
+questions = [
+    ["Hand blender", "immersion"],
+    ["Stovetop espresso maker", "moka"],
+    ["Pruning shears", "shears"],
+    ["Lawn mower", "mower"],
+    ["Wood chisels", "chisel"],
+    ["Paint roller", "roller"],
+    ["Jump leads", "cables"],
+    ["Snow chains", "chains"],
+    ["Camping cooker", "stove"],
+    ["Hiking backpack", "rucksack"],
+    ["Power bank", "powerbank"],
+    ["Extension cord", "extension"],
+    ["First aid kit", "firstaid"],
+    ["Bathroom scales", "scale_b"],
+    ["Cat carrier", "carrier"],
+    ["Guitar tuner", "tuner"],
+    ["Vacuum sealer", "vacuumseal"],
+    ["Plunger", "plunger"],
+    ["Dehumidifier", "dehumid"],
+    ["Ski helmet", "helmet"],
+]
+
+[italian_names_english_items]
+minimum = 0.75
+questions = [
+    ["Bilancia da cucina", "scale"],
+    ["Bollitore elettrico", "kettle"],
+    ["Rastrello", "rake"],
+    ["Tubo per irrigazione", "hose"],
+    ["Levigatrice", "sander"],
+    ["Pistola termica", "heatgun"],
+    ["Cric", "jack"],
+    ["Compressore portatile", "compressor"],
+    ["Sacco a pelo", "sleeping"],
+    ["Binocolo", "binoc"],
+    ["Stampante", "printer"],
+    ["Telecamera per computer", "webcam"],
+    ["Termometro", "thermometer"],
+    ["Umidificatore", "humidifier"],
+    ["Passeggino", "stroller"],
+    ["Proiettore", "projector"],
+    ["Treppiede", "tripod"],
+    ["Pistola per silicone", "caulk"],
+    ["Rilevatore di cavi e tubi", "studfinder"],
+    ["Valigia rigida", "suitcase"],
+]
+
+[italian_names_italian_items]
+minimum = 0.8
+questions = [
+    ["Minipimer", "immersion"],
+    ["Caffettiera", "moka"],
+    ["Forbici da potatura", "shears"],
+    ["Tosaerba", "mower"],
+    ["Scalpello", "chisel"],
+    ["Rullo per imbiancare", "roller"],
+    ["Cavi per avviamento", "cables"],
+    ["Catene per pneumatici", "chains"],
+    ["Fornello portatile", "stove"],
+    ["Zaino da montagna", "rucksack"],
+    ["Caricabatterie portatile", "powerbank"],
+    ["Cavo di prolunga", "extension"],
+    ["Kit di primo soccorso", "firstaid"],
+    ["Pesa persone", "scale_b"],
+    ["Gabbietta per il gatto", "carrier"],
+    ["Accordatore", "tuner"],
+    ["Sigillatrice sottovuoto", "vacuumseal"],
+    ["Ventosa per lavandino", "plunger"],
+    ["Assorbiumidità elettrico", "dehumid"],
+    ["Casco per lo sci", "helmet"],
+]

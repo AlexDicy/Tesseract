@@ -65,7 +65,7 @@ jobs:
           echo "$ONNX_RUNTIME_SHA256  $ONNX_RUNTIME.tgz" | sha256sum --check
           tar -xzf "$ONNX_RUNTIME.tgz" -C "$RUNNER_TEMP"
           echo "ORT_DYLIB_PATH=$RUNNER_TEMP/$ONNX_RUNTIME/lib/libonnxruntime.so" >> "$GITHUB_ENV"
-      - run: cargo test --release --locked --test search_quality --test label_reader -- --ignored --nocapture
+      - run: cargo test --release --locked --test search_quality --test languages --test label_reader -- --ignored --nocapture
 
   container:
     runs-on: ubuntu-latest

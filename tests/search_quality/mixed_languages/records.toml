@@ -1,0 +1,503 @@
+# Invented notes and items, half in Italian and half in English, on the same subjects.
+# `place = []` makes an item whose place is unknown.
+
+[immersion]
+text = "Frullatore a immersione"
+place = []
+
+[scale]
+text = "Digital kitchen scale"
+place = []
+
+[moka]
+text = "Moka da tre tazze"
+place = []
+
+[kettle]
+text = "Electric kettle"
+place = []
+
+[rake]
+text = "Garden rake"
+place = []
+
+[shears]
+text = "Cesoie da giardino"
+place = []
+context = "Due lame con molla. Servono per potare rose e siepi."
+
+[hose]
+text = "Garden hose 20 m"
+place = []
+
+[mower]
+text = "Tagliaerba elettrico"
+place = []
+
+[sander]
+text = "Orbital sander"
+place = []
+context = "Electric tool with abrasive discs. Used for smoothing wood before painting."
+
+[chisel]
+text = "Set di scalpelli da legno"
+place = []
+
+[heatgun]
+text = "Heat gun"
+place = []
+context = "Blows very hot air. Used for stripping old paint and shrinking tubing."
+
+[roller]
+text = "Rullo per pittura con vaschetta"
+place = []
+
+[jack]
+text = "Hydraulic car jack"
+place = []
+
+[cables]
+text = "Cavi per batteria auto"
+place = []
+context = "Due cavi con pinze. Servono per avviare una macchina con la batteria scarica."
+
+[compressor]
+text = "Portable air compressor"
+place = []
+
+[chains]
+text = "Catene da neve"
+place = []
+
+[sleeping]
+text = "Down sleeping bag"
+place = []
+
+[stove]
+text = "Fornelletto da campeggio a gas"
+place = []
+
+[binoc]
+text = "Binoculars 10x42"
+place = []
+
+[rucksack]
+text = "Zaino da trekking 50 litri"
+place = []
+
+[printer]
+text = "Laser printer"
+place = []
+
+[powerbank]
+text = "Batteria esterna USB-C"
+place = []
+
+[webcam]
+text = "Logitech webcam"
+place = []
+
+[extension]
+text = "Prolunga elettrica da 10 metri"
+place = []
+
+[thermometer]
+text = "Infrared thermometer"
+place = []
+
+[firstaid]
+text = "Cassetta del pronto soccorso"
+place = []
+
+[humidifier]
+text = "Humidifier"
+place = []
+
+[scale_b]
+text = "Bilancia pesapersone"
+place = []
+
+[stroller]
+text = "Folding stroller"
+place = []
+
+[carrier]
+text = "Trasportino per gatti"
+place = []
+
+[projector]
+text = "Mini projector"
+place = []
+
+[tuner]
+text = "Accordatore per chitarra"
+place = []
+
+[tripod]
+text = "Camera tripod"
+place = []
+
+[vacuumseal]
+text = "Macchina per sottovuoto"
+place = []
+
+[caulk]
+text = "Caulking gun with white silicone"
+place = []
+
+[plunger]
+text = "Sturalavandini"
+place = []
+
+[studfinder]
+text = "Stud finder"
+place = []
+context = "Handheld detector. Used for finding pipes and wires behind plaster."
+
+[dehumid]
+text = "Deumidificatore"
+place = []
+
+[suitcase]
+text = "Hard shell suitcase"
+place = []
+
+[helmet]
+text = "Casco da sci"
+place = []
+
+[gym]
+text = "Gym membership is paid until the end of August"
+
+[pool]
+text = "L'abbonamento della piscina si rinnova ogni tre mesi"
+
+[plumber]
+text = "The plumber who fixed the bathroom leak is called Marcus, he comes on Saturdays"
+
+[electrician]
+text = "L'elettricista bravo si chiama Dario, lavora anche la domenica"
+
+[car_service]
+text = "The car needs an oil change at 90,000 km"
+
+[car_park]
+text = "Ho lasciato la macchina al terzo piano del parcheggio, posto 312"
+
+[visa]
+text = "Visa for the Japan trip takes three weeks to arrive"
+
+[flight]
+text = "Il volo per Lisbona parte alle 6 di mattina dal terminal 2"
+
+[hotel]
+text = "The hotel in Vienna lets us check in only after 3 pm"
+
+[beach]
+text = "L'ombrellone al mare è prenotato per le ultime due settimane di luglio"
+
+[sister]
+text = "My sister wears shoe size 38"
+
+[nephew]
+text = "Mio nipote compie gli anni il 14 novembre e adora i dinosauri"
+
+[teacher]
+text = "The meeting with Leo's teacher is on Thursday at 5"
+
+[babysitter]
+text = "La babysitter costa 12 euro all'ora e non può il venerdì"
+
+[cheese]
+text = "The cheese fondue works best with a splash of white wine"
+
+[dough]
+text = "L'impasto della pizza deve riposare 24 ore in frigo"
+
+[lactose]
+text = "Paul cannot have milk or anything with lactose"
+
+[vegetarian]
+text = "Giulia non mangia carne né pesce"
+
+[rent]
+text = "Rent goes up by 40 euros from January"
+
+[condo]
+text = "L'assemblea di condominio è il 9 marzo alle 20:30"
+
+[gas]
+text = "The gas meter reading has to be sent by the 25th of each month"
+
+[water]
+text = "Il rubinetto generale dell'acqua è sotto il lavello della cucina"
+
+[alarm]
+text = "The burglar alarm beeps when its backup battery is low"
+
+[fuse]
+text = "Il salvavita è dietro lo specchio dell'ingresso"
+
+[glasses]
+text = "My glasses prescription changed last spring, left eye is now -2.25"
+
+[bloodtest]
+text = "Le analisi del sangue vanno fatte a digiuno prima delle 9"
+
+[physio]
+text = "Physio said to stretch the shoulder twice a day"
+
+[pollen]
+text = "L'antistaminico va preso la sera, da aprile a giugno"
+
+[book]
+text = "I lent my copy of Dune to Karim"
+
+[boardgame]
+text = "Il gioco da tavolo dei treni è a casa di Sara"
+
+[series]
+text = "We stopped at season 3 episode 4 of the detective show"
+
+[museum]
+text = "Il museo è gratis la prima domenica del mese"
+
+[warranty]
+text = "The washing machine is under warranty until 2028"
+
+[receipt]
+text = "Lo scontrino del televisore è nella scatola delle garanzie"
+
+[trash]
+text = "Glass is collected every other Wednesday"
+
+[bulky]
+text = "Per buttare i mobili vecchi bisogna chiamare il comune"
+
+[job]
+text = "The interview at the design studio is with Hannah on Monday"
+
+[payslip]
+text = "La busta paga arriva via email il 27"
+
+[tomato]
+text = "Plant the tomatoes only after the last frost in May"
+
+[lemon]
+text = "Il limone va portato dentro quando scende sotto i cinque gradi"
+
+[other_1]
+text = "Cast iron frying pan"
+place = []
+
+[other_2]
+text = "Teglia da forno"
+place = []
+
+[other_3]
+text = "Bread knife"
+place = []
+
+[other_4]
+text = "Tostapane"
+place = []
+
+[other_5]
+text = "Watering can"
+place = []
+
+[other_6]
+text = "Vanga"
+place = []
+
+[other_7]
+text = "Wheelbarrow"
+place = []
+
+[other_8]
+text = "Guanti da giardinaggio"
+place = []
+
+[other_9]
+text = "Safety goggles"
+place = []
+
+[other_10]
+text = "Carta vetrata"
+place = []
+
+[other_11]
+text = "Paint brushes"
+place = []
+
+[other_12]
+text = "Nastro isolante"
+place = []
+
+[other_13]
+text = "Ice scraper for the windscreen"
+place = []
+
+[other_14]
+text = "Triangolo di emergenza"
+place = []
+
+[other_15]
+text = "Roof box"
+place = []
+
+[other_16]
+text = "Portabici da auto"
+place = []
+
+[other_17]
+text = "Thermos flask"
+place = []
+
+[other_18]
+text = "Bastoncini da trekking"
+place = []
+
+[other_19]
+text = "Folding camping chair"
+place = []
+
+[other_20]
+text = "Borraccia"
+place = []
+
+[other_21]
+text = "Wireless mouse"
+place = []
+
+[other_22]
+text = "Cuffie bluetooth"
+place = []
+
+[other_23]
+text = "HDMI cable"
+place = []
+
+[other_24]
+text = "Chiavetta USB"
+place = []
+
+[other_25]
+text = "Hot water bottle"
+place = []
+
+[other_26]
+text = "Ventilatore"
+place = []
+
+[other_27]
+text = "Hair dryer"
+place = []
+
+[other_28]
+text = "Asse da stiro"
+place = []
+
+[other_29]
+text = "Baby monitor"
+place = []
+
+[other_30]
+text = "Seggiolino per auto"
+place = []
+
+[other_31]
+text = "Dog leash"
+place = []
+
+[other_32]
+text = "Lettiera"
+place = []
+
+[other_33]
+text = "Ukulele"
+place = []
+
+[other_34]
+text = "Tastiera musicale"
+place = []
+
+[other_35]
+text = "Beach umbrella"
+place = []
+
+[other_36]
+text = "Maschera da snorkeling"
+place = []
+
+[other_37]
+text = "Yoga class moved to Tuesday evenings"
+
+[other_38]
+text = "La lezione di chitarra è il mercoledì alle 18"
+
+[other_39]
+text = "The bike shop closes at noon on Saturdays"
+
+[other_40]
+text = "Il gommista è chiuso ad agosto"
+
+[other_41]
+text = "Train tickets to Paris are cheaper before noon"
+
+[other_42]
+text = "Il traghetto per la Sardegna si prenota da febbraio"
+
+[other_43]
+text = "Emma's wedding is on the 6th of September"
+
+[other_44]
+text = "La cena con i colleghi è venerdì in centro"
+
+[other_45]
+text = "The pancake batter needs a pinch of salt"
+
+[other_46]
+text = "Il ragù deve cuocere almeno tre ore"
+
+[other_47]
+text = "Internet bill is paid by direct debit"
+
+[other_48]
+text = "La tassa sui rifiuti si paga in due rate"
+
+[other_49]
+text = "The attic window does not close properly"
+
+[other_50]
+text = "Il citofono funziona solo se lo premi forte"
+
+[other_51]
+text = "Flu shot is free at the pharmacy in October"
+
+[other_52]
+text = "Il dentista chiede 80 euro per la pulizia"
+
+[other_53]
+text = "The library book is due back on the 12th"
+
+[other_54]
+text = "Ho finito il primo volume del corso di tedesco"
+
+[other_55]
+text = "The fridge makes a humming noise since last week"
+
+[other_56]
+text = "Il forno scalda più a destra che a sinistra"
+
+[other_57]
+text = "Performance review is in the second week of December"
+
+[other_58]
+text = "Il codice della stampante in ufficio è sul frigo"
+
+[other_59]
+text = "The hydrangea needs acidic soil"
+
+[other_60]
+text = "Il basilico va annaffiato la mattina"

@@ -25,7 +25,7 @@ mod trash;
 mod version;
 mod words;
 
-pub use access::{AppAccess, WorkspaceAccess};
+pub use access::{AppAccess, AppRights, WorkspaceAccess};
 pub use access_token::AccessToken;
 pub use code::{Code, FoundCode};
 pub use connected_app::{AppTokens, ConnectedApp};

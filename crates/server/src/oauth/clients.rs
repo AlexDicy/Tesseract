@@ -1,11 +1,16 @@
-//! Apps do not register. Their id is the address of a document in which they describe themselves:
+//! The id of an app is the address of a document in which it describes itself:
 //! <https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/>
+//!
+//! Some apps, such as Gemini and Mistral, can only register instead. Their id then is the
+//! description itself, so that nothing has to be stored for apps that nobody allows.
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
-use serde::Deserialize;
+use base64::Engine;
+use base64::prelude::BASE64_URL_SAFE_NO_PAD;
+use serde::{Deserialize, Serialize};
 use tesseract_core::Error;
 use tokio::task::spawn_blocking;
 use ureq::Agent;
@@ -14,12 +19,16 @@ use ureq::http::Uri;
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 use url::{Host, Url};
+use utoipa::ToSchema;
 
 use crate::error::{ApiError, Result};
 
 const REQUEST_TIME_LIMIT: Duration = Duration::from_secs(8);
 const MAX_DOCUMENT_BYTES: u64 = 16 * 1024;
 const MAX_NAME_CHARS: usize = 64;
+const REGISTERED: &str = "registered:";
+/// The id becomes part of addresses, and some programs only accept 2,000 characters there.
+const MAX_REGISTERED_ID: usize = 1_200;
 
 /// An app that wants access.
 pub struct Client {
@@ -41,8 +50,34 @@ impl Client {
 #[derive(Deserialize)]
 struct Document {
     client_id: String,
-    client_name: String,
-    redirect_uris: Vec<String>,
+    #[serde(flatten)]
+    metadata: ClientMetadata,
+}
+
+/// What an app says about itself
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct ClientMetadata {
+    #[serde(default)]
+    pub client_name: String,
+    /// https, or http to a program on the person's computer
+    pub redirect_uris: Vec<String>,
+}
+
+/// Returns the id, or none if we would never send anyone back to the app.
+pub fn register(metadata: &ClientMetadata) -> Option<String> {
+    let is_usable =
+        |uri: &String| Url::parse(uri).is_ok_and(|redirect| metadata.allows(uri, &redirect));
+    if !metadata.redirect_uris.iter().any(is_usable) {
+        return None;
+    }
+    let metadata = serde_json::to_vec(metadata).ok()?;
+    let id = format!("{REGISTERED}{}", BASE64_URL_SAFE_NO_PAD.encode(metadata));
+    (id.len() <= MAX_REGISTERED_ID).then_some(id)
+}
+
+fn registered(id: &str) -> Option<ClientMetadata> {
+    let metadata = BASE64_URL_SAFE_NO_PAD.decode(id.strip_prefix(REGISTERED)?).ok()?;
+    serde_json::from_slice(&metadata).ok()
 }
 
 pub struct Clients {
@@ -68,15 +103,22 @@ impl Clients {
     }
 
     pub async fn find(&self, id: &str, redirect_uri: &str) -> Result<Client> {
-        let address = self.address(id).ok_or_else(|| invalid("the app has no valid id"))?;
-        let document = self.document(id).await?;
+        let (website, metadata) = match registered(id) {
+            Some(metadata) => (None, metadata),
+            None => {
+                let address = self.address(id).ok_or_else(|| invalid("the app has no valid id"))?;
+                let website = address.host_str().unwrap_or_default().to_owned();
+                (Some(website), self.document(id).await?)
+            }
+        };
         let redirect = Url::parse(redirect_uri)
             .ok()
-            .filter(|redirect| document.client_id == id && document.allows(redirect_uri, redirect))
+            .filter(|redirect| metadata.allows(redirect_uri, redirect))
             .ok_or_else(|| invalid("the app's description does not match its request"))?;
-        let name = document.client_name.chars().filter(|char| !char.is_control());
+        // Only the address that gets the answer tells who has registered.
+        let website = website.unwrap_or_else(|| redirect.host_str().unwrap_or_default().to_owned());
+        let name = metadata.client_name.chars().filter(|char| !char.is_control());
         let name = name.take(MAX_NAME_CHARS).collect::<String>().trim().to_owned();
-        let website = address.host_str().unwrap_or_default().to_owned();
         let name = if name.is_empty() { website.clone() } else { name };
         Ok(Client { id: id.to_owned(), name, website, redirect })
     }
@@ -90,7 +132,7 @@ impl Clients {
         (is_secure && is_plain && url.path() != "/" && url.as_str() == id).then_some(url)
     }
 
-    async fn document(&self, address: &str) -> Result<Document> {
+    async fn document(&self, address: &str) -> Result<ClientMetadata> {
         let request = self.http.get(address).header("Accept", "application/json");
         let answer = spawn_blocking(move || {
             let mut response = request.call()?;
@@ -104,11 +146,14 @@ impl Clients {
             return Err(Error::unavailable(error).into());
         }
         let document = status.is_success().then(|| serde_json::from_slice(&body).ok()).flatten();
-        document.ok_or_else(|| invalid("the app does not describe itself at the address in its id"))
+        let document = document.filter(|document: &Document| document.client_id == address);
+        document
+            .map(|document| document.metadata)
+            .ok_or_else(|| invalid("the app does not describe itself at the address in its id"))
     }
 }
 
-impl Document {
+impl ClientMetadata {
     fn allows(&self, text: &str, redirect: &Url) -> bool {
         if redirect.fragment().is_some() {
             return false;
@@ -199,14 +244,13 @@ mod tests {
 
     #[test]
     fn allows_only_the_redirects_of_the_document() {
-        let document = Document {
-            client_id: String::new(),
+        let app = ClientMetadata {
             client_name: String::new(),
             redirect_uris: ["https://app.example/back", "http://localhost/back", "app://back"]
                 .map(str::to_owned)
                 .to_vec(),
         };
-        let allows = |uri: &str| document.allows(uri, &Url::parse(uri).unwrap());
+        let allows = |uri: &str| app.allows(uri, &Url::parse(uri).unwrap());
         for uri in ["https://app.example/back", "http://localhost:5123/back"] {
             assert!(allows(uri), "{uri}");
         }
@@ -222,6 +266,18 @@ mod tests {
         ] {
             assert!(!allows(uri), "{uri}");
         }
+    }
+
+    #[test]
+    fn registers_only_apps_that_can_get_an_answer() {
+        let register = |uri: &str| {
+            let redirect_uris = vec![uri.to_owned()];
+            register(&ClientMetadata { client_name: "App".to_owned(), redirect_uris })
+        };
+        let id = register("https://app.example/back").unwrap();
+        assert_eq!(registered(&id).unwrap().redirect_uris, ["https://app.example/back"]);
+        assert!(register("javascript:alert(1)").is_none());
+        assert!(register(&format!("https://app.example/{}", "a".repeat(1_000))).is_none());
     }
 
     #[test]

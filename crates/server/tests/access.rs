@@ -35,9 +35,10 @@ fn endpoints() -> Vec<Endpoint> {
 }
 
 async fn everything_else_needs_a_session(database: &TestDatabase) {
-    const PUBLIC: [&str; 9] = [
+    const PUBLIC: [&str; 10] = [
         "/api/health",
         "/api/invitation",
+        "/api/registration",
         "/api/sign-in",
         "/api/sign-in/passkey",
         "/api/sign-in/passkey/options",
@@ -124,7 +125,7 @@ async fn other_workspaces_do_not_exist(database: &TestDatabase) {
     let move_note = format!("{own}/records/{}/move", note["id"].as_str().unwrap());
     let token = json!({
         "id": RecordId::generate().to_string(),
-        "name": "Claude",
+        "name": "App",
         "read_only": true,
         "other_workspace_ids": [workspace.id.to_string()],
     });

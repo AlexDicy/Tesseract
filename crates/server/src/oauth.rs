@@ -1,4 +1,4 @@
-//! Lets apps such as Claude ask a person for access, the way MCP describes it.
+//! Lets AI apps ask a person for access, the way MCP describes it.
 
 mod clients;
 
@@ -15,12 +15,13 @@ use crate::attempts::Attempts;
 use crate::error::{ApiError, Result};
 use crate::{WebAddress, mcp};
 
-pub use clients::Client;
 use clients::Clients;
+pub use clients::{Client, ClientMetadata, register};
 
 /// Where the web page asks the person.
 const PAGE: &str = "/authorize";
 pub const TOKEN: &str = "/api/token";
+pub const REGISTRATION: &str = "/api/registration";
 pub const SERVER_METADATA: &str = "/.well-known/oauth-authorization-server";
 pub const RESOURCE_METADATA: &str = "/.well-known/oauth-protected-resource/mcp";
 
@@ -32,7 +33,7 @@ const PKCE_METHOD: &str = "S256";
 pub struct AuthorizationRequest {
     /// `code`
     response_type: String,
-    /// The https address where the app describes itself
+    /// The https address where the app describes itself, or the id from its registration
     client_id: String,
     /// Where the app wants the answer
     redirect_uri: String,
@@ -89,7 +90,6 @@ pub struct OAuth {
 struct Grant {
     user: User,
     access: AppAccess,
-    read_only: bool,
     client: Client,
     redirect_uri: String,
     code_challenge: String,
@@ -126,6 +126,7 @@ impl OAuth {
             "issuer": self.issuer,
             "authorization_endpoint": format!("{}{PAGE}", self.issuer),
             "token_endpoint": format!("{}{TOKEN}", self.issuer),
+            "registration_endpoint": format!("{}{REGISTRATION}", self.issuer),
             "response_types_supported": ["code"],
             "grant_types_supported": ["authorization_code", "refresh_token"],
             "code_challenge_methods_supported": [PKCE_METHOD],
@@ -155,11 +156,10 @@ impl OAuth {
         client: Client,
         user: User,
         access: AppAccess,
-        read_only: bool,
     ) -> Url {
         let AuthorizationRequest { redirect_uri, code_challenge, state, .. } = request;
         let redirect = client.redirect.clone();
-        let grant = Grant { user, access, read_only, client, redirect_uri, code_challenge };
+        let grant = Grant { user, access, client, redirect_uri, code_challenge };
         let code = self.grants.start(grant);
         self.answer(redirect, state.as_deref(), "code", &code)
     }
@@ -203,10 +203,8 @@ impl OAuth {
                 if !is_same_app {
                     return Err(TokenError::InvalidGrant);
                 }
-                let Grant { user, access, client, read_only, .. } = grant;
-                Ok(tesseract
-                    .connect_app(&user, &access, &client.id, &client.name, read_only)
-                    .await?)
+                let Grant { user, access, client, .. } = grant;
+                Ok(tesseract.connect_app(&user, &access, &client.id, &client.name).await?)
             }
             TokenRequest::RefreshToken { client_id, refresh_token, .. } => {
                 Ok(tesseract.refresh_app(&client_id, &Token::from(refresh_token)).await?)

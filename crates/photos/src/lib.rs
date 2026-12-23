@@ -119,8 +119,11 @@ impl PhotoFiles for PhotoFolder {
     }
 
     async fn read(&self, id: PhotoId, size: PhotoSize) -> Result<Vec<u8>> {
-        self.run(id, move |_, folder| fs::read(folder.join(name(size))).map_err(reading_failure))
-            .await
+        self.run(id, move |_, folder| {
+            let photo = fs::read(folder.join(name(size))).map_err(reading_failure)?;
+            if size == PhotoSize::ForApp { copies::make_for_app(&photo) } else { Ok(photo) }
+        })
+        .await
     }
 
     async fn copy_to(&self, id: PhotoId, size: Option<PhotoSize>, path: &Path) -> Result<()> {
@@ -148,7 +151,7 @@ impl PhotoFiles for PhotoFolder {
 fn name(size: PhotoSize) -> &'static str {
     match size {
         PhotoSize::Small => SMALL,
-        PhotoSize::Large => LARGE,
+        PhotoSize::Large | PhotoSize::ForApp => LARGE,
     }
 }
 

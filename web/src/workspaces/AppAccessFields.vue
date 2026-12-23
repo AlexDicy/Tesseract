@@ -4,6 +4,7 @@ import { computed, useId } from "vue"
 import CheckboxField from "@/components/CheckboxField.vue"
 
 import { type AppAccess, chooseWorkspaces, savable } from "./app-access"
+import AppRightsFields from "./AppRightsFields.vue"
 import { useWorkspaces } from "./queries"
 
 const model = defineModel<AppAccess>({ required: true })
@@ -41,12 +42,8 @@ const saveIn = (workspaceId: string) =>
       />
       <p v-if="chosen.length === 0" role="alert" class="text-danger">Choose at least one.</p>
     </fieldset>
-    <CheckboxField
-      :model-value="model.readOnly"
-      label="Can only search, not save"
-      @update:model-value="model = { ...model, readOnly: $event }"
-    />
-    <div v-if="!model.readOnly && destinations.length > 1">
+    <AppRightsFields v-model="model.rights" />
+    <div v-if="!model.rights.read_only && destinations.length > 1">
       <label :for="id" class="mb-1 block text-sm text-muted">
         Saves in, unless you tell it another one
       </label>

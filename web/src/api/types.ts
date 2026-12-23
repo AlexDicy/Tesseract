@@ -3,6 +3,7 @@ import type { components, paths } from "./schema"
 type Schemas = components["schemas"]
 
 export type AccessToken = Schemas["AccessToken"]
+export type AppRights = Schemas["AppRights"]
 export type AskingApp = Schemas["AskingApp"]
 export type AuthorizationRequest = paths["/api/authorization"]["get"]["parameters"]["query"]
 /** A note or item in the trash. */

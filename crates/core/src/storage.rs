@@ -4,10 +4,10 @@ use async_trait::async_trait;
 use time::OffsetDateTime;
 
 use crate::{
-    AccessToken, AccessTokenId, Code, CodeId, ConnectedApp, FoundCode, Invitation, Member,
-    Membership, Person, Photo, PhotoId, Place, PlaceId, Record, RecordId, RecordPosition, Result,
-    Role, Session, SessionId, SignIn, SignInId, TokenHash, TrashedRecord, User, UserId, Version,
-    Workspace, WorkspaceId,
+    AccessToken, AccessTokenId, AppRights, Code, CodeId, ConnectedApp, FoundCode, Invitation,
+    Member, Membership, Person, Photo, PhotoId, Place, PlaceId, Record, RecordId, RecordPosition,
+    Result, Role, Session, SessionId, SignIn, SignInId, TokenHash, TrashedRecord, User, UserId,
+    Version, Workspace, WorkspaceId,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -316,6 +316,13 @@ pub trait AccessTokenStorage: Send + Sync {
         app: &ConnectedApp,
     ) -> Result<bool>;
     async fn set_access_token_used(&self, id: AccessTokenId, now: OffsetDateTime) -> Result<()>;
+    /// Returns false if there is no such token.
+    async fn set_app_rights(
+        &self,
+        user: UserId,
+        id: AccessTokenId,
+        rights: AppRights,
+    ) -> Result<bool>;
     /// Returns false if there is no such token.
     async fn delete_access_token(&self, user: UserId, id: AccessTokenId) -> Result<bool>;
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue"
 import { useRoute } from "vue-router"
 
 import { hasCode } from "@/api/errors"
@@ -12,9 +13,16 @@ import AppAccessFields from "@/workspaces/AppAccessFields.vue"
 import { useAllowApp, useAskingApp } from "./queries"
 
 const { query } = useRoute()
-const { data: app, ...asking } = useAskingApp(query)
+const { data: app, ...request } = useAskingApp(query)
 const allow = useAllowApp(query)
 const access = useAppAccess()
+
+/** A program that registered has no website of its own. */
+const asking = computed(() =>
+  app.value?.is_local && app.value.website === app.value.redirect_host
+    ? "A program on this computer"
+    : app.value?.website,
+)
 
 const refuse = (url: string) => location.assign(url)
 </script>
@@ -26,9 +34,9 @@ const refuse = (url: string) => location.assign(url)
 
   <EntrancePage v-else-if="app" :title="`Let ${app.name} use your notes?`">
     <p>
-      <strong class="wrap-anywhere">{{ app.website }}</strong> asks for this. It could search your
-      notes and items, save new ones, and change how many items are where. It can't change texts or
-      delete anything. What it finds is sent to the company that runs it.
+      <strong class="wrap-anywhere">{{ asking }}</strong> asks for this. It could find your notes
+      and items, with their places and the codes in their photos. What it finds is sent to the
+      company that runs it. It can't delete anything.
     </p>
     <p v-if="app.is_local" class="text-danger">
       This gives access to a program on this computer ({{ app.redirect_host }}). Only allow it if
@@ -58,11 +66,11 @@ const refuse = (url: string) => location.assign(url)
     </p>
   </EntrancePage>
 
-  <EntrancePage v-else-if="hasCode(asking.error.value, 'invalid')" title="This app can't connect">
+  <EntrancePage v-else-if="hasCode(request.error.value, 'invalid')" title="This app can't connect">
     <p>Its request is incomplete, or Tesseract doesn't support it. Try again from the app.</p>
   </EntrancePage>
 
   <EntrancePage v-else title="Tesseract">
-    <QueryStatus :query="asking" />
+    <QueryStatus :query="request" />
   </EntrancePage>
 </template>

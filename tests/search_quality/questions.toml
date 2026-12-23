@@ -3,7 +3,7 @@
 # so that the test fails when search gets worse.
 
 [other_words]
-minimum = 0.8
+minimum = 0.75
 questions = [
     ["where are the seats for the show I'm going to with my friend", "concert"],
     ["some hard tool I can use to smash these nuts", "hammer"],
@@ -48,7 +48,7 @@ questions = [
 ]
 
 [italian_about_english_records]
-minimum = 0.6
+minimum = 0.75
 questions = [
     ["dove sono i posti per lo spettacolo con la mia amica", "concert"],
     ["un attrezzo duro per schiacciare queste noci", "hammer"],

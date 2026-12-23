@@ -5,19 +5,26 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::slice;
 use std::sync::Arc;
 
 use serde::Deserialize;
-use tesseract_core::{Draft, RecordId, SearchHit, Stock, Tesseract};
+use tesseract_core::{Draft, RecordId, Result, SearchHit, Stock, Tesseract, WorkspaceAccess};
 use tesseract_models::{EmbeddingGemma, LabelReader, Settings};
 use tesseract_photos::PhotoFolder;
 use tesseract_storage::SqliteStorage;
 
+/// Mostly in English.
 const RECORDS: &str = include_str!("../../../tests/search_quality/records.toml");
 const QUESTIONS: &str = include_str!("../../../tests/search_quality/questions.toml");
 const NEW_ITEMS: &str = include_str!("../../../tests/search_quality/new_items.toml");
 const NEW_NOTES: &str = include_str!("../../../tests/search_quality/new_notes.toml");
+/// As much Italian as English.
+const MIXED_RECORDS: &str =
+    include_str!("../../../tests/search_quality/mixed_languages/records.toml");
+const MIXED_QUESTIONS: &str =
+    include_str!("../../../tests/search_quality/mixed_languages/questions.toml");
+const MIXED_NEW_ITEMS: &str =
+    include_str!("../../../tests/search_quality/mixed_languages/new_items.toml");
 /// As many as the web page shows.
 const SIMILAR: usize = 3;
 
@@ -25,7 +32,7 @@ const SIMILAR: usize = 3;
 struct TestRecord {
     text: String,
     context: Option<String>,
-    /// Makes it an item.
+    /// Makes it an item. Empty if the place is unknown.
     place: Option<Vec<String>>,
 }
 
@@ -51,58 +58,79 @@ async fn finds_the_right_record() {
     let label_reader = Arc::new(LabelReader::new(models));
     let photos = PhotoFolder::new(directory.path().join("photos"), label_reader);
     let tesseract = Tesseract::new(Arc::new(storage), Arc::new(embedder), Arc::new(photos));
-    let user = tesseract.create_user("Ada").await.unwrap();
-    let workspace = tesseract.workspaces(&user).await.unwrap().remove(0).workspace;
-    let access = tesseract.open_workspace(&user, workspace.id).await.unwrap();
 
-    let records: BTreeMap<String, TestRecord> = toml::from_str(RECORDS).unwrap();
-    let mut ids = BTreeMap::new();
-    for (name, TestRecord { text, context, place }) in records {
-        let id = RecordId::generate();
-        let mut stock = Vec::new();
-        if let Some(path) = place {
-            let place = Some(tesseract.place_named(&access, &path).await.unwrap());
-            stock.push(Stock { count: 1, place });
+    let mostly_english = Collection::save(&tesseract, "Ada", RECORDS).await;
+    let mixed = Collection::save(&tesseract, "Grace", MIXED_RECORDS).await;
+    let mut too_low = mostly_english.search(QUESTIONS).await;
+    too_low.extend(mostly_english.similar_items(NEW_ITEMS).await);
+    too_low.extend(mostly_english.similar_notes(NEW_NOTES).await);
+    too_low.extend(mixed.search(MIXED_QUESTIONS).await);
+    too_low.extend(mixed.similar_items(MIXED_NEW_ITEMS).await);
+    assert!(too_low.is_empty(), "search got worse: {too_low:?}");
+}
+
+/// The test records of one user.
+struct Collection<'a> {
+    tesseract: &'a Tesseract,
+    accesses: [WorkspaceAccess; 1],
+    ids: BTreeMap<String, RecordId>,
+}
+
+impl<'a> Collection<'a> {
+    async fn save(tesseract: &'a Tesseract, user: &str, records: &str) -> Self {
+        let user = tesseract.create_user(user).await.unwrap();
+        let workspace = tesseract.workspaces(&user).await.unwrap().remove(0).workspace;
+        let access = tesseract.open_workspace(&user, workspace.id).await.unwrap();
+
+        let records: BTreeMap<String, TestRecord> = toml::from_str(records).unwrap();
+        let mut ids = BTreeMap::new();
+        for (name, TestRecord { text, context, place }) in records {
+            let id = RecordId::generate();
+            let mut stock = Vec::new();
+            if let Some(path) = place {
+                let place = match path.as_slice() {
+                    [] => None,
+                    path => Some(tesseract.place_named(&access, path).await.unwrap()),
+                };
+                stock.push(Stock { count: 1, place });
+            }
+            let draft = Draft { text, context, stock, photos: Vec::new() };
+            tesseract.save(&access, id, draft).await.unwrap();
+            ids.insert(name, id);
         }
-        tesseract
-            .save(&access, id, Draft { text, context, stock, photos: Vec::new() })
-            .await
-            .unwrap();
-        ids.insert(name, id);
+        Self { tesseract, accesses: [access], ids }
     }
 
-    let accesses = slice::from_ref(&access);
-    let mut too_low = check(QUESTIONS, &ids, async |question| {
-        tesseract.search(accesses, question, 1).await.unwrap()
-    })
-    .await;
-    too_low.extend(
-        check(NEW_ITEMS, &ids, async |name| {
-            tesseract.similar_items(accesses, name, SIMILAR).await.unwrap()
-        })
-        .await,
-    );
-    too_low.extend(
-        check(NEW_NOTES, &ids, async |text| {
-            tesseract.similar_notes(accesses, text, SIMILAR).await.unwrap()
-        })
-        .await,
-    );
-    assert!(too_low.is_empty(), "search got worse: {too_low:?}");
+    async fn search(&self, questions: &str) -> Vec<String> {
+        let ask = async |question: &str| self.tesseract.search(&self.accesses, question, 1).await;
+        check(questions, &self.ids, ask).await
+    }
+
+    async fn similar_items(&self, names: &str) -> Vec<String> {
+        let ask =
+            async |name: &str| self.tesseract.similar_items(&self.accesses, name, SIMILAR).await;
+        check(names, &self.ids, ask).await
+    }
+
+    async fn similar_notes(&self, texts: &str) -> Vec<String> {
+        let ask =
+            async |text: &str| self.tesseract.similar_notes(&self.accesses, text, SIMILAR).await;
+        check(texts, &self.ids, ask).await
+    }
 }
 
 /// Returns the groups in which too few questions found one of the right records.
 async fn check(
     groups: &str,
     ids: &BTreeMap<String, RecordId>,
-    ask: impl AsyncFn(&str) -> Vec<SearchHit>,
+    ask: impl AsyncFn(&str) -> Result<Vec<SearchHit>>,
 ) -> Vec<String> {
     let groups: BTreeMap<String, Group> = toml::from_str(groups).unwrap();
     let mut too_low = Vec::new();
     for (name, Group { minimum, questions }) in groups {
         let mut found = 0;
         for (question, expected) in &questions {
-            let hits = ask(question).await;
+            let hits = ask(question).await.unwrap();
             let is_right = |hit: &SearchHit| {
                 expected.split_whitespace().any(|name| hit.record.id == ids[name])
             };

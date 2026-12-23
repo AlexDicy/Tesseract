@@ -29,6 +29,19 @@ impl OAuthApp {
         Self { id }
     }
 
+    /// Without a document of its own.
+    pub async fn register(browser: &Browser, redirect_uri: &str) -> Self {
+        let mut app = Browser { origin: None, ..browser.other() };
+        let metadata = json!({
+            "client_name": "Example app",
+            "redirect_uris": [redirect_uri],
+            "token_endpoint_auth_method": "client_secret_post",
+        });
+        let registered = app.post("/api/registration", metadata).await.ok();
+        assert_eq!(registered["token_endpoint_auth_method"], "none");
+        Self { id: registered["client_id"].as_str().unwrap().to_owned() }
+    }
+
     /// What it adds to the address of the page.
     pub fn request(&self, redirect_uri: &str) -> String {
         form_urlencoded::Serializer::new(String::new())

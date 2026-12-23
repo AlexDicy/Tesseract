@@ -24,6 +24,8 @@ pub enum PhotoSize {
     Small,
     /// Fills a screen.
     Large,
+    /// Small enough for AI apps, which limit how long an answer may be.
+    ForApp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

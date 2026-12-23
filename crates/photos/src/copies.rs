@@ -9,6 +9,11 @@ use tesseract_core::{Error, Result};
 const SMALL_SIDE: u32 = 320;
 const LARGE_SIDE: u32 = 1_600;
 const QUALITY: u8 = 82;
+/// Small print stays readable longer with more pixels than with a better quality.
+const APP_QUALITY: u8 = 60;
+/// Becomes 147,000 characters of base64. claude.ai accepts about 150,000 in an answer.
+const MAX_APP_BYTES: usize = 110_000;
+const APP_SIDES: [u32; 5] = [LARGE_SIDE, 1_280, 1_024, 768, 512];
 /// Enough for about 85 megapixels.
 const MAX_MEMORY: u64 = 256 * 1024 * 1024;
 
@@ -19,11 +24,27 @@ pub struct Copies {
 
 pub fn make(photo: &[u8]) -> Result<Copies> {
     let (photo, colours) = decode(photo)?;
-    let encode = |photo: &DynamicImage| encode(photo, colours.as_deref()).map_err(Error::storage);
+    let encode =
+        |photo: &DynamicImage| encode(photo, QUALITY, colours.as_deref()).map_err(Error::storage);
 
     let large = shrink(photo, LARGE_SIDE);
     let copy = encode(&large)?;
     Ok(Copies { large: copy, small: encode(&shrink(large, SMALL_SIDE))? })
+}
+
+/// The largest copy of a copy that an AI app accepts. Without the colour profile, which may be
+/// larger than the photo itself.
+pub fn make_for_app(large: &[u8]) -> Result<Vec<u8>> {
+    let (mut photo, _) = decode(large)?;
+    let mut copy = Vec::new();
+    for side in APP_SIDES {
+        photo = shrink(photo, side);
+        copy = encode(&photo, APP_QUALITY, None).map_err(Error::storage)?;
+        if copy.len() <= MAX_APP_BYTES {
+            break;
+        }
+    }
+    Ok(copy)
 }
 
 /// The upright photo, and the colour profile that its colours are meant for.
@@ -49,9 +70,13 @@ pub fn shrink(photo: DynamicImage, side: u32) -> DynamicImage {
     if photo.width().max(photo.height()) > side { photo.thumbnail(side, side) } else { photo }
 }
 
-fn encode(photo: &DynamicImage, colours: Option<&[u8]>) -> image::ImageResult<Vec<u8>> {
+fn encode(
+    photo: &DynamicImage,
+    quality: u8,
+    colours: Option<&[u8]>,
+) -> image::ImageResult<Vec<u8>> {
     let mut encoded = Vec::new();
-    let mut encoder = JpegEncoder::new_with_quality(&mut encoded, QUALITY);
+    let mut encoder = JpegEncoder::new_with_quality(&mut encoded, quality);
     if let Some(colours) = colours {
         encoder.set_icc_profile(colours.to_vec()).map_err(ImageError::Unsupported)?;
     }
@@ -69,7 +94,7 @@ pub mod tests {
     use crate::location;
 
     pub fn jpeg(width: u32, height: u32) -> Vec<u8> {
-        encode(&RgbImage::new(width, height).into(), Some(b"colours")).unwrap()
+        encode(&RgbImage::new(width, height).into(), QUALITY, Some(b"colours")).unwrap()
     }
 
     /// As phones save it when they are held upright: turned to the side, with a note to turn it
@@ -121,6 +146,23 @@ pub mod tests {
             .unwrap();
         assert_eq!(decoder.dimensions(), (40, 20));
         assert_eq!(decoder.icc_profile().unwrap().unwrap(), b"colours");
+    }
+
+    #[test]
+    fn copies_for_apps_are_small_files() {
+        let plain = make_for_app(&jpeg(1_600, 800)).unwrap();
+        assert_eq!(image::load_from_memory(&plain).unwrap().width(), 1_600);
+
+        let noise = RgbImage::from_fn(1_600, 1_200, |x, y| {
+            image::Rgb(
+                (x * 7_919 + y * 104_729).wrapping_mul(2_654_435_761).to_be_bytes()[..3]
+                    .try_into()
+                    .unwrap(),
+            )
+        });
+        let detailed = encode(&noise.into(), QUALITY, None).unwrap();
+        assert!(detailed.len() > MAX_APP_BYTES);
+        assert!(make_for_app(&detailed).unwrap().len() <= MAX_APP_BYTES);
     }
 
     #[test]

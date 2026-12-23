@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query"
 
 import { api, dataOf, deleted } from "@/api/client"
-import type { NewAccessToken } from "@/api/types"
+import type { AppRights, NewAccessToken } from "@/api/types"
 import { addPasskey, renamePasskeys } from "@/sign-in/passkeys"
 
 const SIGN_INS = ["sign-ins"]
@@ -110,6 +110,18 @@ export function useCreateAccessToken() {
           body: token,
         }),
       ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ACCESS_TOKENS }),
+  })
+}
+
+export function useSetAppRights(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: AppRights) =>
+      api.PUT("/api/access-tokens/{access_token_id}/rights", {
+        params: { path: { access_token_id: id } },
+        body,
+      }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ACCESS_TOKENS }),
   })
 }

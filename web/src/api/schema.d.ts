@@ -96,6 +96,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access-tokens/{access_token_id}/rights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change what an app can do
+         * @description Applies at once, so nobody has to connect the app again.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    access_token_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AppRights"];
+                };
+            };
+            responses: {
+                /** @description Changed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/authorization": {
         parameters: {
             query?: never;
@@ -112,7 +164,7 @@ export interface paths {
                 query: {
                     /** @description `code` */
                     response_type: string;
-                    /** @description The https address where the app describes itself */
+                    /** @description The https address where the app describes itself, or the id from its registration */
                     client_id: string;
                     /** @description Where the app wants the answer */
                     redirect_uri: string;
@@ -1021,6 +1073,65 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register an app
+         * @description Nothing is stored, because the id contains the description.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClientMetadata"];
+                };
+            };
+            responses: {
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Registered"];
+                    };
+                };
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TokenFailure"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2055,7 +2166,7 @@ export interface paths {
                 query: {
                     /** @description `code` */
                     response_type: string;
-                    /** @description The https address where the app describes itself */
+                    /** @description The https address where the app describes itself, or the id from its registration */
                     client_id: string;
                     /** @description Where the app wants the answer */
                     redirect_uri: string;
@@ -3419,7 +3530,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @description Lets an AI app use workspaces */
-        AccessToken: {
+        AccessToken: components["schemas"]["AppRights"] & {
             /** Format: date-time */
             created_at: string;
             /** Format: uuid */
@@ -3428,8 +3539,6 @@ export interface components {
             last_used_at?: string | null;
             name: string;
             other_workspace_names: string[];
-            /** @description Whether it can only search */
-            read_only: boolean;
             /** @description The website of an app that asked for access by itself */
             website?: string | null;
             /** @description Where it saves, unless it names another one */
@@ -3439,6 +3548,15 @@ export interface components {
         AddSignIn: {
             /** @description The token of an invitation. Not needed with a session */
             invitation?: string | null;
+        };
+        /** @description What an app can do besides searching */
+        AppRights: {
+            /** @description Whether it can also change what notes and items say, unless it can only search */
+            can_change_texts?: boolean;
+            /** @description They do not say where they were taken */
+            can_see_photos?: boolean;
+            /** @description Whether it can only search */
+            read_only: boolean;
         };
         /** @description An app that asks for access */
         AskingApp: {
@@ -3454,6 +3572,12 @@ export interface components {
             /** @description Tells the app that the person refused */
             refuse_url: string;
             website: string;
+        };
+        /** @description What an app says about itself */
+        ClientMetadata: {
+            client_name?: string;
+            /** @description https, or http to a program on the person's computer */
+            redirect_uris: string[];
         };
         /** @description A QR code, barcode or similar that was read from a photo */
         Code: {
@@ -3686,7 +3810,7 @@ export interface components {
             user_id: string;
             user_name: string;
         };
-        NewAccessToken: {
+        NewAccessToken: components["schemas"]["AppRights"] & {
             /**
              * Format: uuid
              * @description A new UUID, version 7. Repeating a request replaces the secret of the first one
@@ -3696,8 +3820,6 @@ export interface components {
             name: string;
             /** @description Other workspaces that it can use as well */
             other_workspace_ids?: string[];
-            /** @description Whether it can only search */
-            read_only: boolean;
         };
         NewExport: {
             /**
@@ -3809,11 +3931,9 @@ export interface components {
             /** @description The names at that time, from the outermost place to this one. Null if it was unknown */
             place?: string[] | null;
         };
-        Permission: {
+        Permission: components["schemas"]["AppRights"] & {
             /** @description Other workspaces that it can use as well */
             other_workspace_ids?: string[];
-            /** @description Whether the app can only search */
-            read_only: boolean;
         };
         Permitted: {
             /** @description Send the person here, which brings them back to the app */
@@ -3886,6 +4006,13 @@ export interface components {
             /** @description Pass this as `after` to get the next page. Null on the last page */
             next?: string | null;
             records: components["schemas"]["Record"][];
+        };
+        Registered: components["schemas"]["ClientMetadata"] & {
+            client_id: string;
+            grant_types: string[];
+            response_types: string[];
+            /** @description `none`, whatever the app asked for */
+            token_endpoint_auth_method: string;
         };
         /**
          * @description A reader can only look, an editor can also change records, and an owner can also share

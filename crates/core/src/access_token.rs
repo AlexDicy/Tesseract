@@ -4,8 +4,8 @@ use time::{Duration, OffsetDateTime};
 
 use crate::service::{now, valid_name};
 use crate::{
-    AccessTokenId, AppAccess, ConnectedApp, Error, Result, Role, Tesseract, Token, User, Workspace,
-    WorkspaceAccess,
+    AccessTokenId, AppAccess, AppRights, ConnectedApp, Error, Result, Role, Tesseract, Token, User,
+    Workspace, WorkspaceAccess,
 };
 
 /// Saves a write on every request.
@@ -19,7 +19,7 @@ pub struct AccessToken {
     /// Where the app saves, unless it names another one.
     pub workspace: Workspace,
     pub other_workspaces: Vec<Workspace>,
-    pub read_only: bool,
+    pub rights: AppRights,
     pub created_at: OffsetDateTime,
     pub last_used_at: Option<OffsetDateTime>,
     /// Only if the app signed in by itself. Other tokens do not expire.
@@ -35,7 +35,6 @@ impl Tesseract {
         access: &AppAccess,
         id: AccessTokenId,
         name: &str,
-        read_only: bool,
     ) -> Result<(Token, AccessToken)> {
         let token = Token::generate();
         let access_token = AccessToken {
@@ -43,7 +42,7 @@ impl Tesseract {
             name: valid_name(name)?,
             workspace: access.main().workspace().clone(),
             other_workspaces: access.others(),
-            read_only,
+            rights: access.rights(),
             created_at: now(),
             last_used_at: None,
             app: None,
@@ -58,6 +57,16 @@ impl Tesseract {
     /// Newest first.
     pub async fn access_tokens(&self, user: &User) -> Result<Vec<AccessToken>> {
         self.storage.access_tokens(user.id).await
+    }
+
+    pub async fn set_app_rights(
+        &self,
+        user: &User,
+        id: AccessTokenId,
+        rights: AppRights,
+    ) -> Result<()> {
+        let changed = self.storage.set_app_rights(user.id, id, rights).await?;
+        changed.then_some(()).ok_or(Error::NotFound("access token"))
     }
 
     pub async fn delete_access_token(&self, user: &User, id: AccessTokenId) -> Result<()> {
@@ -81,13 +90,15 @@ impl Tesseract {
         }) {
             self.storage.set_access_token_used(access_token.id, now).await?;
         }
-        let limit = if access_token.read_only { Role::Reader } else { Role::Editor };
+        let rights = access_token.rights;
+        let limit = if rights.read_only { Role::Reader } else { Role::Editor };
         let memberships = self.storage.memberships(user).await?;
         let open = |workspace: &Workspace| {
             let found = memberships.iter().find(|found| found.workspace.id == workspace.id)?;
             Some(WorkspaceAccess::new(found.workspace.clone(), found.role).limited_to(limit))
         };
         let main = open(&access_token.workspace).ok_or(Error::NotFound("access token"))?;
-        Ok(AppAccess::new(main, access_token.other_workspaces.iter().filter_map(open).collect()))
+        let others = access_token.other_workspaces.iter().filter_map(open).collect();
+        Ok(AppAccess::new(main, others, rights))
     }
 }

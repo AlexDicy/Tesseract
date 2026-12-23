@@ -1,7 +1,7 @@
 use axum::extract::{FromRef, FromRequest, FromRequestParts, Path as AxumPath, Request};
 use axum::http::request::Parts;
 use serde::Deserialize;
-use tesseract_core::{AppAccess, Tesseract, User, WorkspaceAccess, WorkspaceId};
+use tesseract_core::{AppAccess, AppRights, Tesseract, User, WorkspaceAccess, WorkspaceId};
 use uuid::Uuid;
 
 use crate::App;
@@ -62,10 +62,11 @@ pub async fn app_access(
     user: &User,
     main: WorkspaceAccess,
     others: Vec<Uuid>,
+    rights: AppRights,
 ) -> Result<AppAccess> {
     let mut opened = Vec::with_capacity(others.len());
     for id in others {
         opened.push(tesseract.open_workspace(user, WorkspaceId(id)).await?);
     }
-    Ok(AppAccess::new(main, opened))
+    Ok(AppAccess::new(main, opened, rights))
 }

@@ -37,7 +37,7 @@ Four results shaped the design:
 3. **Keywords should only nudge the ranking.** In the first round, giving keyword results the same weight as meaning made the ranking worse. With EmbeddingGemma, a small bonus changed almost nothing, so its main use is exact names and serial numbers.
 4. **A similarity score cannot say "you already own this".** The weakest correct match scored 0.46, and the strongest wrong one 0.47. No cut-off separates them.
 
-Later tests showed one weakness: when a collection mixes languages, a question tends to find records in its own language first.
+Later tests showed one weakness: when a collection mixes languages, a question tends to find records in its own language first. Search now [corrects for that](#several-languages).
 
 This is a small set, and the same person wrote the records, the context and the questions. Treat the numbers as direction, not as expected accuracy.
 
@@ -46,7 +46,7 @@ This is a small set, and the same person wrote the records, the context and the 
 ```mermaid
 flowchart LR
   web[Web page and phone camera] --> api[REST API]
-  claude[Claude and other AI apps] --> mcp[MCP server]
+  apps[AI apps such as Claude] --> mcp[MCP server]
   api --> core[Core: save, search, items]
   mcp --> core
   core --> db[(SQLite or PostgreSQL)]
@@ -55,7 +55,7 @@ flowchart LR
   core -. optional .-> vision[Photo describer: local or cloud]
 ```
 
-The REST API and the MCP server are thin. Both call the same core, so a search gives the same answer everywhere. MCP (Model Context Protocol) is the standard that lets Claude use outside tools.
+The REST API and the MCP server are thin. Both call the same core, so a search gives the same answer everywhere. MCP (Model Context Protocol) is the standard that lets AI apps use outside tools.
 
 ## Data
 
@@ -181,7 +181,7 @@ Photos of a record that is gone for good are deleted like other unused ones. The
 
 ## Searching
 
-1. Calculate the vector of the question.
+1. Calculate the vector of the question, and [correct it for the language](#several-languages).
 2. Score every record in all of your workspaces by closeness in meaning, or in only one if you choose it.
 3. Add a small bonus for matching words, ignoring case, accents and filler words. Rare words, such as a brand or serial number, count more.
 4. Add a larger bonus to items if the names of their places match. The vectors leave places out, so renaming or moving a place takes effect at once. In our tests this found the right item for 10 of 11 questions about a place, and changed nothing for the others.
@@ -190,18 +190,36 @@ Photos of a record that is gone for good are deleted like other unused ones. The
 
 **"Did I write this down before?"** compares the text of a new note with the notes in all of your workspaces, leaving out items. In our test, the note about the same thing came first for all 28 new notes, in English and Italian. It scored 0.42 or more, so notes below 0.35 are not shown. For 10 of 12 new notes about something else, that left nothing to show.
 
-**"Do I already own this?"** compares the name of a new item with the items in all of your workspaces, leaving out notes and the names of places. Among 23 test items, it put the right one first for 17 of 18 names in the same or other words. Across languages it is weaker: for 15 Italian names of mostly English items, the right one was among the first three 11 times.
+**"Do I already own this?"** compares the name of a new item with the items in all of your workspaces, leaving out notes and the names of places. Among 23 test items, it put the right one first for 17 of 18 names in the same or other words. Across languages it is weaker: for 15 Italian names of mostly English items, the right one was among the first three 12 times.
 
 Ranking always returns something, even when you own nothing similar, so somebody has to judge the closest items:
 
 | Where you ask | Who judges | |
 |---|---|---|
-| Claude, over MCP | Claude itself | Built |
+| AI apps, over MCP | The app's own model | Built |
 | Web page | You: it shows "closest things you own" and claims nothing | Built |
 | Web page, with a language model set up | The local or cloud model from the settings | Later |
 | Web page in desktop Chrome | Optionally, Chrome's built-in model | Later |
 
 Chrome's [built-in Gemini Nano](https://developer.chrome.com/docs/ai/prompt-api) is free and keeps the data on the computer. It is an extra, not something to rely on: it needs desktop Chrome 148 or later and 22 GB of free disk, does not run on phones, and does not list Italian among its languages.
+
+### Several languages
+
+Part of a vector only says which language a text is in, so a question used to find records in its own language first. Search now takes half of that part out of the question's vector. This needs no second model, no new vectors and no measurable time.
+
+We measured it with 70 Italian and 70 English records on the same subjects, and 160 questions in other words:
+
+| Right record first | Before | Now | If all of it is taken out |
+|---|---|---|---|
+| Question in the other language (80) | 42 | 53 | 58 |
+| Question in the same language (80) | 64 | 63 | 58 |
+
+Half is a compromise, because taking out everything costs answers within one language. We also tried six models that sort the best 20 results again. On top of the correction they found hardly anything more, and each needed about 430 MB or more of memory. Larger embedding models answered fewer of these questions.
+
+It covers English, Italian, German, Spanish and French. German, Spanish and French had less of the problem and barely change: from one fewer to two more of 80 questions across languages, and at most one fewer within a language. Other languages are not corrected, and we have not tested them.
+
+- **To add a language,** translate the sentences in `crates/models/languages.toml` into it and run the test `languages` as described at its top. It calculates how the vectors of each language differ, and writes that into a file next to the model.
+- **A new model** needs its own file from the same test. Without one, nothing is corrected, which is right for a model that the correction does not help.
 
 ## Technology
 
@@ -241,7 +259,7 @@ The model is one setting for the whole install, so that only one has to stay in 
 
 It takes about 40 ms per short record on one core, so around 7 minutes for 10,000. During the change both models are in memory.
 
-The tables allow this today, and `tesseract reindex` does steps 1 and 3 from the command line. Choosing a model and switching while the server runs come later. Each model brings its own text prefixes and may need its own word bonus, so a model has to pass the search quality test before we offer it.
+The tables allow this today, and `tesseract reindex` does steps 1 and 3 from the command line. Choosing a model and switching while the server runs come later. Each model brings its own text prefixes and [language correction](#several-languages), and may need its own word bonus, so a model has to pass the search quality test before we offer it.
 
 ## Recovering from failures
 
@@ -308,23 +326,29 @@ If you turn on Claude for photos, only the photo and the instruction are sent, n
 
 Data retention differs by model. Claude Opus 5.6 is on Anthropic's list of [models whose inputs are kept for at least 30 days](https://support.claude.com/en/articles/15425695-covered-models). Sonnet 5.6 and Haiku 5.5 are not on that list, and cost less. The settings page should state this next to the choice.
 
-## Claude and other AI apps
+## AI apps
 
-The MCP server offers a small set of tools: `search`, `similar_items`, `save_note`, `save_item`, `update_stock` and `list_places`. An app names a place by its path, such as house, room and shelf, and what does not exist yet is added. It can change how many of an item are where, but not the texts. Deleting and photos stay on the web page.
+The MCP server offers a small set of tools: `search`, `similar_items`, `save_note`, `save_item`, `update_text`, `update_stock`, `view_photo` and `list_places`. An app names a place by its path, such as house, room and shelf, and what does not exist yet is added. Deleting stays on the web page.
 
-An app acts for one user. The person chooses which workspaces it may use, and all of theirs are chosen at first. A workspace that they join later is not added by itself. An app searches all it may use, and saves in one that the person picked unless they tell it another. Every result says which workspace it is from. An app never may do more than its user, and can be limited to searching. The settings page lists the apps, shows when each was last used, and removes them.
+**Updating instead of duplicating.** `save_note` first looks for notes that may be about the same thing. If there are any, it saves nothing and returns them. The app then either changes one with `update_text`, or repeats the call and says that the note is a new one. The server does this check itself, because not every model would think of it. `update_text` returns what the text said before, so the app can tell the person what changed. The earlier version is kept, as with every change.
 
-**Apps ask for access with OAuth.** claude.ai and the phone app [need it](https://claude.com/docs/connectors/building/authentication) for most accounts. Here Tesseract itself grants the access, which is separate from signing in with a provider.
+**Photos** are sent one at a time, as copies of at most 110 KB, because apps limit how long an answer may be. They are made from the copies that the web page shows, which contain no location.
 
-- **Nobody registers apps.** An app's id is the address of a document in which it describes itself. Tesseract fetches it, only from public addresses, and accepts only the return addresses it lists. The older way, where any app can register itself, would need a table that strangers can fill.
-- **The person sees the website behind the app,** because an app can call itself anything. There is a warning if the access goes to another website, or to a program on the computer.
+**Any model.** The tools use only what the standard has had for long: no sessions, and results as text next to the structured form. The descriptions of the tools explain everything that a model needs, because some apps ignore the instructions of the server. Their parameters leave out what some models reject, such as references and `null`.
+
+An app acts for one user. The person chooses which workspaces it may use, and all of theirs are chosen at first. A workspace that they join later is not added by itself. An app searches all it may use, and saves in one that the person picked unless they tell it another. Every result says which workspace it is from. An app never may do more than its user. The person also chooses whether it can save, change texts and see photos, and can change that later. The settings page lists the apps, shows when each was last used, and removes them. When a new version adds a right, apps that are already connected do not get it by themselves.
+
+**Apps ask for access with OAuth.** claude.ai, for example, [needs it](https://claude.com/docs/connectors/building/authentication) for most accounts. Here Tesseract itself grants the access, which is separate from signing in with a provider.
+
+- **Tesseract keeps no list of apps.** An app's id is the address of a document in which it describes itself. Tesseract fetches it, only from public addresses, and accepts only the return addresses it lists. Some apps, such as Gemini and Mistral, still need the older way, in which an app registers itself. The id that they get contains the whole description, so strangers cannot fill a table.
+- **The person sees the website behind the app,** because an app can call itself anything. For an app that registered, this is the website that gets the access. There is a warning if the access goes to another website, or to a program on the computer.
 - **Access tokens work for an hour.** The app then exchanges its refresh token for a new pair. If a used refresh token comes back although the app already had the new pair, someone may have stolen it, so the connection ends.
 
 **Access tokens that a person creates** are for apps that cannot sign in. They have no end date.
 
-claude.ai and the phone app connect from Anthropic's servers, so for them the server [must be reachable from the internet](https://claude.com/docs/connectors/building/authentication).
+Apps on the web and on phones connect from their company's servers. For claude.ai, for example, the server [must be reachable from the internet](https://claude.com/docs/connectors/building/authentication).
 
-Search results given to Claude are sent to Anthropic as part of the conversation, even when everything else runs at home. This is unavoidable, so the settings page and the setup guide say it.
+What an app finds is sent to the company that runs it as part of the conversation, even when everything else runs at home. This is unavoidable, so the settings page and the setup guide say it.
 
 ## Security and privacy
 
@@ -362,7 +386,7 @@ tests/
 2. ~~**PostgreSQL.** The same tests pass on both databases.~~
 3. ~~**API, sign-in and container.** Running on the NAS with backups.~~
 4. ~~**Web page.** Notes and search.~~
-5. ~~**MCP server at home.** Claude can save and search.~~
+5. ~~**MCP server at home.** AI apps can save and search.~~
 6. ~~**Access from outside.** OAuth, for claude.ai and the phone.~~
 7. ~~**Items.** Places, counts and photos, with location suggestions.~~
 8. **"Do I already own this?"** ~~Similar items while saving~~, and the optional language models, which also describe photos in background jobs.

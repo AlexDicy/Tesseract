@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use sqlx::{FromRow, QueryBuilder, Row as _};
 use tesseract_core::{
-    AccessToken, AccessTokenId, AccessTokenStorage, ConnectedApp, Result, TokenHash, UserId,
-    Workspace, WorkspaceId,
+    AccessToken, AccessTokenId, AccessTokenStorage, AppRights, ConnectedApp, Result, TokenHash,
+    UserId, Workspace, WorkspaceId,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -24,8 +24,8 @@ impl AccessTokenStorage for Store {
             "INSERT INTO access_tokens
              (id, token_hash, user_id, workspace_id, name, read_only, created_at, last_used_at,
               client_id, expires_at, refresh_hash, previous_refresh_hash, refresh_seed,
-              refreshed_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+              refreshed_at, can_change_texts, can_see_photos)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
              ON CONFLICT (id) DO UPDATE
              SET token_hash = excluded.token_hash, workspace_id = excluded.workspace_id,
                  name = excluded.name, read_only = excluded.read_only,
@@ -33,7 +33,9 @@ impl AccessTokenStorage for Store {
                  client_id = excluded.client_id, expires_at = excluded.expires_at,
                  refresh_hash = excluded.refresh_hash,
                  previous_refresh_hash = excluded.previous_refresh_hash,
-                 refresh_seed = excluded.refresh_seed, refreshed_at = excluded.refreshed_at
+                 refresh_seed = excluded.refresh_seed, refreshed_at = excluded.refreshed_at,
+                 can_change_texts = excluded.can_change_texts,
+                 can_see_photos = excluded.can_see_photos
              WHERE access_tokens.user_id = excluded.user_id",
         )
         .bind(token.id.0)
@@ -41,7 +43,7 @@ impl AccessTokenStorage for Store {
         .bind(user.0)
         .bind(token.workspace.id.0)
         .bind(&token.name)
-        .bind(token.read_only)
+        .bind(token.rights.read_only)
         .bind(token.created_at)
         .bind(token.last_used_at)
         .bind(app.map(|app| &app.client_id))
@@ -50,6 +52,8 @@ impl AccessTokenStorage for Store {
         .bind(previous_refresh.as_ref().map(|hash| &hash.0[..]))
         .bind(app.map(|app| &app.seed[..]))
         .bind(app.map(|app| app.refreshed_at))
+        .bind(token.rights.can_change_texts)
+        .bind(token.rights.can_see_photos)
         .execute(&mut *transaction)
         .await
         .map_err(failure)?;
@@ -136,6 +140,28 @@ impl AccessTokenStorage for Store {
         Ok(())
     }
 
+    async fn set_app_rights(
+        &self,
+        user: UserId,
+        id: AccessTokenId,
+        rights: AppRights,
+    ) -> Result<bool> {
+        let result = sqlx::query(
+            "UPDATE access_tokens
+             SET read_only = $3, can_change_texts = $4, can_see_photos = $5
+             WHERE id = $1 AND user_id = $2",
+        )
+        .bind(id.0)
+        .bind(user.0)
+        .bind(rights.read_only)
+        .bind(rights.can_change_texts)
+        .bind(rights.can_see_photos)
+        .execute(&self.pool)
+        .await
+        .map_err(failure)?;
+        Ok(result.rows_affected() > 0)
+    }
+
     async fn delete_access_token(&self, user: UserId, id: AccessTokenId) -> Result<bool> {
         let result = sqlx::query("DELETE FROM access_tokens WHERE id = $1 AND user_id = $2")
             .bind(id.0)
@@ -202,7 +228,11 @@ impl FromRow<'_, Row> for AccessTokenRow {
             name: row.try_get("name")?,
             workspace,
             other_workspaces: Vec::new(),
-            read_only: row.try_get("read_only")?,
+            rights: AppRights {
+                read_only: row.try_get("read_only")?,
+                can_change_texts: row.try_get("can_change_texts")?,
+                can_see_photos: row.try_get("can_see_photos")?,
+            },
             created_at: row.try_get("created_at")?,
             last_used_at: row.try_get("last_used_at")?,
             app: connected_app(row)?,

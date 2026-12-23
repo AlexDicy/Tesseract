@@ -4,8 +4,9 @@ use axum::http::StatusCode;
 use common::Browser;
 use common::ai_app::AiApp;
 use serde_json::{Value, json};
-use tesseract_core::{AccessTokenId, Tesseract, User};
-use tesseract_testing::{TestDatabase, test_on_each_database};
+use sha2::{Digest, Sha256};
+use tesseract_core::{AccessTokenId, Checksum, PhotoId, RecordId, Tesseract, User};
+use tesseract_testing::{PHOTO, TestDatabase, test_on_each_database};
 
 test_on_each_database!(an_app_sees_only_the_workspace_of_its_token);
 
@@ -19,10 +20,19 @@ async fn signed_in(tesseract: &Tesseract, user: &User) -> (Browser, String) {
 
 async fn connect(browser: &mut Browser, workspace: &str, read_only: bool) -> AiApp {
     let id = AccessTokenId::generate().to_string();
-    let new = json!({ "id": id, "name": "Claude", "read_only": read_only });
+    let new = json!({
+        "id": id,
+        "name": "App",
+        "read_only": read_only,
+        "can_change_texts": true,
+        "can_see_photos": true,
+    });
     let created = browser.post(&format!("{workspace}/access-tokens"), new).await.ok();
     browser.ai_app(created["secret"].as_str().unwrap())
 }
+
+const NOT_ALLOWED: &str = "the person has not allowed this app to do that. They can change it \
+    under \"AI apps\" in Tesseract's settings";
 
 fn texts(records: &Value) -> Vec<&str> {
     records.as_array().unwrap().iter().map(|record| record["text"].as_str().unwrap()).collect()
@@ -41,11 +51,14 @@ async fn an_app_sees_only_the_workspace_of_its_token(database: &TestDatabase) {
     let question = json!({ "question": "When is the party?" });
     let found = adas_app.call("search", question.clone()).await.unwrap();
     assert_eq!(texts(&found["notes"]), ["Party on Friday"]);
+    let found_party = found["notes"][0].clone();
     let found = bens_app.call("search", question).await.unwrap();
     assert_eq!(found["notes"], json!([]));
 
+    let party = json!({ "id": found_party["id"], "text": "No party" });
+    assert_eq!(bens_app.call("update_text", party).await.unwrap_err(), NOT_ALLOWED);
     let refused = bens_app.call("save_note", json!({ "text": "No party" })).await;
-    assert_eq!(refused.unwrap_err(), "your role in this workspace does not allow this");
+    assert_eq!(refused.unwrap_err(), NOT_ALLOWED);
 }
 
 #[tokio::test]
@@ -59,16 +72,91 @@ async fn a_repeated_save_adds_nothing_until_the_note_is_edited() {
 
     let ladder = json!({ "text": "The ladder is in the garage" });
     let saved = app.call("save_note", ladder.clone()).await.unwrap();
+    assert_eq!(saved["is_saved"], true);
     assert_eq!(app.call("save_note", ladder.clone()).await.unwrap(), saved);
     let listed = browser.get(&records).await.ok();
     assert_eq!(texts(&listed["records"]), ["The ladder is in the garage"]);
 
     let record = format!("{records}/{}", listed["records"][0]["id"].as_str().unwrap());
     browser.put(&record, json!({ "text": "The ladder is in the attic" })).await.ok();
-    app.call("save_note", ladder).await.unwrap();
-    let listed = browser.get(&records).await.ok();
-    let expected = ["The ladder is in the garage", "The ladder is in the attic"];
-    assert_eq!(texts(&listed["records"]), expected);
+    let similar = app.call("save_note", ladder.clone()).await.unwrap();
+    assert_eq!(similar["is_saved"], false);
+    assert_eq!(texts(&similar["similar_notes"]), ["The ladder is in the attic"]);
+
+    let mut anyway = ladder;
+    anyway["even_if_similar"] = true.into();
+    for _ in 0..2 {
+        assert_eq!(app.call("save_note", anyway.clone()).await.unwrap()["is_saved"], true);
+        let listed = browser.get(&records).await.ok();
+        assert_eq!(listed["records"].as_array().unwrap().len(), 2);
+    }
+}
+
+#[tokio::test]
+async fn an_app_changes_texts_and_sees_photos_if_the_person_allows_it() {
+    let database = TestDatabase::sqlite();
+    let tesseract = database.open("model").await;
+    let user = tesseract.create_user("Ada").await.unwrap();
+    let (mut browser, workspace) = signed_in(&tesseract, &user).await;
+    let access = tesseract.open_workspaces(&user).await.unwrap().remove(0);
+    let photo = PhotoId::generate();
+    tesseract.start_photo(&access, photo).await.unwrap();
+    tesseract.receive_photo(&access, photo, 0, PHOTO.to_vec()).await.unwrap();
+    let checksum = Checksum(Sha256::digest(PHOTO).into());
+    tesseract.finish_photo(&access, photo, checksum).await.unwrap();
+    let drill = json!({
+        "id": RecordId::generate().to_string(),
+        "text": "Drill, 12 V",
+        "context": "Makes holes",
+        "stock": [{ "count": 1 }],
+        "photo_ids": [photo.to_string()],
+    });
+    let drill = browser.post(&format!("{workspace}/records"), drill).await.ok();
+
+    // As connections are that existed before apps could do this.
+    let new =
+        json!({ "id": AccessTokenId::generate().to_string(), "name": "App", "read_only": false });
+    let created = browser.post(&format!("{workspace}/access-tokens"), new.clone()).await.ok();
+    let mut app = browser.ai_app(created["secret"].as_str().unwrap());
+    let correction = json!({ "id": drill["id"], "text": "Drill, 18 V" });
+    let photo = json!({ "id": drill["id"] });
+    let refused = app.call("update_text", correction.clone()).await;
+    assert_eq!(refused.unwrap_err(), NOT_ALLOWED);
+    assert_eq!(app.call("view_photo", photo.clone()).await.unwrap_err(), NOT_ALLOWED);
+
+    let rights = json!({ "read_only": false, "can_change_texts": true, "can_see_photos": true });
+    let token = format!("/api/access-tokens/{}", new["id"].as_str().unwrap());
+    let changed = browser.put(&format!("{token}/rights"), rights).await;
+    assert_eq!(changed.status, StatusCode::NO_CONTENT);
+    let changed = app.call("update_text", correction).await.unwrap();
+    assert_eq!(changed["before"]["text"], "Drill, 12 V");
+    let now = &changed["now"];
+    assert_eq!((&now["text"], &now["context"]), (&json!("Drill, 18 V"), &json!("Makes holes")));
+    assert_eq!((&now["stock"][0]["count"], &now["photos"]), (&json!(1), &json!(1)));
+
+    let params = json!({ "name": "view_photo", "arguments": photo });
+    let shown = app.request("tools/call", params).await.ok();
+    let image = &shown["result"]["content"][1];
+    assert_eq!((&image["type"], &image["mimeType"]), (&json!("image"), &json!("image/jpeg")));
+    let missing = json!({ "id": drill["id"], "number": 2 });
+    let missing = app.call("view_photo", missing).await.unwrap_err();
+    assert_eq!(missing, "there is no photo 2, only 1 in total");
+}
+
+#[tokio::test]
+async fn the_tools_are_described_in_a_way_that_every_model_accepts() {
+    let database = TestDatabase::sqlite();
+    let tesseract = database.open("model").await;
+    let user = tesseract.create_user("Ada").await.unwrap();
+    let (mut browser, workspace) = signed_in(&tesseract, &user).await;
+    let mut app = connect(&mut browser, &workspace, true).await;
+    let tools = app.request("tools/list", json!({})).await.ok();
+    for tool in tools["result"]["tools"].as_array().unwrap() {
+        let schema = tool["inputSchema"].to_string();
+        for unsupported in ["$ref", "null", "anyOf", "\"format\""] {
+            assert!(!schema.contains(unsupported), "{schema}");
+        }
+    }
 }
 
 #[tokio::test]
@@ -100,7 +188,7 @@ async fn items_are_saved_and_moved_by_the_names_of_places() {
     let note = app.call("save_note", json!({ "text": "Bins go out" })).await.unwrap();
     let similar = app.call("similar_items", json!({ "name": "Hammer" })).await.unwrap();
     assert_eq!(similar["notes"], found["notes"]);
-    let update = json!({ "item_id": note["id"], "stock": shelf });
+    let update = json!({ "item_id": note["note"]["id"], "stock": shelf });
     assert!(app.call("update_stock", update).await.is_err());
 }
 
@@ -117,7 +205,7 @@ async fn an_app_saves_in_the_main_workspace_unless_it_names_another() {
     }
     let new = json!({
         "id": AccessTokenId::generate().to_string(),
-        "name": "Claude",
+        "name": "App",
         "read_only": false,
         "other_workspace_ids": others,
     });
@@ -126,6 +214,7 @@ async fn an_app_saves_in_the_main_workspace_unless_it_names_another() {
 
     let saved = app.call("save_note", json!({ "text": "Alarm code" })).await.unwrap();
     let main = format!("Personal ({})", personal.rsplit('/').next().unwrap());
+    let saved = &saved["note"];
     assert_eq!(saved["workspace"], main);
     let shelf = json!([{ "count": 1, "place": ["House"] }]);
     let item = json!({ "name": "Alarm", "stock": shelf, "workspace": "family" });
@@ -147,8 +236,9 @@ async fn an_app_saves_in_the_main_workspace_unless_it_names_another() {
     // Someone moved it, but the app may still be asked to save the same again.
     let note = format!("{personal}/records/{}/move", saved["id"].as_str().unwrap());
     browser.post(&note, json!({ "workspace_id": others[0] })).await.ok();
-    let again = app.call("save_note", json!({ "text": "Alarm code" })).await.unwrap();
-    assert_eq!(again["workspace"], main);
+    let again = json!({ "text": "Alarm code", "even_if_similar": true });
+    let again = app.call("save_note", again).await.unwrap();
+    assert_eq!(again["note"]["workspace"], main);
 }
 
 #[tokio::test]
@@ -158,8 +248,7 @@ async fn a_deleted_token_stops_working() {
     let user = tesseract.create_user("Ada").await.unwrap();
     let (mut browser, workspace) = signed_in(&tesseract, &user).await;
     let mut app = connect(&mut browser, &workspace, false).await;
-    let tools = app.request("tools/list", json!({})).await.ok();
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 6);
+    app.request("tools/list", json!({})).await.ok();
 
     let tokens = browser.get("/api/access-tokens").await.ok();
     assert_eq!(tokens[0]["workspace_name"], "Personal");
