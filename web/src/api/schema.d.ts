@@ -1225,6 +1225,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/similar-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find the notes in all of your workspaces that may be about the same thing as a new one
+         * @description So that an outdated note can be updated. Empty if all of them are clearly about something else.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewNote"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SearchResult"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/token": {
         parameters: {
             query?: never;
@@ -2316,7 +2367,10 @@ export interface paths {
                 };
             };
         };
-        /** Replace a record */
+        /**
+         * Replace a record
+         * @description What it said before is kept as a version.
+         */
         put: {
             parameters: {
                 query?: never;
@@ -2519,6 +2573,108 @@ export interface paths {
                     "application/json": components["schemas"]["Destination"];
                 };
             };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Record"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/{record_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the earlier versions of a record, newest first
+         * @description They say nothing about photos.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspace_id: string;
+                    record_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Version"][];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/records/{record_id}/versions/{version_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change a record back to an earlier version
+         * @description What it says now becomes a version as well, and its photos stay as they are. An item returns to
+         *     its places, which are added again if they were removed. Can be repeated.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspace_id: string;
+                    record_id: string;
+                    version_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
             responses: {
                 200: {
                     headers: {
@@ -2858,6 +3014,14 @@ export interface components {
         NewName: {
             name: string;
         };
+        NewNote: {
+            /**
+             * Format: int32
+             * @description 10 if left out
+             */
+            limit?: number | null;
+            text: string;
+        };
         NewPasskey: {
             /** @description From the first step */
             attempt: string;
@@ -2916,6 +3080,13 @@ export interface components {
             attempt: string;
             /** @description The browser's answer, from `toJSON()` */
             credential: Record<string, never>;
+        };
+        /** @description How many of an item were in one place */
+        PastStock: {
+            /** Format: int32 */
+            count: number;
+            /** @description The names at that time, from the outermost place to this one. Null if it was unknown */
+            place?: string[] | null;
         };
         Permission: {
             /** @description Other workspaces that it can use as well */
@@ -3101,6 +3272,20 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        /** @description What a record said before it was changed */
+        Version: {
+            context?: string | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When the record was saved like this
+             */
+            saved_at: string;
+            /** @description Empty for a note */
+            stock: components["schemas"]["PastStock"][];
+            text: string;
         };
         WholePhoto: {
             /** @description The SHA-256 checksum of the photo, in base64url without padding */

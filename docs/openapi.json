@@ -994,6 +994,46 @@
         }
       }
     },
+    "/api/similar-notes": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Find the notes in all of your workspaces that may be about the same thing as a new one",
+        "description": "So that an outdated note can be updated. Empty if all of them are clearly about something else.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewNote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/token": {
       "post": {
         "tags": [
@@ -2241,6 +2281,7 @@
           "records"
         ],
         "summary": "Replace a record",
+        "description": "What it said before is kept as a version.",
         "parameters": [
           {
             "name": "workspace_id",
@@ -2475,6 +2516,118 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/{record_id}/versions": {
+      "get": {
+        "tags": [
+          "records"
+        ],
+        "summary": "List the earlier versions of a record, newest first",
+        "description": "They say nothing about photos.",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Version"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/records/{record_id}/versions/{version_id}/restore": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Change a record back to an earlier version",
+        "description": "What it says now becomes a version as well, and its photos stay as they are. An item returns to\nits places, which are added again if they were removed. Can be repeated.",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3117,6 +3270,27 @@
           }
         }
       },
+      "NewNote": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "10 if left out",
+            "maximum": 100,
+            "minimum": 1
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "NewPasskey": {
         "type": "object",
         "required": [
@@ -3272,6 +3446,30 @@
           "credential": {
             "type": "object",
             "description": "The browser's answer, from `toJSON()`"
+          }
+        }
+      },
+      "PastStock": {
+        "type": "object",
+        "description": "How many of an item were in one place",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "place": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The names at that time, from the outermost place to this one. Null if it was unknown"
           }
         }
       },
@@ -3797,6 +3995,43 @@
             "format": "uuid"
           },
           "name": {
+            "type": "string"
+          }
+        }
+      },
+      "Version": {
+        "type": "object",
+        "description": "What a record said before it was changed",
+        "required": [
+          "id",
+          "text",
+          "stock",
+          "saved_at"
+        ],
+        "properties": {
+          "context": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the record was saved like this"
+          },
+          "stock": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PastStock"
+            },
+            "description": "Empty for a note"
+          },
+          "text": {
             "type": "string"
           }
         }

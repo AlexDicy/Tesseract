@@ -6,6 +6,7 @@ mod photos;
 mod places;
 mod sign_in;
 mod trash;
+mod versions;
 
 use std::collections::HashSet;
 
@@ -13,11 +14,13 @@ use async_trait::async_trait;
 use sqlx::{FromRow, QueryBuilder, Row as _};
 use tesseract_core::{
     Embedding, Error, Member, Membership, PlaceId, Record, RecordId, RecordPosition, Result, Role,
-    SearchIndex, Similarity, Storage, User, UserId, WordMatch, Workspace, WorkspaceId,
+    SearchIndex, Similarity, Storage, User, UserId, Version, WordMatch, Workspace, WorkspaceId,
 };
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use self::items::set_stock_and_photos;
+use self::versions::insert_version;
 use super::{Connection, Database, Row, SIMILARITY, Store, is_temporary, vector_value};
 
 /// Databases limit the number of values in one query.
@@ -124,23 +127,30 @@ impl Storage for Store {
         &self,
         workspace: WorkspaceId,
         record: &Record,
+        last_change: OffsetDateTime,
+        replaced: Option<&Version>,
         index: SearchIndex<'_>,
     ) -> Result<bool> {
         let mut transaction = self.pool.begin().await.map_err(failure)?;
         let result = sqlx::query(
             "UPDATE records SET text = $1, context = $2, updated_at = $3
-             WHERE id = $4 AND workspace_id = $5 AND deleted_at IS NULL",
+             WHERE id = $4 AND workspace_id = $5
+               AND deleted_at IS NULL AND updated_at = $6",
         )
         .bind(&record.text)
         .bind(&record.context)
         .bind(record.updated_at)
         .bind(record.id.0)
         .bind(workspace.0)
+        .bind(last_change)
         .execute(&mut *transaction)
         .await
         .map_err(failure)?;
         if result.rows_affected() == 0 {
             return Ok(false);
+        }
+        if let Some(version) = replaced {
+            insert_version(&mut transaction, record.id, version).await?;
         }
         for outdated in [
             "DELETE FROM record_words WHERE record_id = $1",
@@ -157,6 +167,10 @@ impl Storage for Store {
         upsert_embedding(&mut transaction, record, index.embedding).await?;
         transaction.commit().await.map_err(failure)?;
         Ok(true)
+    }
+
+    async fn versions(&self, record: RecordId) -> Result<Vec<Version>> {
+        self.versions_of(record).await
     }
 
     async fn move_record(&self, from: WorkspaceId, record: &Record) -> Result<bool> {

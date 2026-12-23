@@ -6,7 +6,8 @@ use time::OffsetDateTime;
 use crate::{
     AccessToken, AccessTokenId, Code, CodeId, ConnectedApp, Invitation, Member, Membership, Person,
     Photo, PhotoId, Place, PlaceId, Record, RecordId, RecordPosition, Result, Role, Session,
-    SessionId, SignIn, SignInId, TokenHash, TrashedRecord, User, UserId, Workspace, WorkspaceId,
+    SessionId, SignIn, SignInId, TokenHash, TrashedRecord, User, UserId, Version, Workspace,
+    WorkspaceId,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -69,14 +70,19 @@ pub trait Storage:
         record: &Record,
         index: SearchIndex<'_>,
     ) -> Result<bool>;
-    /// Also deletes vectors of other models, which no longer fit the text. Returns false if there
-    /// is no such record.
+    /// Also keeps the version that is replaced, if there is one, and deletes vectors of other
+    /// models, which no longer fit the text. Returns false, and changes nothing, if the record was
+    /// changed after `last_change` or is no longer there.
     async fn update_record(
         &self,
         workspace: WorkspaceId,
         record: &Record,
+        last_change: OffsetDateTime,
+        replaced: Option<&Version>,
         index: SearchIndex<'_>,
     ) -> Result<bool>;
+    /// Newest first.
+    async fn versions(&self, record: RecordId) -> Result<Vec<Version>>;
     /// Gives the record its new workspace and stock, and takes its photos along. Returns false,
     /// and changes nothing, if the record was changed or is no longer there.
     async fn move_record(&self, from: WorkspaceId, record: &Record) -> Result<bool>;

@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use tesseract_core::{
     AccessTokenId, AppAccess, AppTokens, Checksum, Draft, Embedding, Error, Location, PhotoId,
     PhotoSize, Place, PlaceId, Places, Record, RecordId, Role, SignInMethod, Stock, Tesseract,
-    Token, TokenHash, User, WorkspaceAccess, WorkspaceId,
+    Token, TokenHash, User, Version, WorkspaceAccess, WorkspaceId,
 };
 use tesseract_testing::{LABEL, PHOTO, TestDatabase, test_on_each_database};
 use time::{Duration, OffsetDateTime};
@@ -17,6 +17,9 @@ test_on_each_database!(
     a_record_moves_with_its_photos_and_places,
     roles_limit_what_a_member_can_do,
     words_follow_every_change,
+    earlier_versions_can_be_restored,
+    a_restored_item_returns_to_its_places,
+    changes_at_the_same_time_are_all_kept,
     a_repeated_save_changes_nothing,
     a_new_model_gets_new_vectors,
     an_edited_record_gets_no_outdated_vector,
@@ -24,6 +27,7 @@ test_on_each_database!(
     lists_records_page_by_page,
     items_are_found_by_their_place,
     similar_items_come_from_every_workspace,
+    similar_notes_leave_out_items,
     a_place_keeps_its_contents,
     places_are_found_or_added_by_name,
     a_photo_belongs_to_one_record,
@@ -201,6 +205,99 @@ async fn words_follow_every_change(database: &TestDatabase) {
     assert_eq!(best(&tesseract, &access, "tea").await, other);
 }
 
+fn texts(versions: &[Version]) -> Vec<&str> {
+    versions.iter().map(|version| version.text.as_str()).collect()
+}
+
+async fn earlier_versions_can_be_restored(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (_, ada) = user_with_workspace(&tesseract, "Ada").await;
+    let (_, ben) = user_with_workspace(&tesseract, "Ben").await;
+    let photo = upload(&tesseract, &ada).await;
+    let first = Draft { context: Some("Dentist".to_owned()), ..note("Appointment on Monday") };
+    let first = tesseract.save(&ada, RecordId::generate(), first).await.unwrap();
+    let id = first.id;
+    assert!(tesseract.versions(&ada, id).await.unwrap().is_empty());
+
+    let second = Draft { photos: vec![photo], ..note("Appointment on Friday") };
+    for _ in 0..2 {
+        tesseract.update(&ada, id, second.clone()).await.unwrap();
+    }
+    let versions = tesseract.versions(&ada, id).await.unwrap();
+    assert_eq!(texts(&versions), [first.text.as_str()]);
+    assert_eq!((&versions[0].context, versions[0].saved_at), (&first.context, first.updated_at));
+    let hits = tesseract.search(slice::from_ref(&ada), "Monday", 10).await.unwrap();
+    assert_eq!(Vec::from_iter(hits.iter().map(|hit| &hit.record.text)), [&second.text]);
+
+    for _ in 0..2 {
+        let restored = tesseract.restore_version(&ada, id, versions[0].id).await.unwrap();
+        assert_eq!((&restored.text, &restored.context), (&first.text, &first.context));
+        assert_eq!(restored.photos, [photo]);
+        assert_eq!(tesseract.record(&ada, id).await.unwrap(), restored);
+    }
+    let versions = tesseract.versions(&ada, id).await.unwrap();
+    assert_eq!(texts(&versions), [&second.text, &first.text]);
+
+    let other = tesseract.save(&ada, RecordId::generate(), note("Bread")).await.unwrap();
+    let foreign = tesseract.restore_version(&ada, other.id, versions[0].id).await;
+    assert!(matches!(foreign, Err(Error::NotFound("version"))));
+    assert!(matches!(tesseract.versions(&ben, id).await, Err(Error::NotFound("record"))));
+    let hidden = tesseract.restore_version(&ben, id, versions[0].id).await;
+    assert!(matches!(hidden, Err(Error::NotFound("record"))));
+}
+
+async fn a_restored_item_returns_to_its_places(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (user, personal) = user_with_workspace(&tesseract, "Ada").await;
+    let family = add_workspace(&tesseract, &user, "Family").await;
+    let house = tesseract.place_named(&personal, &path(&["House"])).await.unwrap();
+    let shelf = tesseract.place_named(&personal, &path(&["House", "Shelf"])).await.unwrap();
+    let before = item("Jam", &[(3, Some(shelf)), (2, Some(house)), (1, None)]);
+    let jam = tesseract.save(&personal, RecordId::generate(), before.clone()).await.unwrap();
+    tesseract.update(&personal, jam.id, item("Jam", &[(4, None)])).await.unwrap();
+    tesseract.remove_place(&personal, shelf).await.unwrap();
+    tesseract.change_place(&personal, house, "Home", None).await.unwrap();
+
+    let version = &tesseract.versions(&personal, jam.id).await.unwrap()[0];
+    let old_places = version.stock.iter().map(|stock| Some(stock.place.clone()?.path));
+    let expected = [Some(path(&["House", "Shelf"])), Some(path(&["House"])), None];
+    assert_eq!(Vec::from_iter(old_places), expected);
+
+    tesseract.move_record(&personal, &family, jam.id).await.unwrap();
+    let restored = tesseract.restore_version(&family, jam.id, version.id).await.unwrap();
+    let places = tesseract.places(&family).await.unwrap();
+    let stock = restored
+        .stock
+        .iter()
+        .map(|stock| (stock.count, stock.place.map(|place| places.path(place).join(" > "))));
+    let expected =
+        [(3, Some("House > Shelf".to_owned())), (2, Some("House".to_owned())), (1, None)];
+    assert_eq!(Vec::from_iter(stock), expected);
+
+    let bread = item("Bread", &[(1, Some(house))]);
+    let bread = tesseract.save(&personal, RecordId::generate(), bread).await.unwrap();
+    tesseract.update(&personal, bread.id, item("Bread", &[(0, None)])).await.unwrap();
+    let version = tesseract.versions(&personal, bread.id).await.unwrap()[0].id;
+    tesseract.change_place(&personal, house, "Flat", None).await.unwrap();
+    let restored = tesseract.restore_version(&personal, bread.id, version).await.unwrap();
+    assert_eq!(restored.stock, bread.stock);
+}
+
+async fn changes_at_the_same_time_are_all_kept(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (_, access) = user_with_workspace(&tesseract, "Ada").await;
+    let id = tesseract.save(&access, RecordId::generate(), note("0")).await.unwrap().id;
+    let change = async |text| tesseract.update(&access, id, note(text)).await.unwrap();
+    tokio::join!(change("1"), change("2"), change("3"));
+
+    let versions = tesseract.versions(&access, id).await.unwrap();
+    let now = tesseract.record(&access, id).await.unwrap().text;
+    let mut all = texts(&versions);
+    all.push(&now);
+    all.sort_unstable();
+    assert_eq!(all, ["0", "1", "2", "3"]);
+}
+
 async fn a_repeated_save_changes_nothing(database: &TestDatabase) {
     let tesseract = database.open("old").await;
     let (_, ada) = user_with_workspace(&tesseract, "Ada").await;
@@ -332,6 +429,21 @@ async fn similar_items_come_from_every_workspace(database: &TestDatabase) {
     save(&ben, item("Long ladder", &[(1, None)])).await;
     let hits = tesseract.similar_items(&all, "Long ladder", 3).await.unwrap();
     assert_eq!(Vec::from_iter(hits.into_iter().map(|hit| hit.record)), [used_up, brush]);
+}
+
+async fn similar_notes_leave_out_items(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (user, personal) = user_with_workspace(&tesseract, "Ada").await;
+    let family = add_workspace(&tesseract, &user, "Family").await;
+    let save =
+        async |access, draft| tesseract.save(access, RecordId::generate(), draft).await.unwrap();
+    let all = tesseract.open_workspaces(&user).await.unwrap();
+    let bins = save(&personal, note("Bins go out on Monday")).await;
+    let ladder = save(&family, note("Tom lent me his ladder")).await;
+    save(&family, item("Ladder", &[(1, None)])).await;
+
+    let hits = tesseract.similar_notes(&all, "Gave the ladder back", 3).await.unwrap();
+    assert_eq!(Vec::from_iter(hits.into_iter().map(|hit| hit.record)), [ladder, bins]);
 }
 
 async fn a_place_keeps_its_contents(database: &TestDatabase) {
@@ -586,13 +698,17 @@ async fn old_trash_is_deleted_for_good(database: &TestDatabase) {
     let save =
         async |text| tesseract.save(&access, RecordId::generate(), note(text)).await.unwrap();
     let [old, recent, kept] = [save("Old").await, save("Recent").await, save("Kept").await];
+    let old = tesseract.update(&access, old.id, note("Older")).await.unwrap();
     let storage = database.storage().await;
     let now = OffsetDateTime::now_utc();
     for (record, age) in [(&old, Duration::days(31)), (&recent, Duration::days(29))] {
         storage.trash_record(record.workspace, record.id, now - age).await.unwrap();
     }
 
+    assert!(matches!(tesseract.versions(&access, old.id).await, Err(Error::NotFound(_))));
+    assert_eq!(storage.versions(old.id).await.unwrap().len(), 1);
     assert_eq!(tesseract.delete_expired_trash().await.unwrap(), 1);
+    assert!(storage.versions(old.id).await.unwrap().is_empty());
     let trash = tesseract.trash(slice::from_ref(&access), None, 10).await.unwrap();
     assert_eq!(Vec::from_iter(trash.into_iter().map(|trashed| trashed.record)), [recent]);
     assert_eq!(tesseract.recent(&access, None, None, 10).await.unwrap(), [kept]);

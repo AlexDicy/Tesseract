@@ -24,6 +24,15 @@ const MAX_COUNT: u32 = 1_000_000;
 const MAX_STOCK: usize = 50;
 const MAX_PHOTOS: usize = 10;
 const REFRESH_BATCH: u32 = 64;
+/// In the search quality test, notes about the same thing reached 0.42 and half of the others less
+/// than this. Showing one too many costs less than missing the right one.
+const MIN_NOTE_SCORE: f32 = 0.3;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Note,
+    Item,
+}
 
 /// Everything Tesseract can do, for the command line, the API and the MCP server.
 #[derive(Clone)]
@@ -138,7 +147,7 @@ impl Tesseract {
             created_at: now,
             updated_at: now,
         };
-        let text = searchable_text(&record);
+        let text = searchable_text(&record.text, record.context.as_deref());
         let words = Vec::from_iter(words(&text));
         let vector = self.embedder.embed_record(&text).await?;
         let index = SearchIndex { words: &words, embedding: self.embedding(&vector) };
@@ -152,6 +161,7 @@ impl Tesseract {
         })
     }
 
+    /// Keeps what the record said before as a [`Version`](crate::Version).
     pub async fn update(
         &self,
         access: &WorkspaceAccess,
@@ -160,20 +170,32 @@ impl Tesseract {
     ) -> Result<Record> {
         access.require(Role::Editor)?;
         let draft = valid_draft(draft)?;
-        let record = Record {
-            text: draft.text,
-            context: draft.context,
-            stock: draft.stock,
-            photos: draft.photos,
-            updated_at: now(),
-            ..self.record(access, id).await?
-        };
-        let text = searchable_text(&record);
+        let mut before = self.record(access, id).await?;
+        let text = searchable_text(&draft.text, draft.context.as_deref());
         let words = Vec::from_iter(words(&text));
         let vector = self.embedder.embed_record(&text).await?;
         let index = SearchIndex { words: &words, embedding: self.embedding(&vector) };
-        let updated = self.storage.update_record(access.id(), &record, index).await?;
-        updated.then_some(record).ok_or(Error::NotFound("record"))
+        loop {
+            let replaced = self.replaced_version(access, &before, &draft).await?;
+            let last_change = before.updated_at;
+            let record = Record {
+                text: draft.text.clone(),
+                context: draft.context.clone(),
+                stock: draft.stock.clone(),
+                photos: draft.photos.clone(),
+                updated_at: now(),
+                ..before
+            };
+            let updated = self
+                .storage
+                .update_record(access.id(), &record, last_change, replaced.as_ref(), index)
+                .await?;
+            if updated {
+                return Ok(record);
+            }
+            // Someone has just changed it.
+            before = self.record(access, id).await?;
+        }
     }
 
     pub async fn record(&self, access: &WorkspaceAccess, id: RecordId) -> Result<Record> {
@@ -297,24 +319,48 @@ impl Tesseract {
         limit: usize,
     ) -> Result<Vec<SearchHit>> {
         let name = valid_text(name, "the name is empty")?;
+        self.similar(accesses, name, Kind::Item, limit).await
+    }
+
+    /// The notes that may be about the same thing as a new one, from all of the workspaces
+    /// together. Leaves out those that are clearly about something else.
+    pub async fn similar_notes(
+        &self,
+        accesses: &[WorkspaceAccess],
+        text: &str,
+        limit: usize,
+    ) -> Result<Vec<SearchHit>> {
+        let text = valid_text(text, "the text is empty")?;
+        let mut hits = self.similar(accesses, text, Kind::Note, limit).await?;
+        hits.retain(|hit| hit.score >= MIN_NOTE_SCORE);
+        Ok(hits)
+    }
+
+    async fn similar(
+        &self,
+        accesses: &[WorkspaceAccess],
+        text: &str,
+        kind: Kind,
+        limit: usize,
+    ) -> Result<Vec<SearchHit>> {
         if accesses.is_empty() {
             return Ok(Vec::new());
         }
         let workspaces = ids(accesses);
         let items = self.storage.items(&workspaces).await?;
-        if items.is_empty() {
-            return Ok(Vec::new());
-        }
-        let vector = self.embedder.embed_question(name).await?;
+        let is_kind = |record: &RecordId| items.contains(record) == (kind == Kind::Item);
+        // As a question, because comparing two records found fewer of the right ones.
+        let vector = self.embedder.embed_question(text).await?;
         let mut similarities =
             self.storage.similarities(&workspaces, self.embedding(&vector)).await?;
-        similarities.retain(|similarity| items.contains(&similarity.record));
-        let words = key_words(name);
+        similarities.retain(|similarity| is_kind(&similarity.record));
+        let words = key_words(text);
         let mut matches = self.storage.word_matches(&workspaces, &words).await?;
-        matches.retain(|word| items.contains(&word.record));
+        matches.retain(|word| is_kind(&word.record));
 
         let no_codes = HashSet::new();
-        let mut best = rank(&similarities, &words, &matches, &[], &no_codes, items.len() as u64);
+        let count = similarities.len() as u64;
+        let mut best = rank(&similarities, &words, &matches, &[], &no_codes, count);
         best.truncate(limit);
         self.hits(&workspaces, best).await
     }
@@ -386,7 +432,8 @@ impl Tesseract {
                 return Ok(refreshed);
             }
             for record in &records {
-                let vector = self.embedder.embed_record(&searchable_text(record)).await?;
+                let text = searchable_text(&record.text, record.context.as_deref());
+                let vector = self.embedder.embed_record(&text).await?;
                 retry(|| self.storage.set_embedding(record, self.embedding(&vector))).await?;
             }
             refreshed += records.len();
@@ -408,10 +455,10 @@ pub(crate) fn now() -> OffsetDateTime {
 }
 
 /// One vector for text and context together finds more than one for each.
-fn searchable_text(record: &Record) -> String {
-    match &record.context {
-        Some(context) => format!("{}. {context}", record.text.trim_end_matches('.')),
-        None => record.text.clone(),
+fn searchable_text(text: &str, context: Option<&str>) -> String {
+    match context {
+        Some(context) => format!("{}. {context}", text.trim_end_matches('.')),
+        None => text.to_owned(),
     }
 }
 
