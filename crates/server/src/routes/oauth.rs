@@ -1,5 +1,5 @@
 use axum::extract::State;
-use axum::extract::rejection::FormRejection;
+use axum::extract::rejection::{FormRejection, JsonRejection};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Form, Json};
@@ -7,10 +7,13 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::access_tokens::AppRights;
 use super::extract::{InWorkspace, Json as Body, Query, app_access};
 use crate::App;
 use crate::error::Result;
-use crate::oauth::{AuthorizationRequest, TOKEN, TokenError, TokenRequest};
+use crate::oauth::{
+    self, AuthorizationRequest, ClientMetadata, REGISTRATION, TOKEN, TokenError, TokenRequest,
+};
 use crate::session::SignedIn;
 
 /// An app that asks for access
@@ -30,8 +33,8 @@ pub struct AskingApp {
 
 #[derive(Deserialize, ToSchema)]
 pub struct Permission {
-    /// Whether the app can only search
-    read_only: bool,
+    #[serde(flatten)]
+    rights: AppRights,
     /// Other workspaces that it can use as well
     #[serde(default)]
     other_workspace_ids: Vec<Uuid>,
@@ -52,6 +55,17 @@ pub struct Tokens {
     expires_in: i64,
     /// Works once, and replaces both tokens
     refresh_token: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct Registered {
+    client_id: String,
+    #[serde(flatten)]
+    metadata: ClientMetadata,
+    grant_types: [&'static str; 2],
+    response_types: [&'static str; 1],
+    /// `none`, whatever the app asked for
+    token_endpoint_auth_method: &'static str,
 }
 
 /// In the format of OAuth
@@ -94,12 +108,37 @@ pub async fn allow(
     SignedIn(session): SignedIn,
     InWorkspace(access): InWorkspace,
     Query(request): Query<AuthorizationRequest>,
-    Body(Permission { read_only, other_workspace_ids }): Body<Permission>,
+    Body(Permission { rights, other_workspace_ids }): Body<Permission>,
 ) -> Result<Json<Permitted>> {
-    let access = app_access(&app.tesseract, &session.user, access, other_workspace_ids).await?;
+    let access =
+        app_access(&app.tesseract, &session.user, access, other_workspace_ids, rights.into())
+            .await?;
     let client = app.oauth.client(&request).await?;
-    let url = app.oauth.allow(request, client, session.user, access, read_only);
+    let url = app.oauth.allow(request, client, session.user, access);
     Ok(Json(Permitted { url: url.into() }))
+}
+
+/// Register an app
+///
+/// Nothing is stored, because the id contains the description.
+#[utoipa::path(post, path = REGISTRATION, tag = "oauth", security(()),
+    request_body = ClientMetadata,
+    responses((status = CREATED, body = Registered), (status = BAD_REQUEST, body = TokenFailure)))]
+pub async fn register(
+    request: std::result::Result<Json<ClientMetadata>, JsonRejection>,
+) -> std::result::Result<(StatusCode, Json<Registered>), Response> {
+    let Ok(Json(metadata)) = request else {
+        return Err(failure("invalid_client_metadata"));
+    };
+    let client_id = oauth::register(&metadata).ok_or_else(|| failure("invalid_redirect_uri"))?;
+    let registered = Registered {
+        client_id,
+        metadata,
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+    };
+    Ok((StatusCode::CREATED, Json(registered)))
 }
 
 /// Exchange a code or a refresh token for new tokens

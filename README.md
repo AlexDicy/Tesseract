@@ -7,7 +7,7 @@ The mind palace: tell it things in plain words, and find them again in plain wor
 
 Tesseract is a Rust program designed to run on a home NAS, with your data staying on it. Several people can use it, each with their own workspaces. Cloud AI services are an option you can switch on, never a requirement.
 
-**Status:** notes, items with places and photos, and search work on the web page, over [the API](docs/api.md) and in Claude. The command line can save notes and search everything. The rest follows the plan in [the architecture](docs/architecture.md).
+**Status:** notes, items with places and photos, and search work on the web page, over [the API](docs/api.md) and in AI apps such as Claude. The command line can save notes and search everything. The rest follows the plan in [the architecture](docs/architecture.md).
 
 ## Install
 
@@ -75,18 +75,29 @@ docker compose up --detach
 - **Android:** open Tesseract in Chrome and choose "Install" in the settings, or "Install app" in Chrome's menu. Tesseract then also appears when you share text, links or photos from other apps. Text becomes a new note and photos a new item, which you can complete before saving. This works in Samsung Internet too. Firefox does not support sharing into web apps.
 - **iPhone and iPad:** choose "Add to Home Screen" in the browser's share menu. Everything works except sharing from other apps, which [Apple's browser does not support](https://bugs.webkit.org/show_bug.cgi?id=194593).
 
-## Use it from Claude
+## Use it from AI apps
 
-Add the address `https://<your domain>/mcp`, then sign in to Tesseract, and choose which workspaces Claude can use and whether it can only search or also save. To change this later, connect it again.
+Tesseract works with AI apps that support [MCP](https://modelcontextprotocol.io), the standard for giving them tools. Add the address `https://<your domain>/mcp` to the app, sign in to Tesseract, and choose what the app can use.
 
-- **claude.ai and the phone app:** open [Connectors](https://claude.ai/customize/connectors) on claude.ai and add a custom connector. If it asks, choose "Sign in now" and "Use Claude's published identity". The phone app then has it too. Claude connects from Anthropic's servers, so your domain must be reachable from the internet over IPv4, without another sign-in in front of it.
-- **Claude Code:** run `claude mcp add --transport http --scope user tesseract https://<your domain>/mcp`, then `claude mcp login tesseract`. This also works if only your own network can reach Tesseract.
+- **claude.ai and the Claude phone app:** open [Connectors](https://claude.ai/customize/connectors) on claude.ai and add a custom connector. If it asks, choose "Sign in now" and "Use Claude's published identity". The phone app then has it too.
+- **Claude Code:** run `claude mcp add --transport http --scope user tesseract https://<your domain>/mcp`, then `claude mcp login tesseract`.
+- **ChatGPT:** open [Plugins](https://chatgpt.com/plugins) and [add a custom MCP server](https://developers.openai.com/api/docs/guides/developer-mode).
+- **Gemini:** open Connected Apps in the settings on [gemini.google.com](https://gemini.google.com) and [add a custom app](https://support.google.com/gemini/answer/17209137). Google offers this in only some countries.
+- **Mistral:** add a [custom MCP connector](https://docs.mistral.ai/vibe/work/connectors/mcp-connectors).
+- **Other apps:** look for "MCP server", "connector" or "custom app". For apps that cannot sign in, create an access token under "AI apps" in the settings.
 
-Then ask "where did I put the ladder?" or "do I already have a ladder?", or say "remember that I have two ladders in the garage".
+Apps on the web and on phones connect from their company's servers, so your domain must be reachable from the internet over IPv4, without another sign-in in front of it. Apps that run on your computer, such as Claude Code, also work if only your own network can reach Tesseract.
 
-Other apps work too if they support MCP. For those that cannot sign in, create an access token under "AI apps" in the settings.
+Then ask "where did I put the ladder?" or "do I already have a ladder?", say "remember that I have two ladders in the garage", or correct it later with "one of the ladders is in the attic now". If a new note is about the same thing as an existing one, the app updates that one and tells you what it changed. Earlier versions are kept, so you can undo it on the web page.
 
-**What an app finds leaves your server.** Claude sends it to Anthropic as part of the conversation, even though everything else runs at home. An app can save notes and items and change how many items are where, unless you only let it search. It cannot change texts, see photos or delete anything, but it gets the codes that were read from photos. Removing it in the settings ends its access at once.
+**What an app finds leaves your server.** The app sends it to the company that runs it, as part of the conversation, even though everything else runs at home. For each app, you choose:
+
+- **Which workspaces it can use.** It can find all notes and items in them, with their places and the codes that were read from photos.
+- **Whether it can see photos.** It gets small copies that do not say where the photo was taken. Not every app shows them to its model.
+- **Whether it can save, or only search.** An app that saves can add notes and items, and change how many items are where.
+- **Whether it can change texts** that are saved already.
+
+No app can delete anything. You can change this at any time under "AI apps" in the settings, except for the workspaces: for these, connect the app again. Apps that you connected before these choices existed cannot change texts or see photos until you allow it there. Removing an app ends its access at once.
 
 ## Use it without Docker
 

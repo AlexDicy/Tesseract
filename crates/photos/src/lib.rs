@@ -121,9 +121,10 @@ impl PhotoFiles for PhotoFolder {
     async fn read(&self, id: PhotoId, size: PhotoSize) -> Result<Vec<u8>> {
         let name = match size {
             PhotoSize::Small => SMALL,
-            PhotoSize::Large => LARGE,
+            PhotoSize::Large | PhotoSize::ForApp => LARGE,
         };
         self.run(id, move |_, folder| match fs::read(folder.join(name)) {
+            Ok(large) if size == PhotoSize::ForApp => copies::make_for_app(&large),
             Ok(photo) => Ok(photo),
             // Such as after restoring a backup of only the database.
             Err(error) if error.kind() == ErrorKind::NotFound => Err(Error::NotFound("photo")),

@@ -49,7 +49,6 @@ impl Tesseract {
         access: &AppAccess,
         client_id: &str,
         name: &str,
-        read_only: bool,
     ) -> Result<AppTokens> {
         let tokens = AppTokens::new(Token::generate(), Token::generate());
         let now = now();
@@ -58,7 +57,7 @@ impl Tesseract {
             name: valid_name(name)?,
             workspace: access.main().workspace().clone(),
             other_workspaces: access.others(),
-            read_only,
+            rights: access.rights(),
             created_at: now,
             last_used_at: None,
             app: Some(ConnectedApp {

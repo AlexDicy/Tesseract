@@ -73,6 +73,51 @@
         }
       }
     },
+    "/api/access-tokens/{access_token_id}/rights": {
+      "put": {
+        "tags": [
+          "access-tokens"
+        ],
+        "summary": "Change what an app can do",
+        "description": "Applies at once, so nobody has to connect the app again.",
+        "parameters": [
+          {
+            "name": "access_token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppRights"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Changed"
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/authorization": {
       "get": {
         "tags": [
@@ -93,7 +138,7 @@
           {
             "name": "client_id",
             "in": "query",
-            "description": "The https address where the app describes itself",
+            "description": "The https address where the app describes itself, or the id from its registration",
             "required": true,
             "schema": {
               "type": "string"
@@ -488,6 +533,58 @@
             }
           }
         }
+      }
+    },
+    "/api/registration": {
+      "post": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "Register an app",
+        "description": "Nothing is stored, because the id contains the description.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientMetadata"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Registered"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenFailure"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
       }
     },
     "/api/search": {
@@ -1329,7 +1426,7 @@
           {
             "name": "client_id",
             "in": "query",
-            "description": "The https address where the app describes itself",
+            "description": "The https address where the app describes itself, or the id from its registration",
             "required": true,
             "schema": {
               "type": "string"
@@ -2882,57 +2979,59 @@
   "components": {
     "schemas": {
       "AccessToken": {
-        "type": "object",
-        "description": "Lets an AI app use workspaces",
-        "required": [
-          "id",
-          "name",
-          "workspace_name",
-          "other_workspace_names",
-          "read_only",
-          "created_at"
-        ],
-        "properties": {
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AppRights"
           },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "last_used_at": {
-            "type": [
-              "string",
-              "null"
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "workspace_name",
+              "other_workspace_names",
+              "created_at"
             ],
-            "format": "date-time"
-          },
-          "name": {
-            "type": "string"
-          },
-          "other_workspace_names": {
-            "type": "array",
-            "items": {
-              "type": "string"
+            "properties": {
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "last_used_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "name": {
+                "type": "string"
+              },
+              "other_workspace_names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "website": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The website of an app that asked for access by itself"
+              },
+              "workspace_name": {
+                "type": "string",
+                "description": "Where it saves, unless it names another one"
+              }
             }
-          },
-          "read_only": {
-            "type": "boolean",
-            "description": "Whether it can only search"
-          },
-          "website": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The website of an app that asked for access by itself"
-          },
-          "workspace_name": {
-            "type": "string",
-            "description": "Where it saves, unless it names another one"
           }
-        }
+        ],
+        "description": "Lets an AI app use workspaces"
       },
       "AddSignIn": {
         "type": "object",
@@ -2944,6 +3043,27 @@
               "null"
             ],
             "description": "The token of an invitation. Not needed with a session"
+          }
+        }
+      },
+      "AppRights": {
+        "type": "object",
+        "description": "What an app can do besides searching",
+        "required": [
+          "read_only"
+        ],
+        "properties": {
+          "can_change_texts": {
+            "type": "boolean",
+            "description": "Whether it can also change what notes and items say, unless it can only search"
+          },
+          "can_see_photos": {
+            "type": "boolean",
+            "description": "They do not say where they were taken"
+          },
+          "read_only": {
+            "type": "boolean",
+            "description": "Whether it can only search"
           }
         }
       },
@@ -2976,6 +3096,25 @@
           },
           "website": {
             "type": "string"
+          }
+        }
+      },
+      "ClientMetadata": {
+        "type": "object",
+        "description": "What an app says about itself",
+        "required": [
+          "redirect_uris"
+        ],
+        "properties": {
+          "client_name": {
+            "type": "string"
+          },
+          "redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "https, or http to a program on the person's computer"
           }
         }
       },
@@ -3312,36 +3451,38 @@
         }
       },
       "NewAccessToken": {
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "read_only"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "A new UUID, version 7. Repeating a request replaces the secret of the first one"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AppRights"
           },
-          "name": {
-            "type": "string",
-            "description": "To tell it apart from others, such as the app that uses it",
-            "maxLength": 64
-          },
-          "other_workspace_ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "Other workspaces that it can use as well"
-          },
-          "read_only": {
-            "type": "boolean",
-            "description": "Whether it can only search"
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "A new UUID, version 7. Repeating a request replaces the secret of the first one"
+              },
+              "name": {
+                "type": "string",
+                "description": "To tell it apart from others, such as the app that uses it",
+                "maxLength": 64
+              },
+              "other_workspace_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Other workspaces that it can use as well"
+              }
+            }
           }
-        }
+        ]
       },
       "NewItem": {
         "type": "object",
@@ -3595,24 +3736,24 @@
         }
       },
       "Permission": {
-        "type": "object",
-        "required": [
-          "read_only"
-        ],
-        "properties": {
-          "other_workspace_ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "Other workspaces that it can use as well"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AppRights"
           },
-          "read_only": {
-            "type": "boolean",
-            "description": "Whether the app can only search"
+          {
+            "type": "object",
+            "properties": {
+              "other_workspace_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Other workspaces that it can use as well"
+              }
+            }
           }
-        }
+        ]
       },
       "Permitted": {
         "type": "object",
@@ -3819,6 +3960,43 @@
             }
           }
         }
+      },
+      "Registered": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ClientMetadata"
+          },
+          {
+            "type": "object",
+            "required": [
+              "client_id",
+              "grant_types",
+              "response_types",
+              "token_endpoint_auth_method"
+            ],
+            "properties": {
+              "client_id": {
+                "type": "string"
+              },
+              "grant_types": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "response_types": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "token_endpoint_auth_method": {
+                "type": "string",
+                "description": "`none`, whatever the app asked for"
+              }
+            }
+          }
+        ]
       },
       "Role": {
         "type": "string",

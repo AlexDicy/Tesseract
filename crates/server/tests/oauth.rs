@@ -53,7 +53,7 @@ async fn an_app_gets_access_once_the_person_agrees(database: &TestDatabase) {
     let mut before = browser.ai_app(tokens["access_token"].as_str().unwrap());
     before.call("search", json!({ "question": "party" })).await.unwrap();
     let refused = before.call("save_note", json!({ "text": "Party on Friday" })).await;
-    assert_eq!(refused.unwrap_err(), "your role in this workspace does not allow this");
+    assert!(refused.unwrap_err().contains("not allowed"));
 
     let tokens = app.refresh(&browser, &tokens).await.ok();
     let mut after = browser.ai_app(tokens["access_token"].as_str().unwrap());
@@ -91,6 +91,30 @@ async fn a_code_is_worth_nothing_to_someone_else() {
     let allow = format!("{authorizations}?{elsewhere}");
     let refused = browser.post(&allow, json!({ "read_only": false })).await;
     assert_eq!(refused.code(), "invalid");
+}
+
+#[tokio::test]
+async fn an_app_can_register_instead_of_describing_itself() {
+    let database = TestDatabase::sqlite();
+    let tesseract = database.open("model").await;
+    let (mut browser, authorizations) = signed_in(&tesseract).await;
+    let app = OAuthApp::register(&browser, REDIRECT).await;
+    let request = app.request(REDIRECT);
+    let asking = browser.get(&format!("/api/authorization?{request}")).await.ok();
+    assert_eq!(
+        (&asking["name"], &asking["website"]),
+        (&json!("Example app"), &json!("app.example"))
+    );
+    let elsewhere = app.request("https://thief.example/back");
+    let refused = browser.get(&format!("/api/authorization?{elsewhere}")).await;
+    assert_eq!(refused.code(), "invalid");
+
+    let allow = format!("{authorizations}?{request}");
+    let allowed = browser.post(&allow, json!({ "read_only": true })).await.ok();
+    let tokens = app.exchange(&browser, &answer(&allowed["url"])["code"], None).await.ok();
+    let tokens = app.refresh(&browser, &tokens).await.ok();
+    let mut app = browser.ai_app(tokens["access_token"].as_str().unwrap());
+    app.call("search", json!({ "question": "party" })).await.unwrap();
 }
 
 #[tokio::test]

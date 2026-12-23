@@ -37,32 +37,48 @@ impl WorkspaceAccess {
     }
 }
 
-/// The workspaces that an AI app may use.
+/// What the person lets an AI app do, besides searching.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AppRights {
+    pub read_only: bool,
+    /// Of what is saved already. Has no effect if the app is read-only.
+    pub can_change_texts: bool,
+    pub can_see_photos: bool,
+}
+
+/// The workspaces that an AI app may use, and what it may do there.
 #[derive(Clone, Debug)]
-pub struct AppAccess(Vec<WorkspaceAccess>);
+pub struct AppAccess {
+    workspaces: Vec<WorkspaceAccess>,
+    rights: AppRights,
+}
 
 impl AppAccess {
     /// The app saves in the main workspace, unless it names another one.
-    pub fn new(main: WorkspaceAccess, others: Vec<WorkspaceAccess>) -> Self {
-        let mut all = vec![main];
+    pub fn new(main: WorkspaceAccess, others: Vec<WorkspaceAccess>, rights: AppRights) -> Self {
+        let mut workspaces = vec![main];
         for access in others {
-            if all.iter().all(|known| known.id() != access.id()) {
-                all.push(access);
+            if workspaces.iter().all(|known| known.id() != access.id()) {
+                workspaces.push(access);
             }
         }
-        Self(all)
+        Self { workspaces, rights }
+    }
+
+    pub fn rights(&self) -> AppRights {
+        self.rights
     }
 
     pub fn main(&self) -> &WorkspaceAccess {
-        &self.0[0]
+        &self.workspaces[0]
     }
 
     /// The main one first.
     pub fn all(&self) -> &[WorkspaceAccess] {
-        &self.0
+        &self.workspaces
     }
 
     pub(crate) fn others(&self) -> Vec<Workspace> {
-        self.0[1..].iter().map(|access| access.workspace.clone()).collect()
+        self.workspaces[1..].iter().map(|access| access.workspace.clone()).collect()
     }
 }

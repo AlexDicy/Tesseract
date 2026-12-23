@@ -46,7 +46,7 @@ This is a small set, and the same person wrote the records, the context and the 
 ```mermaid
 flowchart LR
   web[Web page and phone camera] --> api[REST API]
-  claude[Claude and other AI apps] --> mcp[MCP server]
+  apps[AI apps such as Claude] --> mcp[MCP server]
   api --> core[Core: save, search, items]
   mcp --> core
   core --> db[(SQLite or PostgreSQL)]
@@ -55,7 +55,7 @@ flowchart LR
   core -. optional .-> vision[Photo describer: local or cloud]
 ```
 
-The REST API and the MCP server are thin. Both call the same core, so a search gives the same answer everywhere. MCP (Model Context Protocol) is the standard that lets Claude use outside tools.
+The REST API and the MCP server are thin. Both call the same core, so a search gives the same answer everywhere. MCP (Model Context Protocol) is the standard that lets AI apps use outside tools.
 
 ## Data
 
@@ -196,7 +196,7 @@ Ranking always returns something, even when you own nothing similar, so somebody
 
 | Where you ask | Who judges | |
 |---|---|---|
-| Claude, over MCP | Claude itself | Built |
+| AI apps, over MCP | The app's own model | Built |
 | Web page | You: it shows "closest things you own" and claims nothing | Built |
 | Web page, with a language model set up | The local or cloud model from the settings | Later |
 | Web page in desktop Chrome | Optionally, Chrome's built-in model | Later |
@@ -326,23 +326,29 @@ If you turn on Claude for photos, only the photo and the instruction are sent, n
 
 Data retention differs by model. Claude Opus 5.6 is on Anthropic's list of [models whose inputs are kept for at least 30 days](https://support.claude.com/en/articles/15425695-covered-models). Sonnet 5.6 and Haiku 5.5 are not on that list, and cost less. The settings page should state this next to the choice.
 
-## Claude and other AI apps
+## AI apps
 
-The MCP server offers a small set of tools: `search`, `similar_items`, `save_note`, `save_item`, `update_stock` and `list_places`. An app names a place by its path, such as house, room and shelf, and what does not exist yet is added. It can change how many of an item are where, but not the texts. Deleting and photos stay on the web page.
+The MCP server offers a small set of tools: `search`, `similar_items`, `save_note`, `save_item`, `update_text`, `update_stock`, `view_photo` and `list_places`. An app names a place by its path, such as house, room and shelf, and what does not exist yet is added. Deleting stays on the web page.
 
-An app acts for one user. The person chooses which workspaces it may use, and all of theirs are chosen at first. A workspace that they join later is not added by itself. An app searches all it may use, and saves in one that the person picked unless they tell it another. Every result says which workspace it is from. An app never may do more than its user, and can be limited to searching. The settings page lists the apps, shows when each was last used, and removes them.
+**Updating instead of duplicating.** `save_note` first looks for notes that may be about the same thing. If there are any, it saves nothing and returns them. The app then either changes one with `update_text`, or repeats the call and says that the note is a new one. The server does this check itself, because not every model would think of it. `update_text` returns what the text said before, so the app can tell the person what changed. The earlier version is kept, as with every change.
 
-**Apps ask for access with OAuth.** claude.ai and the phone app [need it](https://claude.com/docs/connectors/building/authentication) for most accounts. Here Tesseract itself grants the access, which is separate from signing in with a provider.
+**Photos** are sent one at a time, as copies of at most 110 KB, because apps limit how long an answer may be. They are made from the copies that the web page shows, which contain no location.
 
-- **Nobody registers apps.** An app's id is the address of a document in which it describes itself. Tesseract fetches it, only from public addresses, and accepts only the return addresses it lists. The older way, where any app can register itself, would need a table that strangers can fill.
-- **The person sees the website behind the app,** because an app can call itself anything. There is a warning if the access goes to another website, or to a program on the computer.
+**Any model.** The tools use only what the standard has had for long: no sessions, and results as text next to the structured form. The descriptions of the tools explain everything that a model needs, because some apps ignore the instructions of the server. Their parameters leave out what some models reject, such as references and `null`.
+
+An app acts for one user. The person chooses which workspaces it may use, and all of theirs are chosen at first. A workspace that they join later is not added by itself. An app searches all it may use, and saves in one that the person picked unless they tell it another. Every result says which workspace it is from. An app never may do more than its user. The person also chooses whether it can save, change texts and see photos, and can change that later. The settings page lists the apps, shows when each was last used, and removes them. When a new version adds a right, apps that are already connected do not get it by themselves.
+
+**Apps ask for access with OAuth.** claude.ai, for example, [needs it](https://claude.com/docs/connectors/building/authentication) for most accounts. Here Tesseract itself grants the access, which is separate from signing in with a provider.
+
+- **Tesseract keeps no list of apps.** An app's id is the address of a document in which it describes itself. Tesseract fetches it, only from public addresses, and accepts only the return addresses it lists. Some apps, such as Gemini and Mistral, still need the older way, in which an app registers itself. The id that they get contains the whole description, so strangers cannot fill a table.
+- **The person sees the website behind the app,** because an app can call itself anything. For an app that registered, this is the website that gets the access. There is a warning if the access goes to another website, or to a program on the computer.
 - **Access tokens work for an hour.** The app then exchanges its refresh token for a new pair. If a used refresh token comes back although the app already had the new pair, someone may have stolen it, so the connection ends.
 
 **Access tokens that a person creates** are for apps that cannot sign in. They have no end date.
 
-claude.ai and the phone app connect from Anthropic's servers, so for them the server [must be reachable from the internet](https://claude.com/docs/connectors/building/authentication).
+Apps on the web and on phones connect from their company's servers. For claude.ai, for example, the server [must be reachable from the internet](https://claude.com/docs/connectors/building/authentication).
 
-Search results given to Claude are sent to Anthropic as part of the conversation, even when everything else runs at home. This is unavoidable, so the settings page and the setup guide say it.
+What an app finds is sent to the company that runs it as part of the conversation, even when everything else runs at home. This is unavoidable, so the settings page and the setup guide say it.
 
 ## Security and privacy
 
@@ -380,7 +386,7 @@ tests/
 2. ~~**PostgreSQL.** The same tests pass on both databases.~~
 3. ~~**API, sign-in and container.** Running on the NAS with backups.~~
 4. ~~**Web page.** Notes and search.~~
-5. ~~**MCP server at home.** Claude can save and search.~~
+5. ~~**MCP server at home.** AI apps can save and search.~~
 6. ~~**Access from outside.** OAuth, for claude.ai and the phone.~~
 7. ~~**Items.** Places, counts and photos, with location suggestions.~~
 8. **"Do I already own this?"** ~~Similar items while saving~~, and the optional language models, which also describe photos in background jobs.

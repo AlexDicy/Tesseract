@@ -12,6 +12,32 @@ use super::extract::{InWorkspace, Json as Body, Path, app_access};
 use crate::error::Result;
 use crate::session::SignedIn;
 
+/// What an app can do besides searching
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct AppRights {
+    /// Whether it can only search
+    read_only: bool,
+    /// Whether it can also change what notes and items say, unless it can only search
+    #[serde(default)]
+    can_change_texts: bool,
+    /// They do not say where they were taken
+    #[serde(default)]
+    can_see_photos: bool,
+}
+
+impl From<AppRights> for tesseract_core::AppRights {
+    fn from(AppRights { read_only, can_change_texts, can_see_photos }: AppRights) -> Self {
+        Self { read_only, can_change_texts, can_see_photos }
+    }
+}
+
+impl From<tesseract_core::AppRights> for AppRights {
+    fn from(rights: tesseract_core::AppRights) -> Self {
+        let tesseract_core::AppRights { read_only, can_change_texts, can_see_photos } = rights;
+        Self { read_only, can_change_texts, can_see_photos }
+    }
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct NewAccessToken {
     /// A new UUID, version 7. Repeating a request replaces the secret of the first one
@@ -19,8 +45,8 @@ pub struct NewAccessToken {
     /// To tell it apart from others, such as the app that uses it
     #[schema(max_length = 64)]
     name: String,
-    /// Whether it can only search
-    read_only: bool,
+    #[serde(flatten)]
+    rights: AppRights,
     /// Other workspaces that it can use as well
     #[serde(default)]
     other_workspace_ids: Vec<Uuid>,
@@ -34,8 +60,8 @@ pub struct AccessToken {
     /// Where it saves, unless it names another one
     workspace_name: String,
     other_workspace_names: Vec<String>,
-    /// Whether it can only search
-    read_only: bool,
+    #[serde(flatten)]
+    rights: AppRights,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
@@ -58,7 +84,7 @@ impl From<tesseract_core::AccessToken> for AccessToken {
             name: token.name,
             workspace_name: token.workspace.name,
             other_workspace_names: names.collect(),
-            read_only: token.read_only,
+            rights: token.rights.into(),
             created_at: token.created_at,
             last_used_at: token.last_used_at,
             website: token.app.and_then(|app| website(&app.client_id)),
@@ -93,13 +119,30 @@ pub async fn create(
     State(tesseract): State<Tesseract>,
     SignedIn(session): SignedIn,
     InWorkspace(access): InWorkspace,
-    Body(NewAccessToken { id, name, read_only, other_workspace_ids }): Body<NewAccessToken>,
+    Body(NewAccessToken { id, name, rights, other_workspace_ids }): Body<NewAccessToken>,
 ) -> Result<(StatusCode, Json<CreatedAccessToken>)> {
-    let access = app_access(&tesseract, &session.user, access, other_workspace_ids).await?;
+    let access =
+        app_access(&tesseract, &session.user, access, other_workspace_ids, rights.into()).await?;
     let id = AccessTokenId(id);
-    let (token, _) =
-        tesseract.create_access_token(&session.user, &access, id, &name, read_only).await?;
+    let (token, _) = tesseract.create_access_token(&session.user, &access, id, &name).await?;
     Ok((StatusCode::CREATED, Json(CreatedAccessToken { secret: token.secret().to_owned() })))
+}
+
+/// Change what an app can do
+///
+/// Applies at once, so nobody has to connect the app again.
+#[utoipa::path(put, path = "/api/access-tokens/{access_token_id}/rights", tag = "access-tokens",
+    params(("access_token_id" = Uuid, Path)),
+    request_body = AppRights,
+    responses((status = NO_CONTENT, description = "Changed")))]
+pub async fn set_rights(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+    Path(id): Path<Uuid>,
+    Body(rights): Body<AppRights>,
+) -> Result<StatusCode> {
+    tesseract.set_app_rights(&session.user, AccessTokenId(id), rights.into()).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Delete an access token

@@ -19,11 +19,11 @@ export function useAskingApp(query: LocationQuery) {
 /** Leaves the page, back to the app. */
 export function useAllowApp(query: LocationQuery) {
   return useMutation({
-    mutationFn: async ({ workspaceId, otherWorkspaceIds, readOnly }: AppAccess) => {
+    mutationFn: async ({ workspaceId, otherWorkspaceIds, rights }: AppAccess) => {
       const { url } = await dataOf(
         api.POST("/api/workspaces/{workspace_id}/authorizations", {
           params: { path: { workspace_id: workspaceId }, query: asRequest(query) },
-          body: { read_only: readOnly, other_workspace_ids: otherWorkspaceIds },
+          body: { ...rights, other_workspace_ids: otherWorkspaceIds },
         }),
       )
       location.assign(url)

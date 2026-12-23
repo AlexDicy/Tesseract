@@ -1,6 +1,6 @@
 import { ref } from "vue"
 
-import type { Workspace } from "@/api/types"
+import type { AppRights, Workspace } from "@/api/types"
 
 import { canEdit, useWorkspace } from "./current-workspace"
 import { useWorkspaces } from "./queries"
@@ -10,14 +10,20 @@ export interface AppAccess {
   /** Where the app saves, unless it names another one. Empty if no workspace is chosen. */
   workspaceId: string
   otherWorkspaceIds: string[]
-  readOnly: boolean
+  rights: AppRights
 }
+
+const EVERYTHING: AppRights = { read_only: false, can_change_texts: true, can_see_photos: true }
 
 /** Everything that the person can use themselves. New notes go to the current workspace. */
 export function useAppAccess() {
   const { data: workspaces } = useWorkspaces()
   const ids = workspaces.value?.map(({ id }) => id) ?? []
-  const access = { workspaceId: useWorkspace().value.id, otherWorkspaceIds: [], readOnly: false }
+  const access = {
+    workspaceId: useWorkspace().value.id,
+    otherWorkspaceIds: [],
+    rights: EVERYTHING,
+  }
   return ref<AppAccess>(chooseWorkspaces(access, ids, workspaces.value ?? []))
 }
 

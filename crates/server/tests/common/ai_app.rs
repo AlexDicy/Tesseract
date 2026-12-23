@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use super::{Answer, Browser};
 
-/// An app such as Claude, which uses the MCP server with an access token.
+/// An AI app that uses the MCP server with an access token.
 pub struct AiApp(Browser);
 
 impl Browser {

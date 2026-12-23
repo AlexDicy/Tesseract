@@ -5,9 +5,9 @@ use std::slice;
 
 use sha2::{Digest, Sha256};
 use tesseract_core::{
-    AccessTokenId, AppAccess, AppTokens, Checksum, Draft, Embedding, Error, Location, PhotoId,
-    PhotoSize, Place, PlaceId, Places, Record, RecordId, Role, SignInMethod, Stock, Tesseract,
-    Token, TokenHash, User, Version, WorkspaceAccess, WorkspaceId,
+    AccessTokenId, AppAccess, AppRights, AppTokens, Checksum, Draft, Embedding, Error, Location,
+    PhotoId, PhotoSize, Place, PlaceId, Places, Record, RecordId, Role, SignInMethod, Stock,
+    Tesseract, Token, TokenHash, User, Version, WorkspaceAccess, WorkspaceId,
 };
 use tesseract_testing::{LABEL, PHOTO, TestDatabase, test_on_each_database};
 use time::{Duration, OffsetDateTime};
@@ -798,8 +798,11 @@ async fn sessions_end_with_their_way_to_sign_in(database: &TestDatabase) {
     assert_eq!(storage.sessions(&ada, session.created_at).await.unwrap(), [session]);
 }
 
+const EVERYTHING: AppRights =
+    AppRights { read_only: false, can_change_texts: true, can_see_photos: true };
+
 fn only(access: &WorkspaceAccess) -> AppAccess {
-    AppAccess::new(access.clone(), Vec::new())
+    AppAccess::new(access.clone(), Vec::new(), EVERYTHING)
 }
 
 /// The names of the workspaces that the token opens, with what it allows in them.
@@ -814,21 +817,22 @@ async fn an_access_token_opens_the_chosen_workspaces(database: &TestDatabase) {
     let (ben_user, ben) = user_with_workspace(&tesseract, "Ben").await;
     let family = add_workspace(&tesseract, &ada_user, "Family").await;
     let id = AccessTokenId::generate();
-    let create = async |user, access: AppAccess, read_only| {
-        tesseract.create_access_token(user, &access, id, "Claude", read_only).await
+    let create = async |user, access: AppAccess| {
+        tesseract.create_access_token(user, &access, id, "App").await
     };
 
-    let both = AppAccess::new(ada.clone(), vec![family.clone(), ada.clone()]);
-    let (unseen, _) = create(&ada_user, both, true).await.unwrap();
+    let read_only = AppRights { read_only: true, ..EVERYTHING };
+    let both = AppAccess::new(ada.clone(), vec![family.clone(), ada.clone()], read_only);
+    let (unseen, _) = create(&ada_user, both).await.unwrap();
     let expected = [("Personal".to_owned(), Role::Reader), ("Family".to_owned(), Role::Reader)];
     assert_eq!(opened(&tesseract, &unseen).await, expected);
-    let (token, created) = create(&ada_user, only(&ada), false).await.unwrap();
+    let (token, created) = create(&ada_user, only(&ada)).await.unwrap();
     assert!(matches!(tesseract.open_with_token(&unseen).await, Err(Error::NotFound(_))));
     assert_eq!(tesseract.access_tokens(&ada_user).await.unwrap(), [created]);
     assert_eq!(opened(&tesseract, &token).await, [("Personal".to_owned(), Role::Editor)]);
     assert!(tesseract.access_tokens(&ada_user).await.unwrap()[0].last_used_at.is_some());
 
-    let taken = create(&ben_user, only(&ben), false).await;
+    let taken = create(&ben_user, only(&ben)).await;
     assert!(matches!(taken, Err(Error::AlreadyExists(_))));
     let deleted = tesseract.delete_access_token(&ben_user, id).await;
     assert!(matches!(deleted, Err(Error::NotFound(_))));
@@ -836,9 +840,9 @@ async fn an_access_token_opens_the_chosen_workspaces(database: &TestDatabase) {
     tesseract.share_workspace(&family, &ben_user, Role::Reader).await.unwrap();
     let shared = tesseract.open_workspace(&ben_user, family.workspace().id).await.unwrap();
     let connect = async |main: &WorkspaceAccess, other: &WorkspaceAccess| {
-        let access = AppAccess::new(main.clone(), vec![other.clone()]);
+        let access = AppAccess::new(main.clone(), vec![other.clone()], EVERYTHING);
         let id = AccessTokenId::generate();
-        tesseract.create_access_token(&ben_user, &access, id, "Claude", false).await.unwrap().0
+        tesseract.create_access_token(&ben_user, &access, id, "App").await.unwrap().0
     };
     let searches_there = connect(&ben, &shared).await;
     let saves_there = connect(&shared, &ben).await;
@@ -868,7 +872,7 @@ async fn pass_time(database: &TestDatabase, user: &User, tokens: &AppTokens, tim
 async fn an_app_can_repeat_a_refresh_until_it_has_the_answer(database: &TestDatabase) {
     let tesseract = database.open("old").await;
     let (user, access) = user_with_workspace(&tesseract, "Ada").await;
-    let first = tesseract.connect_app(&user, &only(&access), APP, "App", false).await.unwrap();
+    let first = tesseract.connect_app(&user, &only(&access), APP, "App").await.unwrap();
     tesseract.open_with_token(&first.access).await.unwrap();
     let as_other = tesseract.refresh_app("https://b.example/client.json", &first.refresh).await;
     assert!(matches!(as_other, Err(Error::NotFound(_))));
@@ -895,7 +899,7 @@ async fn an_app_can_repeat_a_refresh_until_it_has_the_answer(database: &TestData
 async fn an_app_that_stops_refreshing_loses_access(database: &TestDatabase) {
     let tesseract = database.open("old").await;
     let (user, access) = user_with_workspace(&tesseract, "Ada").await;
-    let first = tesseract.connect_app(&user, &only(&access), APP, "App", false).await.unwrap();
+    let first = tesseract.connect_app(&user, &only(&access), APP, "App").await.unwrap();
     pass_time(database, &user, &first, Duration::hours(1)).await;
     assert!(matches!(tesseract.open_with_token(&first.access).await, Err(Error::NotFound(_))));
     let second = tesseract.refresh_app(APP, &first.refresh).await.unwrap();

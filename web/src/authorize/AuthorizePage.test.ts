@@ -52,9 +52,15 @@ test("lets an app use the chosen workspaces, and returns to the app", async () =
   expect(screen.getByRole("button", { name: "Allow" })).toBeDisabled()
   await user.click(family!)
   await user.click(shed!)
+  await user.click(screen.getByLabelText(/^Can see photos/))
   await user.click(screen.getByRole("button", { name: "Allow" }))
   await waitFor(() => expect(location.hash).toBe("#allowed"))
-  expect(permission).toEqual({ read_only: false, other_workspace_ids: ["w2"] })
+  expect(permission).toEqual({
+    read_only: false,
+    can_change_texts: true,
+    can_see_photos: false,
+    other_workspace_ids: ["w2"],
+  })
 })
 
 test("warns if another website gets access, and can refuse", async () => {

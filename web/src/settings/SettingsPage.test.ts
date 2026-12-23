@@ -2,7 +2,15 @@ import { screen, waitFor, within } from "@testing-library/vue"
 import { http, HttpResponse } from "msw"
 import { beforeEach, expect, test } from "vitest"
 
-import type { AccessToken, Me, NewAccessToken, Person, Session, SignIn } from "@/api/types"
+import type {
+  AccessToken,
+  AppRights,
+  Me,
+  NewAccessToken,
+  Person,
+  Session,
+  SignIn,
+} from "@/api/types"
 import { openPage } from "@/testing/open-page"
 import { failure, FAMILY, PERSONAL, server } from "@/testing/server"
 
@@ -129,7 +137,7 @@ test("changes the person's name", async () => {
   expect(section.queryByRole("alert")).not.toBeInTheDocument()
 })
 
-test("connects an AI app to the chosen workspaces, and removes it", async () => {
+test("connects an AI app to the chosen workspaces, changes what it can do, and removes it", async () => {
   server.use(
     http.get("/api/workspaces", () => HttpResponse.json([PERSONAL, FAMILY])),
     http.post("/api/workspaces/w1/access-tokens", async ({ request }) => {
@@ -145,6 +153,10 @@ test("connects an AI app to the chosen workspaces, and removes it", async () => 
       ]
       return HttpResponse.json({ secret: "abc123" }, { status: 201 })
     }),
+    http.put("/api/access-tokens/:id/rights", async ({ request }) => {
+      accessTokens = [{ ...accessTokens[0]!, ...((await request.json()) as AppRights) }]
+      return new HttpResponse(null, { status: 204 })
+    }),
     http.delete("/api/access-tokens/:id", ({ params }) => {
       accessTokens = accessTokens.filter(({ id }) => id !== params.id)
       return new HttpResponse(null, { status: 204 })
@@ -153,16 +165,28 @@ test("connects an AI app to the chosen workspaces, and removes it", async () => 
   const { user } = await openPage("/settings")
   const section = within(await screen.findByRole("region", { name: "AI apps" }))
 
-  await user.click(section.getByText("Use an access token instead"))
+  await user.click(section.getByText("Use an access token if the app can't sign in"))
+  await user.type(section.getByLabelText("Name of the app"), "Helper")
+  await user.click(section.getByLabelText(/^Can see photos/))
   await user.click(section.getByLabelText("Can only search, not save"))
   await user.click(section.getByRole("button", { name: "Connect" }))
-  expect(await section.findByText(/^claude mcp add .*\/mcp .*Bearer abc123"$/)).toBeVisible()
+  expect(await section.findByText("abc123")).toBeVisible()
   expect(await section.findByRole("listitem")).toHaveTextContent(
-    "Claude CodePersonal and Family, can search, not used yet",
+    "HelperPersonal and Family, can search, not used yet",
   )
 
   await user.click(section.getByRole("button", { name: "Done" }))
   expect(section.queryByText(/abc123/)).not.toBeInTheDocument()
+
+  await user.click(section.getByRole("button", { name: "Change" }))
+  const dialog = within(screen.getByRole("dialog", { name: "What Helper can do" }))
+  await user.click(dialog.getByLabelText("Can only search, not save"))
+  expect(dialog.getByLabelText(/^Can change what notes and items say/)).toBeChecked()
+  await user.click(dialog.getByRole("button", { name: "Save" }))
+  await waitFor(() =>
+    expect(section.getByRole("listitem")).toHaveTextContent("can search, save, and change texts"),
+  )
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
 
   await user.click(section.getByRole("button", { name: "Remove" }))
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }))
