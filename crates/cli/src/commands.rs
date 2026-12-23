@@ -20,8 +20,8 @@ pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
     match command {
         Command::Serve(_) | Command::Health { .. } => unreachable!("handled above"),
         Command::Backup(arguments) => {
-            let backups = opened.backups(&settings, &arguments)?;
-            let backups = backups.context("back up PostgreSQL with its own tools")?;
+            let backups =
+                opened.backups(&arguments).context("back up PostgreSQL with its own tools")?;
             println!("Saved {}", backups.create(OffsetDateTime::now_utc()).await?.display());
         }
         Command::Save { text, context } => {

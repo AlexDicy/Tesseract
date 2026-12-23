@@ -10,3 +10,15 @@ mod sqlite;
 pub use backup::Backups;
 pub use postgres::PostgresStorage;
 pub use sqlite::SqliteStorage;
+
+use sqlx::migrate::MigrateError;
+use tesseract_core::Error;
+
+fn update_failure(error: MigrateError) -> Error {
+    match error {
+        MigrateError::VersionMissing(_) => {
+            Error::storage("a newer version of Tesseract has updated this database")
+        }
+        error => Error::storage(error),
+    }
+}

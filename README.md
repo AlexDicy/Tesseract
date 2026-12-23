@@ -9,7 +9,63 @@ Tesseract is a Rust program designed to run on a home NAS, with your data stayin
 
 **Status:** notes and search work on the web page, from the command line, over [the API](docs/api.md) and in Claude. The rest follows the plan in [the architecture](docs/architecture.md).
 
-## Try it
+## Install
+
+You need Docker on a 64-bit Intel, AMD or ARM machine, and a domain name with HTTPS that passes requests on to port 8080. Passkeys only work on the domain they were created for, so choose one that will stay.
+
+In a new folder, download [compose.yaml](https://github.com/AlexDicy/Tesseract/releases/latest/download/compose.yaml) and create a file called `.env` with your address:
+
+```sh
+TESSERACT_WEB_ADDRESS=https://tesseract.example
+```
+
+Then start Tesseract and add yourself:
+
+```sh
+docker compose up --detach
+docker compose exec tesseract tesseract user add ada
+```
+
+The last command prints a link that lets the new user in. It works once, for three days. If someone loses all their passkeys, `tesseract user invite` gives them a new one.
+
+**More settings** are listed in [.env.example](.env.example).
+
+**Signing in with Google** is optional. Create an OAuth client for a web application, allow the redirect address `https://<your domain>/api/sign-in/provider/callback`, and set the client's id and secret in `.env`. Other OpenID Connect providers work too.
+
+**Folders.** Everything is in two Docker volumes, `data` and `backups`. To use folders instead, replace the names in `compose.yaml` with their paths, and set `user:` to their owner. The data folder must be on a local disk, not on a network share.
+
+## Upgrade
+
+```sh
+docker compose pull && docker compose up --detach
+```
+
+Your data stays, and the database is updated when the new version starts. This gets every new version up to the next major one, such as 1.0, which may need something from you: its [release notes](https://github.com/AlexDicy/Tesseract/releases) will say what. To choose the version yourself, set `TESSERACT_VERSION` in `.env`, for example to `0.1.0`.
+
+**Going back.** Before an upgrade changes an SQLite database, Tesseract saves a copy such as `tesseract-before-update-3.db` with the backups. Older versions cannot open the changed database, so set `TESSERACT_VERSION` to the version you had and restore that copy. Tesseract never deletes these copies, so remove them when you no longer need them.
+
+## Backups
+
+The server copies the SQLite database once a day and keeps the newest 14 copies. A copy contains everyone's notes, so encrypt it before it leaves the machine. PostgreSQL is not included: back it up with its own tools, also before an upgrade.
+
+To restore a copy, which loses everything saved since, put its name in the third line:
+
+```sh
+docker compose stop
+docker run --rm --volumes-from "$(docker compose ps --all --quiet tesseract)" busybox \
+    sh -c 'rm -f /data/tesseract.db-* && cp -p /backups/<copy> /data/tesseract.db'
+docker compose up --detach
+```
+
+## Use it from Claude
+
+Under "AI apps" in the settings, choose a workspace and whether Claude can only search or also save. You get a command that adds Tesseract to [Claude Code](https://code.claude.com/docs/en/mcp). Then ask "where did I put the ladder?" or say "remember that the ladder is in the garage".
+
+Other apps work too if they support MCP and let you enter an access token. claude.ai and the Claude phone app [need OAuth](https://claude.com/docs/connectors/building/authentication) for most accounts, which comes later in [the plan](docs/architecture.md#plan).
+
+**What an app finds leaves your server.** Claude sends it to Anthropic as part of the conversation, even though everything else runs at home. An app cannot change or delete notes, and removing it in the settings ends its access at once.
+
+## Use it without Docker
 
 You need [Rust](https://rustup.rs) and [ONNX Runtime](https://github.com/microsoft/onnxruntime/releases) 1.24 or later. The first save downloads the embedding model, about 220 MB.
 
@@ -27,37 +83,15 @@ tesseract search "something hard to smash these nuts"
 
 The command line works directly on the database and does not ask for a password: anyone with access to the database can act as any user.
 
-## Run it on a server
-
-You need Docker, and a domain name with HTTPS that passes requests on to port 8080. Passkeys only work on the domain they were created for, so choose one that will stay.
-
-```sh
-cp .env.example .env   # and set TESSERACT_WEB_ADDRESS
-docker compose up --detach --build
-docker compose exec tesseract tesseract user add ada
-```
-
-The last command prints a link that lets the new user in. It works once, for three days. If someone loses all their passkeys, `tesseract user invite` gives them a new one.
-
-**Signing in with Google** is optional. Create an OAuth client for a web application, allow the redirect address `https://<your domain>/api/sign-in/provider/callback`, and set the client's id and secret in `.env`. Other OpenID Connect providers work too.
-
-**Folders.** Everything is in two Docker volumes, `data` and `backups`. To use folders instead, replace the names in `compose.yaml` with their paths, and set `user:` to their owner. The data folder must be on a local disk, not on a network share.
-
-**Backups.** The server copies the SQLite database once a day and keeps the newest 14 copies. A copy contains everyone's notes, so encrypt it before it leaves the machine. To restore one, stop Tesseract, delete `tesseract.db-wal` and `tesseract.db-shm` from the data folder, and replace `tesseract.db` with the copy. PostgreSQL is not included: back it up with its own tools.
-
-## Use it from Claude
-
-Under "AI apps" in the settings, choose a workspace and whether Claude can only search or also save. You get a command that adds Tesseract to [Claude Code](https://code.claude.com/docs/en/mcp). Then ask "where did I put the ladder?" or say "remember that the ladder is in the garage".
-
-Other apps work too if they support MCP and let you enter an access token. claude.ai and the Claude phone app [need OAuth](https://claude.com/docs/connectors/building/authentication) for most accounts, which comes later in [the plan](docs/architecture.md#plan).
-
-**What an app finds leaves your server.** Claude sends it to Anthropic as part of the conversation, even though everything else runs at home. An app cannot change or delete notes, and removing it in the settings ends its access at once.
-
 ## Development
 
 [web/README.md](web/README.md) is about the web page. For everything else:
 
 ```sh
+# Runs your own code in the container.
+docker build --tag ghcr.io/alexdicy/tesseract:dev .
+TESSERACT_VERSION=dev docker compose up --detach
+
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 # The database tests on PostgreSQL. Each test creates its own database and removes it.
@@ -70,3 +104,5 @@ UPDATE_OPENAPI=1 cargo test --test openapi
 # Asks the real model the questions in tests/search_quality, and fails if search gets worse.
 cargo test --release --test search_quality -- --ignored --nocapture
 ```
+
+To release a version, set it in `Cargo.toml`, run the `UPDATE_OPENAPI` command above, which also updates `Cargo.lock`, and push the commit. Then push a tag such as `v0.1.0`: [a workflow](.github/workflows/release.yml) publishes the image and the release.

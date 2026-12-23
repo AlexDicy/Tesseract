@@ -2,8 +2,11 @@ use std::path::Path;
 use std::sync::Once;
 
 use sqlx::SqlitePool;
+use sqlx::migrate::{Migrate, Migrator};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use tesseract_core::{Error, Result};
+
+use crate::{backup, update_failure};
 
 #[path = "queries/mod.rs"]
 mod queries;
@@ -12,6 +15,8 @@ type Database = sqlx::Sqlite;
 type Connection = sqlx::SqliteConnection;
 type Row = sqlx::sqlite::SqliteRow;
 type Store = SqliteStorage;
+
+pub(crate) static MIGRATIONS: Migrator = sqlx::migrate!("migrations/sqlite");
 
 const SIMILARITIES: &str = "
     SELECT records.id, 1 - vec_distance_cosine(embeddings.vector, $1)
@@ -24,10 +29,11 @@ pub struct SqliteStorage {
 }
 
 impl SqliteStorage {
-    /// Creates the file and updates the tables if needed.
+    /// Creates the file if needed. Before updating the tables of an existing one, saves a copy
+    /// to the backup directory.
     ///
     /// The file must be on a local disk: write-ahead logging does not work on a network share.
-    pub async fn open(path: &Path) -> Result<Self> {
+    pub async fn open(path: &Path, backup_directory: &Path) -> Result<Self> {
         register_vector_functions();
         let options = SqliteConnectOptions::new()
             .filename(path)
@@ -36,8 +42,25 @@ impl SqliteStorage {
             .foreign_keys(true);
         let pool =
             SqlitePoolOptions::new().connect_with(options).await.map_err(queries::failure)?;
-        sqlx::migrate!("migrations/sqlite").run(&pool).await.map_err(Error::storage)?;
-        Ok(Self { pool })
+        let storage = Self { pool };
+        if let Some(version) = storage.pending_update().await.map_err(Error::storage)? {
+            backup::before_update(&storage, backup_directory, version).await?;
+        }
+        MIGRATIONS.run(&storage.pool).await.map_err(update_failure)?;
+        Ok(storage)
+    }
+
+    /// The first missing migration, unless the database is new.
+    async fn pending_update(&self) -> sqlx::Result<Option<i64>> {
+        const TABLE: &str = "_sqlx_migrations";
+        let mut connection = self.pool.acquire().await?;
+        connection.ensure_migrations_table(TABLE).await?;
+        let applied = connection.list_applied_migrations(TABLE).await?;
+        if applied.is_empty() {
+            return Ok(None);
+        }
+        let mut versions = MIGRATIONS.iter().map(|migration| migration.version);
+        Ok(versions.find(|version| applied.iter().all(|applied| applied.version != *version)))
     }
 
     /// Writes a complete copy, which must not exist yet or be empty. Others can keep using the

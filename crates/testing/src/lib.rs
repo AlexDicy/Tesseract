@@ -57,7 +57,7 @@ impl TestDatabase {
         match self {
             Self::Sqlite(directory) => {
                 let path = directory.path().join("test.db");
-                Arc::new(SqliteStorage::open(&path).await.unwrap())
+                Arc::new(SqliteStorage::open(&path, directory.path()).await.unwrap())
             }
             Self::Postgres { name, .. } => {
                 let mut url = Url::parse(&postgres_url()).unwrap();

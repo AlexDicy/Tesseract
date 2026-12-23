@@ -13,6 +13,7 @@ pub struct Opened {
     pub tesseract: Tesseract,
     /// Unless PostgreSQL is used.
     sqlite: Option<SqliteStorage>,
+    backup_dir: PathBuf,
 }
 
 impl Opened {
@@ -30,12 +31,14 @@ impl Opened {
         connect: impl AsyncFnOnce(&str) -> tesseract_core::Result<PostgresStorage>,
     ) -> Result<Self> {
         create_private_dir(&settings.data_dir)?;
+        let backup_dir = settings.backup_dir();
         let (storage, sqlite): (Arc<dyn Storage>, _) =
             match secret(&settings.database_url, &settings.database_url_file)? {
                 Some(url) => (Arc::new(connect(&url).await?), None),
                 None => {
                     let path = settings.data_dir.join("tesseract.db");
-                    let storage = SqliteStorage::open(&path).await?;
+                    create_private_dir(&backup_dir)?;
+                    let storage = SqliteStorage::open(&path, &backup_dir).await?;
                     (Arc::new(storage.clone()), Some(storage))
                 }
             };
@@ -44,20 +47,16 @@ impl Opened {
             onnx_runtime: settings.onnx_runtime.clone(),
             threads: settings.threads,
         });
-        Ok(Self { tesseract: Tesseract::new(storage, Arc::new(embedder)), sqlite })
+        Ok(Self { tesseract: Tesseract::new(storage, Arc::new(embedder)), sqlite, backup_dir })
     }
 
     /// Nothing for PostgreSQL, which has its own tools for this.
-    pub fn backups(
-        &self,
-        settings: &Settings,
-        arguments: &BackupArguments,
-    ) -> Result<Option<Backups>> {
-        let Some(storage) = self.sqlite.clone() else { return Ok(None) };
-        let directory =
-            arguments.backup_dir.clone().unwrap_or_else(|| settings.data_dir.join("backups"));
-        create_private_dir(&directory)?;
-        Ok(Some(Backups { storage, directory, keep: arguments.backups_kept.get() }))
+    pub fn backups(&self, arguments: &BackupArguments) -> Option<Backups> {
+        Some(Backups {
+            storage: self.sqlite.clone()?,
+            directory: self.backup_dir.clone(),
+            keep: arguments.backups_kept.get(),
+        })
     }
 }
 

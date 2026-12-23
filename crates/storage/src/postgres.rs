@@ -3,7 +3,9 @@ use std::time::Duration;
 use pgvector::Vector;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
-use tesseract_core::{Error, Result};
+use tesseract_core::Result;
+
+use crate::update_failure;
 
 // The same file as in sqlite.rs, compiled for the types below.
 #[allow(clippy::duplicate_mod)]
@@ -32,7 +34,7 @@ impl PostgresStorage {
     pub async fn connect(url: &str) -> Result<Self> {
         let options = PgPoolOptions::new().acquire_timeout(CONNECT_TIMEOUT);
         let pool = options.connect(url).await.map_err(queries::failure)?;
-        sqlx::migrate!("migrations/postgres").run(&pool).await.map_err(Error::storage)?;
+        sqlx::migrate!("migrations/postgres").run(&pool).await.map_err(update_failure)?;
         Ok(Self { pool })
     }
 }

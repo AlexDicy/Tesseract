@@ -31,7 +31,8 @@ struct Group {
 #[ignore = "downloads the model"]
 async fn finds_the_right_record() {
     let directory = tempfile::tempdir().unwrap();
-    let storage = SqliteStorage::open(&directory.path().join("test.db")).await.unwrap();
+    let storage =
+        SqliteStorage::open(&directory.path().join("test.db"), directory.path()).await.unwrap();
     let embedder = EmbeddingGemma::new(Settings {
         directory: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/models"),
         onnx_runtime: std::env::var_os("ORT_DYLIB_PATH").expect("ORT_DYLIB_PATH is set").into(),

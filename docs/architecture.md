@@ -161,7 +161,7 @@ Chrome's [built-in Gemini Nano](https://developer.chrome.com/docs/ai/prompt-api)
 | API description | [utoipa](https://github.com/juhaku/utoipa) | Generated from the code, so that the web page can rely on it |
 | MCP | [rmcp](https://github.com/modelcontextprotocol/rust-sdk), the official Rust library | Served by the same program as the API |
 | Web page | Vue, TypeScript and Tailwind CSS, built with Vite | See [Web page](#web-page) |
-| Packaging | Docker Compose, for x86 and ARM | What most NAS systems support |
+| Packaging | An image for x86 and ARM on GitHub, run with Docker Compose | What most NAS systems support, and upgrading only means downloading the next image |
 
 **Two databases, one behaviour.** Both databases run the same queries and pass the same tests. Only the connection, a few types and the distance function differ. Splitting text into words and ranking happen in the core, so both give the same order. An export and import command will move a collection from one to the other.
 
@@ -230,6 +230,7 @@ The reference machine is a home-built NAS with about 6 GB of memory to spare. Th
 - **An SQLite database must be on the NAS's own disks.** Its write-ahead log [does not work over a network share](https://www.sqlite.org/wal.html).
 - **Long notes take longer to save.** A short one takes about 50 ms, one of the maximum length up to 10 seconds on two cores of a cloud machine. Searches wait in the meantime.
 - **Daily backups** are made by the server, which keeps the newest 14. They use the database's own backup command, because copying a live database file can produce a broken copy. This covers SQLite. PostgreSQL has its own tools, and whoever runs it usually has a routine for them.
+- **A copy before every database update.** A new version updates the tables when it starts. It first copies an SQLite database, and stops if it cannot, so there is always a way back to the version before.
 - **The container has few rights.** It runs without root and can only write to its data and backup folders.
 
 ## Optional cloud services

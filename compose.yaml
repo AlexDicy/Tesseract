@@ -1,6 +1,8 @@
+name: tesseract
+
 services:
   tesseract:
-    build: .
+    image: ghcr.io/alexdicy/tesseract:${TESSERACT_VERSION:-0}
     restart: unless-stopped
     env_file: .env
     ports: ["8080:8080"]

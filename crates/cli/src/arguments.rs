@@ -21,6 +21,9 @@ pub struct Settings {
     /// Folder for the SQLite database and the model
     #[arg(long, env = "TESSERACT_DATA_DIR", default_value = "data", global = true)]
     pub data_dir: PathBuf,
+    /// Folder for copies of the SQLite database. By default "backups" in the data folder
+    #[arg(long, env = "TESSERACT_BACKUP_DIR", global = true)]
+    pub backup_dir: Option<PathBuf>,
     /// A PostgreSQL database with pgvector, instead of SQLite in the data folder
     #[arg(long, env = "TESSERACT_DATABASE_URL", hide_env_values = true, global = true)]
     pub database_url: Option<String>,
@@ -45,6 +48,12 @@ pub struct Settings {
     /// Name or id of the workspace, if the user has more than one
     #[arg(long, short, env = "TESSERACT_WORKSPACE", global = true)]
     pub workspace: Option<String>,
+}
+
+impl Settings {
+    pub fn backup_dir(&self) -> PathBuf {
+        self.backup_dir.clone().unwrap_or_else(|| self.data_dir.join("backups"))
+    }
 }
 
 #[derive(Subcommand)]
@@ -131,9 +140,6 @@ pub struct ProviderArguments {
 
 #[derive(Args)]
 pub struct BackupArguments {
-    /// Folder for the copies. By default "backups" in the data folder
-    #[arg(long, env = "TESSERACT_BACKUP_DIR")]
-    pub backup_dir: Option<PathBuf>,
     /// How many copies to keep. The server makes one a day
     #[arg(long, env = "TESSERACT_BACKUPS_KEPT", default_value = "14")]
     pub backups_kept: NonZeroUsize,

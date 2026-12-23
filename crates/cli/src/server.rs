@@ -22,7 +22,7 @@ pub async fn serve(settings: &Settings, arguments: ServeArguments) -> Result<()>
     let address = settings.web_address.clone().context("set TESSERACT_WEB_ADDRESS")?;
     let provider = provider(arguments.provider)?;
     let opened = Opened::patiently(settings).await?;
-    if let Some(backups) = opened.backups(settings, &arguments.backup)? {
+    if let Some(backups) = opened.backups(&arguments.backup) {
         tokio::spawn(backups.run());
     }
     tokio::spawn(prepare_search(opened.tesseract.clone()));
