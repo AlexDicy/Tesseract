@@ -23,9 +23,9 @@ How to use the REST API, for the web page and other programs. [openapi.json](ope
 
 **Saving can be repeated.** The caller chooses the id of a new record or workspace, a UUID of version 7. If the answer to a save gets lost, send it again with the same id: you get the record that is already there. A repeated deletion answers `not_found`, which means that it worked. No request takes longer than 45 seconds, and most take well under one. Only a very long note takes several.
 
-## Pages that the web page must have
+## Addresses that the server opens
 
-The server sends people to these addresses:
+The server sends people to these addresses of the web page:
 
 | Address | When | Added to the address |
 |---|---|---|
@@ -85,4 +85,4 @@ const { records } = await post(`${workspace}/search`, { question: "How do I reac
 
 ## Trying it during development
 
-Run `tesseract serve` with `TESSERACT_WEB_ADDRESS` set to the address in the browser, such as `http://localhost:5173` for a development server that passes `/api` on to port 8080. Without HTTPS, only `localhost` works.
+Run `tesseract serve` with `TESSERACT_WEB_ADDRESS` set to the address in the browser. For the web page's development server that is `http://localhost:5173`, which passes `/api` on to port 8080. Without HTTPS, only `localhost` works.

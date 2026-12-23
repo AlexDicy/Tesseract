@@ -1,0 +1,37 @@
+import { createRouter, type RouteRecordRaw, type RouterHistory } from "vue-router"
+
+import NotFoundPage from "./NotFoundPage.vue"
+import HomePage from "./notes/HomePage.vue"
+import NewNotePage from "./notes/NewNotePage.vue"
+import NotePage from "./notes/NotePage.vue"
+import SettingsPage from "./settings/SettingsPage.vue"
+import SignInPage from "./sign-in/SignInPage.vue"
+import WelcomePage from "./sign-in/WelcomePage.vue"
+import SignedInLayout from "./SignedInLayout.vue"
+import WorkspacePage from "./workspaces/WorkspacePage.vue"
+
+/** The server sends people to `/`, `/sign-in`, `/welcome` and `/settings`. See docs/api.md. */
+const routes: RouteRecordRaw[] = [
+  { path: "/sign-in", component: SignInPage },
+  { path: "/welcome", component: WelcomePage },
+  {
+    path: "/",
+    component: SignedInLayout,
+    children: [
+      { path: "", component: HomePage },
+      { path: "notes/new", component: NewNotePage },
+      { path: "notes/:noteId", component: NotePage, props: true },
+      { path: "settings", component: SettingsPage },
+      { path: "workspaces/:workspaceId", component: WorkspacePage, props: true },
+    ],
+  },
+  { path: "/:path(.*)*", component: NotFoundPage },
+]
+
+export function createAppRouter(history: RouterHistory) {
+  return createRouter({
+    history,
+    routes,
+    scrollBehavior: (_to, _from, savedPosition) => savedPosition ?? { top: 0 },
+  })
+}

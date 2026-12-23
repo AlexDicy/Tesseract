@@ -9,6 +9,13 @@ ADD --checksum=sha256:81a46251dd90da4122f4b9ceb4433f836fbc79ee1eddffca7c09033af8
 ARG TARGETARCH
 FROM onnxruntime-${TARGETARCH} AS onnxruntime
 
+FROM --platform=$BUILDPLATFORM node:26-slim AS web
+WORKDIR /source
+COPY web/package.json web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci
+COPY web .
+RUN npm run build
+
 FROM rust:1.97-slim-trixie AS build
 COPY --from=onnxruntime /onnxruntime.tgz /tmp/
 RUN mkdir -p /image/lib /image/data /image/backups \
@@ -16,6 +23,7 @@ RUN mkdir -p /image/lib /image/data /image/backups \
     && cp /tmp/onnxruntime-linux-*/lib/libonnxruntime.so.1 /image/lib/libonnxruntime.so
 WORKDIR /source
 COPY . .
+COPY --from=web /source/dist web/dist
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/source/target \
     cargo build --release --locked --package tesseract-cli \
     && cp target/release/tesseract /image/

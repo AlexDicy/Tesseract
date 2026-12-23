@@ -33,6 +33,7 @@ pgvector = { version = "0.4", features = ["sqlx"] }
 public-suffix = "0.2"
 rand = "0.10"
 regex = "1"
+rust-embed = { version = "8.14", features = ["mime-guess"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
@@ -44,7 +45,7 @@ tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal
 tokenizers = { version = "1", default-features = false, features = ["bpe", "convert", "normalizers"] }
 toml = "1"
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.7", features = ["set-header"] }
+tower-http = { version = "0.7", features = ["compression-gzip", "set-header"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ureq = { version = "3", default-features = false, features = ["platform-verifier", "rustls"] }

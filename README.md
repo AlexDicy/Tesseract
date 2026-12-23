@@ -7,7 +7,7 @@ The mind palace: tell it things in plain words, and find them again in plain wor
 
 Tesseract is a Rust program designed to run on a home NAS, with your data staying on it. Several people can use it, each with their own workspaces. Cloud AI services are an option you can switch on, never a requirement.
 
-**Status:** notes and search work from the command line and over [the API](docs/api.md). The web page comes next. The rest follows the plan in [the architecture](docs/architecture.md).
+**Status:** notes and search work on the web page, from the command line and over [the API](docs/api.md). The rest follows the plan in [the architecture](docs/architecture.md).
 
 ## Try it
 
@@ -46,6 +46,8 @@ The last command prints a link that lets the new user in. It works once, for thr
 **Backups.** The server copies the SQLite database once a day and keeps the newest 14 copies. A copy contains everyone's notes, so encrypt it before it leaves the machine. To restore one, stop Tesseract, delete `tesseract.db-wal` and `tesseract.db-shm` from the data folder, and replace `tesseract.db` with the copy. PostgreSQL is not included: back it up with its own tools.
 
 ## Development
+
+[web/README.md](web/README.md) is about the web page. For everything else:
 
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test

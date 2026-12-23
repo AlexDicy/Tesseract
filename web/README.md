@@ -1,0 +1,39 @@
+# Web page
+
+Vue, TypeScript and Tailwind CSS. The Rust program includes the result of `npm run build` when it is compiled, so build the page first.
+
+```sh
+npm ci
+npm run build && cargo build --release --package tesseract-cli
+```
+
+## Development
+
+```sh
+TESSERACT_WEB_ADDRESS=http://localhost:5173 tesseract serve   # in one terminal
+npm run dev                                                   # in another
+
+npm run types && npm run lint && npm test
+npm run format      # fixes what it can
+npm run api-types   # after a change to docs/openapi.json
+```
+
+`npm run e2e` tests the whole program in a real browser with a virtual passkey. It needs Tesseract at `http://localhost:8080`, by default from `docker compose up`. For one that runs without Docker, set `TESSERACT_COMMAND` to its program. Each test adds a user.
+
+## Code
+
+```
+src/
+  api/          Typed requests and errors. schema.d.ts is generated
+  components/   Building blocks that know nothing about notes or users
+  notes/        Search, list and editor, and the drafts of unsaved notes
+  sign-in/      Signing in, and invitations
+  settings/     Ways to sign in, signed-in browsers and account
+  workspaces/   The current workspace, and sharing
+  testing/      Opens the app in tests, with invented answers from the server
+e2e/            Tests of the whole program
+```
+
+- **Requests** are in the `queries.ts` of each folder. [TanStack Query](https://tanstack.com/query) keeps the answers and repeats what fails for a moment.
+- **Colours** are named after their use in `src/style.css`, each with a light and a dark value.
+- **Tests** open a page and use it like a person would. A component gets its own only for behaviour that no page test shows.

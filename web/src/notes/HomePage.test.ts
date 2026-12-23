@@ -1,0 +1,89 @@
+import { screen, within } from "@testing-library/vue"
+import { http, HttpResponse } from "msw"
+import { expect, test } from "vitest"
+
+import { openPage } from "@/testing/open-page"
+import { FAMILY, note, PERSONAL, server } from "@/testing/server"
+
+test("shows the newest notes, and older ones on request", async () => {
+  server.use(
+    http.get("/api/workspaces/w1/records", ({ request }) => {
+      const after = new URL(request.url).searchParams.get("after")
+      return HttpResponse.json(
+        after === "first page"
+          ? { records: [note("1", "An old note")], next: null }
+          : { records: [note("2", "A new note")], next: "first page" },
+      )
+    }),
+  )
+  const { user } = await openPage("/")
+
+  expect(await screen.findByText("A new note")).toBeVisible()
+  await user.click(screen.getByRole("button", { name: "Show older notes" }))
+  expect(await screen.findByText("An old note")).toBeVisible()
+  expect(screen.getByText("A new note")).toBeVisible()
+  expect(screen.queryByRole("button", { name: "Show older notes" })).not.toBeInTheDocument()
+})
+
+test("searches while typing, and keeps the results while a note is open", async () => {
+  const questions: unknown[] = []
+  server.use(
+    http.post("/api/workspaces/w1/search", async ({ request }) => {
+      questions.push(await request.json())
+      return HttpResponse.json({ records: [note("1", "Claw hammer")] })
+    }),
+    http.get("/api/workspaces/w1/records/1", () => HttpResponse.json(note("1", "Claw hammer"))),
+  )
+  const { user } = await openPage("/")
+
+  await user.type(await screen.findByRole("searchbox"), "smash nuts ")
+  await user.click(await screen.findByRole("link", { name: /Claw hammer/ }))
+  await user.click(screen.getByRole("button", { name: "Back" }))
+
+  expect(await screen.findByRole("searchbox")).toHaveValue("smash nuts ")
+  expect(screen.getByRole("link", { name: /Claw hammer/ })).toBeVisible()
+  expect(questions).toEqual([{ question: "smash nuts" }])
+})
+
+test("switches the workspace, and remembers it", async () => {
+  server.use(
+    http.get("/api/workspaces", () => HttpResponse.json([PERSONAL, FAMILY])),
+    http.get("/api/workspaces/w1/records", () =>
+      HttpResponse.json({ records: [note("1", "My note")] }),
+    ),
+    http.get("/api/workspaces/w2/records", () =>
+      HttpResponse.json({ records: [note("2", "Our note")] }),
+    ),
+  )
+  const { user } = await openPage("/")
+
+  expect(await screen.findByText("My note")).toBeVisible()
+  await user.selectOptions(screen.getByLabelText("Workspace"), "Family")
+  expect(await screen.findByText("Our note")).toBeVisible()
+  expect(screen.queryByText("My note")).not.toBeInTheDocument()
+  // Readers cannot add notes.
+  expect(screen.queryByRole("link", { name: "New note" })).not.toBeInTheDocument()
+  expect(localStorage.getItem("workspace")).toBe("w2")
+})
+
+test("asks to sign in when there is no session", async () => {
+  server.use(
+    http.get("/api/workspaces", () =>
+      HttpResponse.json({ code: "not_signed_in" }, { status: 401 }),
+    ),
+  )
+  const { path } = await openPage("/")
+  expect(await screen.findByRole("button", { name: "Sign in with a passkey" })).toBeVisible()
+  expect(path()).toBe("/sign-in")
+})
+
+test("offers to try again when the server stays unreachable", async () => {
+  server.use(http.get("/api/workspaces", () => HttpResponse.error()))
+  const { user } = await openPage("/")
+
+  const alert = await screen.findByRole("alert")
+  expect(alert).toHaveTextContent("Can't reach Tesseract")
+  server.resetHandlers()
+  await user.click(within(alert).getByRole("button", { name: "Try again" }))
+  expect(await screen.findByRole("searchbox")).toBeVisible()
+})

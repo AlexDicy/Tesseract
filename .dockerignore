@@ -2,3 +2,6 @@
 !crates
 !Cargo.lock
 !Cargo.toml
+!web
+web/dist
+web/node_modules

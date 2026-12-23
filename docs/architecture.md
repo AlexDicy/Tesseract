@@ -1,6 +1,6 @@
 # Architecture
 
-Status: steps 1 to 3 of [the plan](#plan) are built. Last changed on 23 December 2026.
+Status: steps 1 to 4 of [the plan](#plan) are built. Last changed on 23 December 2026.
 
 ## Summary
 
@@ -196,6 +196,7 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 | A backup fails or is interrupted | It is tried again after ten minutes. An incomplete copy never replaces a good one | Built |
 | A record is edited while its new vector is calculated | The outdated vector is dropped and calculated again | Built |
 | The model download breaks off | It continues where it stopped, and the file is used only if its checksum is right | Built |
+| The phone changes network while saving or searching | The page repeats the request for about 15 seconds, and waits while the phone is offline | Built |
 | The answer to a save gets lost | The app chooses the record's id, so sending the save again does not add a second record | Built |
 | Tesseract stops during a job | Jobs are rows in the database. A job left unfinished is picked up again | Step 6 |
 | A job keeps failing | It is tried again later, a few times over some hours. Then it is marked as failed, with the reason and a button to try again. Other jobs carry on | Step 6 |
@@ -207,10 +208,10 @@ Jobs may run twice, for example when Tesseract stops just before marking one as 
 ## Web page
 
 - **Simple.** The search box comes first, and saving is one step away. It works well on a phone, and the design stays minimal.
-- **Forgiving.** Text you typed is kept until the server confirms it, so a lost connection does not lose a note.
+- **Forgiving.** Text you typed is kept in the browser until the server confirms it, so a lost connection or a closed page does not lose a note. Requests that fail for a moment are repeated. Signing out deletes what was not saved.
 - **Small components.** Each has one job. Calls to the API and shared state live outside them, in their own modules.
 - **Tests where something can break.** Components are tested by what a user sees and does. Plain markup gets no test.
-- **Part of the program.** The built files are included in the Rust program, so there is still one container to run.
+- **Part of the program.** The built files are included in the Rust program, so there is still one container to run. The page loads nothing from other websites, and the browser is told to refuse it.
 
 ## Running on a NAS
 
@@ -266,12 +267,12 @@ crates/
   server/      REST API and sign-in, later MCP tools
   cli/         The program: runs the server, or works from the command line
   testing/     Lets the same tests run on both databases
-web/           Web page (planned)
+web/           Web page
 tests/
   search_quality/   Invented records and questions, scored on every change
 ```
 
-[api.md](api.md) describes the REST API.
+[api.md](api.md) describes the REST API, and [web/README.md](../web/README.md) the code of the web page.
 
 `core` defines the interfaces, and the other crates implement or use them. `core` never depends on the others.
 
@@ -280,7 +281,7 @@ tests/
 1. ~~**Search core.** Users, workspaces, notes and search on SQLite, with a command line.~~
 2. ~~**PostgreSQL.** The same tests pass on both databases.~~
 3. ~~**API, sign-in and container.** Running on the NAS with backups.~~
-4. **Web page.** Notes and search.
+4. ~~**Web page.** Notes and search.~~
 5. **MCP server at home.** Claude can save and search.
 6. **Items.** Places, counts and photos, with location suggestions.
 7. **"Do I already own this?"** Including the optional language models.

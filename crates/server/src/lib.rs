@@ -1,4 +1,4 @@
-//! The REST API, described in `docs/api.md` and `docs/openapi.json`.
+//! The REST API, described in `docs/api.md` and `docs/openapi.json`, and the web page.
 
 mod attempts;
 mod error;
@@ -7,6 +7,7 @@ mod provider;
 mod routes;
 mod session;
 mod web_address;
+mod web_page;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,6 +17,7 @@ use axum::extract::{FromRef, Request, State};
 use axum::http::header::{CACHE_CONTROL, HeaderValue, ORIGIN, X_CONTENT_TYPE_OPTIONS};
 use axum::middleware::{self, Next};
 use axum::response::Response;
+use axum::routing::any;
 use tesseract_core::Tesseract;
 use tokio::net::TcpListener;
 use tokio::signal;
@@ -58,9 +60,8 @@ pub fn router(
         provider: provider.map(|settings| Arc::new(Provider::new(settings, &address))),
         address,
     };
-    let (router, _) = routes::all().split_for_parts();
-    router
-        .fallback(async || ApiError::NotFound)
+    let (api, _) = routes::all().split_for_parts();
+    api.route("/api/{*unknown}", any(async || ApiError::NotFound))
         .method_not_allowed_fallback(async || ApiError::NotFound)
         .layer(middleware::from_fn(limit_time))
         .layer(middleware::from_fn_with_state(app.clone(), refuse_other_websites))
@@ -68,6 +69,7 @@ pub fn router(
             CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
         ))
+        .merge(web_page::router())
         .layer(SetResponseHeaderLayer::overriding(
             X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
