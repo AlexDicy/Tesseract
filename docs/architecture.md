@@ -37,7 +37,7 @@ Four results shaped the design:
 3. **Keywords should only nudge the ranking.** In the first round, giving keyword results the same weight as meaning made the ranking worse. With EmbeddingGemma, a small bonus changed almost nothing, so its main use is exact names and serial numbers.
 4. **A similarity score cannot say "you already own this".** The weakest correct match scored 0.46, and the strongest wrong one 0.47. No cut-off separates them.
 
-Later tests showed one weakness: when a collection mixes languages, a question tends to find records in its own language first.
+Later tests showed one weakness: when a collection mixes languages, a question tends to find records in its own language first. Search now [corrects for that](#several-languages).
 
 This is a small set, and the same person wrote the records, the context and the questions. Treat the numbers as direction, not as expected accuracy.
 
@@ -181,7 +181,7 @@ Photos of a record that is gone for good are deleted like other unused ones. The
 
 ## Searching
 
-1. Calculate the vector of the question.
+1. Calculate the vector of the question, and [correct it for the language](#several-languages).
 2. Score every record in all of your workspaces by closeness in meaning, or in only one if you choose it.
 3. Add a small bonus for matching words, ignoring case, accents and filler words. Rare words, such as a brand or serial number, count more.
 4. Add a larger bonus to items if the names of their places match. The vectors leave places out, so renaming or moving a place takes effect at once. In our tests this found the right item for 10 of 11 questions about a place, and changed nothing for the others.
@@ -190,7 +190,7 @@ Photos of a record that is gone for good are deleted like other unused ones. The
 
 **"Did I write this down before?"** compares the text of a new note with the notes in all of your workspaces, leaving out items. In our test, the note about the same thing came first for all 28 new notes, in English and Italian. It scored 0.42 or more, so notes below 0.35 are not shown. For 10 of 12 new notes about something else, that left nothing to show.
 
-**"Do I already own this?"** compares the name of a new item with the items in all of your workspaces, leaving out notes and the names of places. Among 23 test items, it put the right one first for 17 of 18 names in the same or other words. Across languages it is weaker: for 15 Italian names of mostly English items, the right one was among the first three 11 times.
+**"Do I already own this?"** compares the name of a new item with the items in all of your workspaces, leaving out notes and the names of places. Among 23 test items, it put the right one first for 17 of 18 names in the same or other words. Across languages it is weaker: for 15 Italian names of mostly English items, the right one was among the first three 12 times.
 
 Ranking always returns something, even when you own nothing similar, so somebody has to judge the closest items:
 
@@ -202,6 +202,24 @@ Ranking always returns something, even when you own nothing similar, so somebody
 | Web page in desktop Chrome | Optionally, Chrome's built-in model | Later |
 
 Chrome's [built-in Gemini Nano](https://developer.chrome.com/docs/ai/prompt-api) is free and keeps the data on the computer. It is an extra, not something to rely on: it needs desktop Chrome 148 or later and 22 GB of free disk, does not run on phones, and does not list Italian among its languages.
+
+### Several languages
+
+Part of a vector only says which language a text is in, so a question used to find records in its own language first. Search now takes half of that part out of the question's vector. This needs no second model, no new vectors and no measurable time.
+
+We measured it with 70 Italian and 70 English records on the same subjects, and 160 questions in other words:
+
+| Right record first | Before | Now | If all of it is taken out |
+|---|---|---|---|
+| Question in the other language (80) | 42 | 53 | 58 |
+| Question in the same language (80) | 64 | 63 | 58 |
+
+Half is a compromise, because taking out everything costs answers within one language. We also tried six models that sort the best 20 results again. On top of the correction they found hardly anything more, and each needed about 430 MB or more of memory. Larger embedding models answered fewer of these questions.
+
+It covers English, Italian, German, Spanish and French. German, Spanish and French had less of the problem and barely change: from one fewer to two more of 80 questions across languages, and at most one fewer within a language. Other languages are not corrected, and we have not tested them.
+
+- **To add a language,** translate the sentences in `crates/models/languages.toml` into it and run the test `languages` as described at its top. It calculates how the vectors of each language differ, and writes that into a file next to the model.
+- **A new model** needs its own file from the same test. Without one, nothing is corrected, which is right for a model that the correction does not help.
 
 ## Technology
 
@@ -241,7 +259,7 @@ The model is one setting for the whole install, so that only one has to stay in 
 
 It takes about 40 ms per short record on one core, so around 7 minutes for 10,000. During the change both models are in memory.
 
-The tables allow this today, and `tesseract reindex` does steps 1 and 3 from the command line. Choosing a model and switching while the server runs come later. Each model brings its own text prefixes and may need its own word bonus, so a model has to pass the search quality test before we offer it.
+The tables allow this today, and `tesseract reindex` does steps 1 and 3 from the command line. Choosing a model and switching while the server runs come later. Each model brings its own text prefixes and [language correction](#several-languages), and may need its own word bonus, so a model has to pass the search quality test before we offer it.
 
 ## Recovering from failures
 

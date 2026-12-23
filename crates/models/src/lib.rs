@@ -4,6 +4,7 @@
 mod embedding_gemma;
 mod files;
 mod label_reader;
+mod languages;
 mod runtime;
 
 pub use embedding_gemma::EmbeddingGemma;

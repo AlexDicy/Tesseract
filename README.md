@@ -127,6 +127,10 @@ UPDATE_OPENAPI=1 cargo test --test openapi
 # Asks the real model the questions in tests/search_quality, and fails if search gets worse.
 cargo test --release --test search_quality -- --ignored --nocapture
 
+# Checks the language correction. With UPDATE_LANGUAGES=1, calculates it again after a change to
+# crates/models/languages.toml.
+cargo test --release --test languages -- --ignored
+
 # Reads the serial number in a photo of a label with the real model.
 cargo test --release --test label_reader -- --ignored
 ```

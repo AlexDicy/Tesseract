@@ -9,6 +9,7 @@ use tokio::sync::OnceCell;
 use tokio::task::spawn_blocking;
 
 use crate::files::ModelFile;
+use crate::languages::LanguageCorrection;
 use crate::runtime::{AnyError, Settings, failure};
 
 /// Must change together with the files below, because vectors of different models do not mix.
@@ -31,7 +32,11 @@ const WEIGHTS: ModelFile = ModelFile {
     sha256: "599962c3143b040de2dd05e5975be3e9091dd067cacc6a8f7186e3203bab9e02",
 };
 
+/// Made by the test `languages`.
+const LANGUAGES: &[u8] = include_bytes!("embedding_gemma_languages.bin");
+
 const MAX_TOKENS: usize = 2048;
+const DIMENSIONS: usize = 768;
 
 // The model was trained with these prefixes.
 const RECORD_PREFIX: &str = "title: none | text: ";
@@ -42,6 +47,7 @@ const QUESTION_PREFIX: &str = "task: search result | query: ";
 /// Downloaded and loaded when first needed.
 pub struct EmbeddingGemma {
     settings: Settings,
+    languages: LanguageCorrection,
     loaded: OnceCell<Arc<Mutex<Loaded>>>,
 }
 
@@ -52,7 +58,8 @@ struct Loaded {
 
 impl EmbeddingGemma {
     pub fn new(settings: Settings) -> Self {
-        Self { settings, loaded: OnceCell::new() }
+        let languages = LanguageCorrection::from_bytes(LANGUAGES, DIMENSIONS);
+        Self { settings, languages, loaded: OnceCell::new() }
     }
 
     async fn embed(&self, text: String) -> Result<Vec<f32>> {
@@ -84,7 +91,9 @@ impl Embedder for EmbeddingGemma {
     }
 
     async fn embed_question(&self, question: &str) -> Result<Vec<f32>> {
-        self.embed(format!("{QUESTION_PREFIX}{question}")).await
+        let mut vector = self.embed(format!("{QUESTION_PREFIX}{question}")).await?;
+        self.languages.apply(&mut vector);
+        Ok(with_length_1(&vector))
     }
 }
 
