@@ -219,3 +219,8 @@ test("signing out forgets unsaved notes", async () => {
   await waitFor(() => expect(path()).toBe("/sign-in"))
   await waitFor(() => expect(localStorage.getItem("drafts")).toBe("{}"))
 })
+
+test("shows the version of the server", async () => {
+  await openPage("/settings")
+  expect(await screen.findByText("Tesseract 1.2.3")).toBeVisible()
+})

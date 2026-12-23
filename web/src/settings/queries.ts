@@ -13,6 +13,10 @@ export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: () => dataOf(api.GET("/api/me")) })
 }
 
+export function useServerVersion() {
+  return useQuery({ queryKey: ["version"], queryFn: () => dataOf(api.GET("/api/version")) })
+}
+
 export function useRename() {
   const queryClient = useQueryClient()
   return useMutation({

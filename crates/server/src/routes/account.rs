@@ -54,12 +54,25 @@ pub struct Session {
     current: bool,
 }
 
+#[derive(Serialize, ToSchema)]
+pub struct ServerVersion {
+    #[schema(example = "1.2.3")]
+    version: &'static str,
+}
+
 /// Check that the server and its database work
 #[utoipa::path(get, path = "/api/health", tag = "server", security(()),
     responses((status = NO_CONTENT, description = "All is well")))]
 pub async fn health(State(tesseract): State<Tesseract>) -> Result<StatusCode> {
     tesseract.check().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Which version of Tesseract the server runs
+#[utoipa::path(get, path = "/api/version", tag = "server",
+    responses((status = OK, body = ServerVersion)))]
+pub async fn version(_: SignedIn) -> Json<ServerVersion> {
+    Json(ServerVersion { version: env!("CARGO_PKG_VERSION") })
 }
 
 /// Who is signed in

@@ -37,6 +37,7 @@ struct Description;
 pub fn all() -> OpenApiRouter<App> {
     let mut router = OpenApiRouter::with_openapi(Description::openapi())
         .routes(routes!(account::health))
+        .routes(routes!(account::version))
         .routes(routes!(sign_in::options))
         .routes(routes!(sign_in::start_passkey))
         .routes(routes!(sign_in::finish_passkey))

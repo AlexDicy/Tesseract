@@ -1713,6 +1713,35 @@
         }
       }
     },
+    "/api/version": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Which version of Tesseract the server runs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces": {
       "get": {
         "tags": [
@@ -4793,6 +4822,18 @@
             "items": {
               "$ref": "#/components/schemas/Record"
             }
+          }
+        }
+      },
+      "ServerVersion": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "1.2.3"
           }
         }
       },
