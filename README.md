@@ -7,7 +7,7 @@ The mind palace: tell it things in plain words, and find them again in plain wor
 
 Tesseract is a Rust program designed to run on a home NAS, with your data staying on it. Several people can use it, each with their own workspaces. It needs no cloud AI service.
 
-**Status:** notes, items with places and photos, and search work on the web page, over [the API](docs/api.md) and in AI apps such as Claude. The command line can save notes and search everything. The rest follows the plan in [the architecture](docs/architecture.md).
+**Status:** notes, items with places and photos, and search work on the web page, over [the API](docs/api.md) and in AI apps such as Claude. The command line can save notes and search everything. [The architecture](docs/architecture.md) explains how it is built.
 
 ## Install
 
@@ -53,7 +53,7 @@ The last command prints a link that lets you in. It works once, for three days.
 docker compose pull && docker compose up --detach
 ```
 
-Your data stays, and the database is updated when the new version starts. This gets every new version up to the next major one, such as 1.0, which may need something from you: its [release notes](https://github.com/AlexDicy/Tesseract/releases) will say what. To stay on one version, set `TESSERACT_VERSION=0.1.0` in `.env`: it chooses which tag of the image `compose.yaml` uses.
+Your data stays, and the database is updated when the new version starts. This gets every new version up to the next major one, such as 2.0, which may need something from you: its [release notes](https://github.com/AlexDicy/Tesseract/releases) will say what. To stay on one version, set `TESSERACT_VERSION=1.0.0` in `.env`: it chooses which tag of the image `compose.yaml` uses.
 
 **Going back.** Before an upgrade changes an SQLite database, Tesseract saves a copy such as `tesseract-before-update-3.db` with the backups. Older versions cannot open the changed database, so set `TESSERACT_VERSION` to the version you had and restore that copy. Tesseract never deletes these copies, so remove them when you no longer need them.
 
