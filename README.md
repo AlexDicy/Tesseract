@@ -105,4 +105,4 @@ UPDATE_OPENAPI=1 cargo test --test openapi
 cargo test --release --test search_quality -- --ignored --nocapture
 ```
 
-To release a version, set it in `Cargo.toml`, run the `UPDATE_OPENAPI` command above, which also updates `Cargo.lock`, and push the commit. Then push a tag such as `v0.1.0`: [a workflow](.github/workflows/release.yml) publishes the image and the release.
+To release a version, set it in `Cargo.toml`, run the `UPDATE_OPENAPI` command above, which also updates `Cargo.lock`, and push the commit. Then [create a release](https://github.com/AlexDicy/Tesseract/releases/new) with a new tag such as `v0.1.0`, or push the tag. [A workflow](.github/workflows/release.yml) publishes the image and adds `compose.yaml` to the release.
