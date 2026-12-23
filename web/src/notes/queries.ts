@@ -77,6 +77,20 @@ export function useSimilarItems(name: Ref<string>) {
   })
 }
 
+/** Notes in any workspace that may be about the same thing as a new one. */
+export function useSimilarNotes(text: Ref<string>) {
+  return useQuery({
+    queryKey: [...SEARCH, "similar notes", text],
+    queryFn: ({ signal }) => {
+      const body = { text: text.value, limit: 3 }
+      return dataOf(api.POST("/api/similar-notes", { body, signal }))
+    },
+    select: ({ records }) => records,
+    enabled: computed(() => text.value !== ""),
+    placeholderData: keepPreviousData,
+  })
+}
+
 export function useNote(workspaceId: string, noteId: string) {
   return useQuery({
     queryKey: noteKey(workspaceId, noteId),
@@ -152,6 +166,41 @@ const bodyOf = ({ text, context, stock, photoIds }: Fields) => ({
   stock,
   photo_ids: photoIds,
 })
+
+export function useVersions(workspaceId: string, noteId: string) {
+  return useQuery({
+    queryKey: [...noteKey(workspaceId, noteId), "versions"],
+    queryFn: () =>
+      dataOf(
+        api.GET("/api/workspaces/{workspace_id}/records/{record_id}/versions", {
+          params: { path: { workspace_id: workspaceId, record_id: noteId } },
+        }),
+      ),
+  })
+}
+
+export function useRestoreVersion(workspaceId: string, noteId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (versionId: string) =>
+      dataOf(
+        api.POST(
+          "/api/workspaces/{workspace_id}/records/{record_id}/versions/{version_id}/restore",
+          {
+            params: {
+              path: { workspace_id: workspaceId, record_id: noteId, version_id: versionId },
+            },
+          },
+        ),
+      ),
+    onSuccess(note) {
+      queryClient.setQueryData(noteKey(workspaceId, noteId), note)
+      // Places that were removed since then are added again.
+      void queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId] })
+      void queryClient.invalidateQueries({ queryKey: SEARCH })
+    },
+  })
+}
 
 export function useDeleteNote(workspaceId: string) {
   const queryClient = useQueryClient()

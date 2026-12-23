@@ -29,6 +29,7 @@ const isDeleting = ref(false)
 
 <template>
   <MenuButton label="More actions">
+    <MenuItem @choose="router.push(`${addressOf(note)}/versions`)">Earlier versions</MenuItem>
     <MenuItem v-if="others.length > 0" @choose="isMoving = true">Move to workspace…</MenuItem>
     <MenuItem danger @choose="isDeleting = true">Delete</MenuItem>
   </MenuButton>

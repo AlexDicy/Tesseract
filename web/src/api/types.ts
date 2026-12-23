@@ -14,6 +14,7 @@ export type Member = Schemas["Member"]
 export type NewAccessToken = Schemas["NewAccessToken"]
 /** A note, or an item if it has stock. */
 export type Note = Schemas["Record"]
+export type PastStock = Schemas["PastStock"]
 export type Person = Schemas["Person"]
 export type Place = Schemas["Place"]
 export type Role = Schemas["Role"]

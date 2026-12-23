@@ -181,7 +181,7 @@ Photos of a record that is gone for good are deleted like other unused ones. The
 5. Put items first if the question contains a [code from their photos](#codes-in-photos), or at least six characters of it with a digit. Spaces and dashes do not matter. Shorter parts, which can also be a year or a size, count like a matching word, unless they are the whole question.
 6. Return the best results with their place, count and photo.
 
-**"Did I write this down before?"** compares the text of a new note with the notes in all of your workspaces, leaving out items. In our test, the note about the same thing came first for all 28 new notes, in English and Italian. It scored 0.42 or more, so notes below 0.3 are not shown. That hid everything for 6 of 12 new notes about something else.
+**"Did I write this down before?"** compares the text of a new note with the notes in all of your workspaces, leaving out items. In our test, the note about the same thing came first for all 28 new notes, in English and Italian. It scored 0.42 or more, so notes below 0.35 are not shown. For 10 of 12 new notes about something else, that left nothing to show.
 
 **"Do I already own this?"** compares the name of a new item with the items in all of your workspaces, leaving out notes and the names of places. Among 23 test items, it put the right one first for 17 of 18 names in the same or other words. Across languages it is weaker: for 15 Italian names of mostly English items, the right one was among the first three 11 times.
 

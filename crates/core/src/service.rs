@@ -24,9 +24,9 @@ const MAX_COUNT: u32 = 1_000_000;
 const MAX_STOCK: usize = 50;
 const MAX_PHOTOS: usize = 10;
 const REFRESH_BATCH: u32 = 64;
-/// In the search quality test, notes about the same thing reached 0.42 and half of the others less
-/// than this. Showing one too many costs less than missing the right one.
-const MIN_NOTE_SCORE: f32 = 0.3;
+/// In the search quality test, notes about the same thing reached 0.42 and most others less than
+/// this. Showing one too many costs less than missing the right one.
+const MIN_NOTE_SCORE: f32 = 0.35;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {

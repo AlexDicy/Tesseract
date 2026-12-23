@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useTemplateRef, watchPostEffect } from "vue"
 
-defineProps<{ label: string }>()
+defineProps<{ label: string; wide?: boolean }>()
 const isOpen = defineModel<boolean>("open", { required: true })
 const dialog = useTemplateRef("dialog")
 
@@ -12,7 +12,8 @@ watchPostEffect(() => (isOpen.value ? dialog.value?.showModal() : dialog.value?.
   <dialog
     ref="dialog"
     :aria-label="label"
-    class="backdrop:bg-black/40 m-auto w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-line bg-page p-5 text-ink"
+    :class="wide ? 'w-[min(56rem,calc(100vw-2rem))]' : 'w-[min(24rem,calc(100vw-2rem))]'"
+    class="backdrop:bg-black/40 m-auto rounded-xl border border-line bg-page p-5 text-ink"
     @close="isOpen = false"
   >
     <slot />

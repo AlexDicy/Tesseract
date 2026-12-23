@@ -6,6 +6,7 @@ import HomePage from "./notes/HomePage.vue"
 import NewItemPage from "./notes/NewItemPage.vue"
 import NewNotePage from "./notes/NewNotePage.vue"
 import NotePage from "./notes/NotePage.vue"
+import VersionsPage from "./notes/VersionsPage.vue"
 import PlacesPage from "./places/PlacesPage.vue"
 import SettingsPage from "./settings/SettingsPage.vue"
 import { takePageAfterSignIn } from "./sign-in/return"
@@ -31,6 +32,11 @@ const routes: RouteRecordRaw[] = [
       { path: "notes/new", component: NewNotePage },
       { path: "items/new", component: NewItemPage },
       { path: "workspaces/:workspaceId/notes/:noteId", component: NotePage, props: true },
+      {
+        path: "workspaces/:workspaceId/notes/:noteId/versions",
+        component: VersionsPage,
+        props: true,
+      },
       { path: "places/:placeId?", component: PlacesPage, props: true },
       { path: "settings", component: SettingsPage },
       { path: "trash", component: TrashPage },

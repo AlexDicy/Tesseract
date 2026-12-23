@@ -72,6 +72,21 @@ export const fieldsOf = (note: Note): Fields => ({
   photoIds: note.photo_ids,
 })
 
+/** An empty context is no reason to lose the one that is there. */
+export const replaceWith = (note: Fields, added: Fields): Fields => ({
+  ...note,
+  text: added.text,
+  context: added.context || note.context,
+})
+
+export const addTo = (note: Fields, added: Fields): Fields => ({
+  ...note,
+  text: joinLines(note.text, added.text),
+  context: joinLines(note.context, added.context),
+})
+
+const joinLines = (...parts: string[]) => parts.filter(Boolean).join("\n")
+
 /** Whether a note was saved with these fields. The server removes spaces around the text. */
 export function isSaved(note: Note, fields?: Partial<Fields>): boolean {
   const saved = fieldsOf(note)

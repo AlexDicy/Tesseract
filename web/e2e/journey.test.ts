@@ -38,6 +38,28 @@ test("saves a note, finds it by its meaning, changes, deletes and restores it", 
   await expect(page.getByLabel("Note", { exact: true })).toHaveValue("Claw hammer, garage")
 })
 
+test("updates a saved note while writing about the same thing, and restores it", async ({
+  page,
+}) => {
+  await save(page, "The spare keys are with the neighbour on the second floor")
+  await page.getByRole("link", { name: "New note" }).click()
+  const newText = "The neighbour moved out, the spare keys are with my sister"
+  await page.getByLabel("Note", { exact: true }).fill(newText)
+  await page.getByRole("button", { name: "Update this note" }).click()
+  const dialog = page.getByRole("dialog", { name: "Update this note" })
+  await dialog.getByRole("button", { name: "Use the new text" }).click()
+  await dialog.getByRole("button", { name: "Save" }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByLabel("Note", { exact: true })).toHaveValue(newText)
+
+  await page.getByRole("button", { name: "More actions" }).click()
+  await page.getByRole("button", { name: "Earlier versions" }).click()
+  await page.getByRole("button", { name: "Restore this version" }).click()
+  await expect(page.getByLabel("Note", { exact: true })).toHaveValue(/second floor/)
+  await page.getByRole("button", { name: "Back" }).click()
+  await expect(page.getByRole("listitem")).toHaveCount(1)
+})
+
 test("finds an item by what it is for, and adds more of it", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"])
   await context.setGeolocation({ latitude: 10, longitude: 20 })

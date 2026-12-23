@@ -41,7 +41,7 @@ questions = [
 
 # None of the saved notes should be shown.
 [unrelated_notes]
-minimum = 0.4
+minimum = 0.6
 questions = [
     ["The code of the office alarm changed to a new one", ""],
     ["Aunt Marta arrives by train on Saturday", ""],

@@ -30,7 +30,7 @@ const move = useMoveNote(note)
     </ul>
     <MutationStatus :mutation="move" class="mt-3" />
     <p class="mt-3 text-sm text-muted">
-      Everyone in that workspace can then see it.
+      Everyone in that workspace can then see it, also its earlier versions.
       <template v-if="note.stock.length > 0">Its photos and places move along.</template>
     </p>
     <div class="mt-5 flex justify-end">

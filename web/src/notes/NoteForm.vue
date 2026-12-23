@@ -16,6 +16,8 @@ const { startTyping, newPhotos = undefined } = defineProps<{
   startTyping?: boolean
   /** Not uploaded yet. */
   newPhotos?: { id: string; file: File }[]
+  /** Whether there is nothing to save yet. */
+  unchanged?: boolean
 }>()
 const emit = defineEmits<{
   save: []
@@ -97,7 +99,7 @@ onMounted(() => {
         kind="primary"
         class="px-6"
         :pending
-        :disabled="pending || isIncomplete"
+        :disabled="pending || unchanged || isIncomplete"
       >
         {{ pending ? "Saving…" : isUploading ? "Uploading photos…" : "Save" }}
       </AppButton>
