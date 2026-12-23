@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import AppIcon, { type IconName } from "@/components/AppIcon.vue"
+import AppIcon, { type IconName } from "./AppIcon.vue"
 
-import { PHOTO_TYPES } from "./upload"
-
-defineProps<{ label: string; icon: IconName; /** Opens it at once. */ camera?: boolean }>()
+defineProps<{
+  label: string
+  icon: IconName
+  /** Types of files, such as `image/jpeg`. */
+  types: string[]
+  multiple?: boolean
+  /** Opens it at once. */
+  camera?: boolean
+}>()
 const emit = defineEmits<{ choose: [files: File[]] }>()
 
 function choose(event: Event) {
   const input = event.target as HTMLInputElement
   emit("choose", [...(input.files ?? [])])
-  // Otherwise choosing the same photo again does nothing.
+  // Otherwise choosing the same file again does nothing.
   input.value = ""
 }
 </script>
@@ -23,9 +29,9 @@ function choose(event: Event) {
     <input
       type="file"
       class="sr-only"
-      :accept="PHOTO_TYPES.join()"
+      :accept="types.join()"
       :capture="camera ? 'environment' : undefined"
-      :multiple="!camera"
+      :multiple
       @change="choose"
     />
   </label>

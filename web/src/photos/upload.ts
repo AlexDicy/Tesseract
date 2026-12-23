@@ -1,12 +1,11 @@
 import { api, dataOf } from "@/api/client"
 import { LocalError } from "@/api/errors"
+import { partOf } from "@/api/parts"
 
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"]
 export const MAX_PHOTOS = 10
 /** The server's limit, in megabytes. */
 const MAX_SIZE = 40
-/** Small, so that a lost connection costs little, and many proxies allow no more than 1 MB. */
-const PART_SIZE = 512 * 1024
 
 interface Upload {
   workspaceId: string
@@ -30,14 +29,10 @@ export async function uploadPhoto({ workspaceId, id, file, signal, onProgress }:
   )
   while (received < file.size) {
     onProgress(received / file.size)
-    const part = file.slice(received, received + PART_SIZE)
     ;({ received } = await dataOf(
       api.PUT("/api/workspaces/{workspace_id}/photos/{photo_id}/content", {
         params: { path, query: { offset: received } },
-        // The description of the API has no better type for bytes.
-        body: part as never,
-        bodySerializer: () => part,
-        headers: { "Content-Type": "application/octet-stream" },
+        ...partOf(file, received),
         signal,
       }),
     ))

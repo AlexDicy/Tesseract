@@ -5,6 +5,7 @@ import { onUnmounted, ref } from "vue"
 
 import AppButton from "@/components/AppButton.vue"
 import MutationStatus from "@/components/MutationStatus.vue"
+import ProgressBar from "@/components/ProgressBar.vue"
 
 import { uploadPhoto } from "./upload"
 
@@ -33,11 +34,10 @@ upload.mutate()
   <li class="flex w-full items-center gap-3">
     <img :src="preview" alt="" class="size-24 rounded-lg object-cover opacity-50" />
     <div class="min-w-0 grow space-y-2">
-      <progress
+      <ProgressBar
         v-if="upload.isPending.value"
         :value="progress"
-        :aria-label="`Uploading ${file.name}`"
-        class="block h-1.5 w-full appearance-none overflow-hidden rounded-full bg-line [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-accent"
+        :label="`Uploading ${file.name}`"
       />
       <MutationStatus :mutation="upload" />
       <div class="flex gap-2">

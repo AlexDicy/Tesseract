@@ -2,10 +2,11 @@
 import { v7 as uuidv7 } from "uuid"
 import { computed, ref, watchEffect } from "vue"
 
-import FileButton from "./FileButton.vue"
+import FileButton from "@/components/FileButton.vue"
+
 import PhotoTile from "./PhotoTile.vue"
 import PhotoUpload from "./PhotoUpload.vue"
-import { MAX_PHOTOS } from "./upload"
+import { MAX_PHOTOS, PHOTO_TYPES } from "./upload"
 
 const { first = [] } = defineProps<{
   workspaceId: string
@@ -71,11 +72,12 @@ function finish(id: string, placeId?: string) {
       <FileButton
         label="Take a photo"
         icon="camera"
+        :types="PHOTO_TYPES"
         camera
         class="hidden pointer-coarse:flex"
         @choose="add"
       />
-      <FileButton label="Choose photos" icon="photo" @choose="add" />
+      <FileButton label="Choose photos" icon="photo" :types="PHOTO_TYPES" multiple @choose="add" />
     </div>
   </div>
 </template>

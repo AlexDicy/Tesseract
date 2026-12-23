@@ -12,22 +12,25 @@ const {
   kind = "plain",
   type = "button",
   pending = false,
+  download = undefined,
 } = defineProps<{
   kind?: keyof typeof KINDS
   type?: "button" | "submit"
   /** Waits for an answer. A second press would do nothing. */
   pending?: boolean
+  /** The address of a file to download instead. */
+  download?: string
 }>()
 </script>
 
 <template>
-  <button
-    :type
-    :disabled="pending"
+  <component
+    :is="download ? 'a' : 'button'"
+    v-bind="download ? { href: download, download: '' } : { type, disabled: pending }"
     :aria-busy="pending"
     :class="KINDS[kind]"
     class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-medium whitespace-nowrap transition-opacity disabled:opacity-50"
   >
     <slot />
-  </button>
+  </component>
 </template>

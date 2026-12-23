@@ -18,6 +18,7 @@ import SharedPage from "./sharing/SharedPage.vue"
 import SignInPage from "./sign-in/SignInPage.vue"
 import WelcomePage from "./sign-in/WelcomePage.vue"
 import SignedInLayout from "./SignedInLayout.vue"
+import TransferPage from "./transfer/TransferPage.vue"
 import TrashPage from "./trash/TrashPage.vue"
 import WorkspacePage from "./workspaces/WorkspacePage.vue"
 
@@ -56,6 +57,7 @@ const routes: RouteRecordRaw[] = [
       },
       { path: "settings", component: SettingsPage },
       { path: "trash", component: TrashPage },
+      { path: "export-and-import", component: TransferPage },
       { path: "shared/:sharedId", component: SharedPage, props: true },
       { path: "workspaces/:workspaceId", component: WorkspacePage, props: true },
     ],
