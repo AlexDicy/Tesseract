@@ -9,6 +9,7 @@ import MutationStatus from "@/components/MutationStatus.vue"
 import PageSection from "@/components/PageSection.vue"
 import ProgressBar from "@/components/ProgressBar.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
+import { canEdit } from "@/workspaces/current-workspace"
 import { useWorkspaces } from "@/workspaces/queries"
 
 import ImportChoice from "./ImportChoice.vue"
@@ -25,7 +26,7 @@ const remove = useDeleteImport()
 const { data: workspaces } = useWorkspaces()
 
 const data = computed(() => query.data.value)
-const editable = computed(() => workspaces.value?.filter(({ role }) => role !== "reader"))
+const editable = computed(() => workspaces.value?.filter(canEdit))
 /** An upload that this page doesn't know, such as after it was closed. */
 const interrupted = computed(() => (data.value?.status === "uploading" ? data.value : undefined))
 const canChoose = computed(

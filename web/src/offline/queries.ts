@@ -2,19 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query"
 import type { Ref } from "vue"
 
 import { readCopy } from "./copy"
-import { WITHOUT_CONNECTION } from "./or-from-copy"
+import { ON_THIS_DEVICE, WITHOUT_CONNECTION } from "./or-from-copy"
 import { forgetNote, readUnsent } from "./unsent"
 
 export const UNSENT = ["unsent"]
-/** It is on this device, so it can be read at any time. */
-const LOCAL = { ...WITHOUT_CONNECTION, staleTime: 0, gcTime: 0 } as const
 
 export function useUnsentNotes() {
   return useQuery({
     queryKey: UNSENT,
     queryFn: readUnsent,
     select: ({ notes }) => notes,
-    ...LOCAL,
+    ...ON_THIS_DEVICE,
   })
 }
 
@@ -23,7 +21,7 @@ export function useUnsentNote(id: string) {
     queryKey: UNSENT,
     queryFn: readUnsent,
     select: ({ notes }) => notes.find((note) => note.id === id) ?? null,
-    ...LOCAL,
+    ...ON_THIS_DEVICE,
   })
 }
 
@@ -42,6 +40,6 @@ export function useCopyTime(enabled: Ref<boolean>) {
     queryKey: ["copy time"],
     queryFn: async () => (await readCopy())?.updatedAt ?? null,
     enabled,
-    ...LOCAL,
+    ...ON_THIS_DEVICE,
   })
 }

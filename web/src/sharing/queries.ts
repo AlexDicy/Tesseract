@@ -1,19 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/vue-query"
 import { v5 as uuidv5 } from "uuid"
 
+import { ON_THIS_DEVICE } from "@/offline/or-from-copy"
+
 import { listShared, readShared, removeShared, type Shared } from "./inbox"
 
 const INBOX = ["shared"]
-/** It is on this device, so it can be read without a connection. */
-const LOCAL = { networkMode: "always", staleTime: 0, gcTime: 0 } as const
 
 export function useSharedList() {
-  return useQuery({ queryKey: [...INBOX, "list"], queryFn: listShared, ...LOCAL })
+  return useQuery({ queryKey: [...INBOX, "list"], queryFn: listShared, ...ON_THIS_DEVICE })
 }
 
 /** `null` if it was already saved or discarded. */
 export function useShared(id: string) {
-  return useQuery({ queryKey: [...INBOX, id], queryFn: () => readShared(id), ...LOCAL })
+  return useQuery({ queryKey: [...INBOX, id], queryFn: () => readShared(id), ...ON_THIS_DEVICE })
 }
 
 export function useForgetShared() {
