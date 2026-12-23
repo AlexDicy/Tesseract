@@ -4,7 +4,7 @@ use time::{Duration, OffsetDateTime};
 
 use crate::service::{now, valid_name};
 use crate::{
-    AccessToken, AccessTokenId, Error, Result, Tesseract, Token, TokenHash, User, WorkspaceAccess,
+    AccessToken, AccessTokenId, AppAccess, Error, Result, Tesseract, Token, TokenHash, User,
 };
 
 const ACCESS_LIFETIME: Duration = Duration::hours(1);
@@ -46,7 +46,7 @@ impl Tesseract {
     pub async fn connect_app(
         &self,
         user: &User,
-        access: &WorkspaceAccess,
+        access: &AppAccess,
         client_id: &str,
         name: &str,
         read_only: bool,
@@ -56,7 +56,8 @@ impl Tesseract {
         let access_token = AccessToken {
             id: AccessTokenId::generate(),
             name: valid_name(name)?,
-            workspace: access.workspace().clone(),
+            workspace: access.main().workspace().clone(),
+            other_workspaces: access.others(),
             read_only,
             created_at: now,
             last_used_at: None,

@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, bail};
 use tesseract_core::{
-    Draft, Membership, Places, Record, RecordId, Role, Stock, Tesseract, User, WorkspaceAccess,
-    WorkspaceId,
+    Draft, Membership, Places, Record, RecordId, Role, Stock, Tesseract, User, Workspace,
+    WorkspaceAccess, WorkspaceId,
 };
 use tesseract_server::WebAddress;
 use time::OffsetDateTime;
@@ -31,10 +31,16 @@ pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
             println!("Saved {}", record.id);
         }
         Command::Search { question, limit } => {
-            let access = workspace(tesseract, &settings).await?;
-            let places = tesseract.places(&access).await?;
-            for hit in tesseract.search(&access, &question, limit).await? {
-                print_record(&hit.record, &places);
+            let accesses = workspaces(tesseract, &settings).await?;
+            for hit in tesseract.search(&accesses, &question, limit).await? {
+                let mut opened = accesses.iter();
+                let is_in =
+                    |access: &&WorkspaceAccess| access.workspace().id == hit.record.workspace;
+                let access = opened.find(is_in).context("workspace not found")?;
+                print_record(&hit.record, &tesseract.places(access).await?);
+                if accesses.len() > 1 {
+                    println!("    Workspace: {}", access.workspace().name);
+                }
             }
         }
         Command::List { limit } => {
@@ -45,16 +51,25 @@ pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
             }
         }
         Command::Edit { id, text, context } => {
-            let access = workspace(tesseract, &settings).await?;
-            let record = tesseract.record(&access, id).await?;
+            let accesses = workspaces(tesseract, &settings).await?;
+            let (access, record) = tesseract.locate(&accesses, id).await?;
             // Items keep what the command line cannot change.
             let draft = Draft { text, context, stock: record.stock, photos: record.photos };
-            tesseract.update(&access, id, draft).await?;
+            tesseract.update(access, id, draft).await?;
             println!("Changed {id}");
         }
+        Command::Move { id, to } => {
+            let user = user(tesseract, &settings).await?;
+            let accesses = tesseract.open_workspaces(&user).await?;
+            let (from, _) = tesseract.locate(&accesses, id).await?;
+            let to = only_one(named(accesses.clone(), &to))?;
+            tesseract.move_record(from, &to, id).await?;
+            println!("Moved {id} to {}", to.workspace().name);
+        }
         Command::Delete { id } => {
-            let access = workspace(tesseract, &settings).await?;
-            tesseract.delete(&access, id).await?;
+            let accesses = workspaces(tesseract, &settings).await?;
+            let (access, _) = tesseract.locate(&accesses, id).await?;
+            tesseract.delete(access, id).await?;
             println!("Deleted {id}");
         }
         Command::Reindex => {
@@ -107,19 +122,34 @@ async fn user(tesseract: &Tesseract, settings: &Settings) -> Result<User> {
 }
 
 async fn workspace(tesseract: &Tesseract, settings: &Settings) -> Result<WorkspaceAccess> {
+    only_one(workspaces(tesseract, settings).await?)
+}
+
+/// All of the user's workspaces, unless the settings name one.
+async fn workspaces(tesseract: &Tesseract, settings: &Settings) -> Result<Vec<WorkspaceAccess>> {
     let user = user(tesseract, settings).await?;
-    let mut workspaces = tesseract.workspaces(&user).await?;
-    if let Some(wanted) = &settings.workspace {
-        workspaces.retain(|Membership { workspace, .. }| {
-            workspace.name == *wanted || workspace.id.to_string() == *wanted
-        });
-    }
-    match workspaces.as_slice() {
-        [membership] => Ok(tesseract.open_workspace(&user, membership.workspace.id).await?),
-        [] => bail!("workspace not found"),
+    let accesses = tesseract.open_workspaces(&user).await?;
+    let found = match &settings.workspace {
+        Some(wanted) => named(accesses, wanted),
+        None => accesses,
+    };
+    if found.is_empty() { bail!("workspace not found") } else { Ok(found) }
+}
+
+fn named(mut accesses: Vec<WorkspaceAccess>, wanted: &str) -> Vec<WorkspaceAccess> {
+    accesses.retain(|access| {
+        let Workspace { id, name } = access.workspace();
+        name == wanted || id.to_string() == wanted
+    });
+    accesses
+}
+
+fn only_one(mut accesses: Vec<WorkspaceAccess>) -> Result<WorkspaceAccess> {
+    match (accesses.pop(), accesses.is_empty()) {
+        (Some(access), true) => Ok(access),
+        (None, _) => bail!("workspace not found"),
         _ => bail!(
-            "more than one workspace fits; choose one with --workspace and an id from \
-             `tesseract workspace list`"
+            "more than one workspace fits; choose one by its id from `tesseract workspace list`"
         ),
     }
 }

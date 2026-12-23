@@ -265,6 +265,46 @@
         }
       }
     },
+    "/api/search": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Find records in all of your workspaces by meaning",
+        "description": "There is always a best one, even if nothing answers the question. It is a POST request to\nkeep the question out of the logs of proxies.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Question"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sessions": {
       "get": {
         "tags": [
@@ -856,7 +896,8 @@
         "tags": [
           "access-tokens"
         ],
-        "summary": "Create an access token for a workspace",
+        "summary": "Create an access token",
+        "description": "The workspace in the path is where the app saves, unless it names another one.",
         "parameters": [
           {
             "name": "workspace_id",
@@ -906,7 +947,8 @@
         "tags": [
           "oauth"
         ],
-        "summary": "Let the app use a workspace",
+        "summary": "Let the app use workspaces",
+        "description": "The one in the path is where the app saves, unless it names another one.",
         "parameters": [
           {
             "name": "workspace_id",
@@ -2022,13 +2064,72 @@
         }
       }
     },
+    "/api/workspaces/{workspace_id}/records/{record_id}/move": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Move a record to another workspace",
+        "description": "Its photos move along. An item stays in the places with the same names, which are added to the\nother workspace if it does not have them. The person must be able to change records in both.\nCan be repeated.",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Destination"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{workspace_id}/search": {
       "post": {
         "tags": [
           "records"
         ],
-        "summary": "Find records by meaning",
-        "description": "There is always a best one, even if nothing answers the question. It is a POST request to\nkeep the question out of the logs of proxies.",
+        "summary": "Find records in one workspace by meaning",
         "parameters": [
           {
             "name": "workspace_id",
@@ -2078,11 +2179,12 @@
     "schemas": {
       "AccessToken": {
         "type": "object",
-        "description": "Lets an AI app use one workspace",
+        "description": "Lets an AI app use workspaces",
         "required": [
           "id",
           "name",
           "workspace_name",
+          "other_workspace_names",
           "read_only",
           "created_at"
         ],
@@ -2105,6 +2207,12 @@
           "name": {
             "type": "string"
           },
+          "other_workspace_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "read_only": {
             "type": "boolean",
             "description": "Whether it can only search"
@@ -2117,7 +2225,8 @@
             "description": "The website of an app that asked for access by itself"
           },
           "workspace_name": {
-            "type": "string"
+            "type": "string",
+            "description": "Where it saves, unless it names another one"
           }
         }
       },
@@ -2175,6 +2284,18 @@
           "secret": {
             "type": "string",
             "description": "For the app. It cannot be read again"
+          }
+        }
+      },
+      "Destination": {
+        "type": "object",
+        "required": [
+          "workspace_id"
+        ],
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -2358,6 +2479,14 @@
             "description": "To tell it apart from others, such as the app that uses it",
             "maxLength": 64
           },
+          "other_workspace_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Other workspaces that it can use as well"
+          },
           "read_only": {
             "type": "boolean",
             "description": "Whether it can only search"
@@ -2521,6 +2650,14 @@
           "read_only"
         ],
         "properties": {
+          "other_workspace_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Other workspaces that it can use as well"
+          },
           "read_only": {
             "type": "boolean",
             "description": "Whether the app can only search"
@@ -2628,6 +2765,7 @@
         "description": "A note, or an item if it has stock",
         "required": [
           "id",
+          "workspace_id",
           "text",
           "stock",
           "photo_ids",
@@ -2670,6 +2808,10 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

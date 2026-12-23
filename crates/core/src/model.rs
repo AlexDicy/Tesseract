@@ -76,6 +76,7 @@ pub struct Member {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     pub id: RecordId,
+    pub workspace: WorkspaceId,
     pub text: String,
     /// Extra words that help to find the record, such as what a tool is used for.
     pub context: Option<String>,

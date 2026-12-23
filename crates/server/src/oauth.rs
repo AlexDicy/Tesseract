@@ -7,7 +7,7 @@ use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tesseract_core::{AppTokens, Error, Tesseract, Token, User, WorkspaceAccess};
+use tesseract_core::{AppAccess, AppTokens, Error, Tesseract, Token, User};
 use url::Url;
 use utoipa::{IntoParams, ToSchema};
 
@@ -88,7 +88,7 @@ pub struct OAuth {
 /// What a person agreed to, until the app exchanges its code for tokens.
 struct Grant {
     user: User,
-    access: WorkspaceAccess,
+    access: AppAccess,
     read_only: bool,
     client: Client,
     redirect_uri: String,
@@ -154,7 +154,7 @@ impl OAuth {
         request: AuthorizationRequest,
         client: Client,
         user: User,
-        access: WorkspaceAccess,
+        access: AppAccess,
         read_only: bool,
     ) -> Url {
         let AuthorizationRequest { redirect_uri, code_challenge, state, .. } = request;

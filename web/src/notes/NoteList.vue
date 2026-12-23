@@ -5,20 +5,31 @@ import type { Note } from "@/api/types"
 import { formatDay } from "@/components/dates"
 import { photoAddress } from "@/photos/upload"
 import StockLines from "@/places/StockLines.vue"
-import { useWorkspace } from "@/workspaces/current-workspace"
+import { useWorkspaces } from "@/workspaces/queries"
 
-defineProps<{ notes: Note[] }>()
+import { addressOf } from "./address"
 
-const workspace = useWorkspace()
+const { showWorkspace } = defineProps<{ notes: Note[]; showWorkspace?: boolean }>()
+
+const { data: workspaces } = useWorkspaces()
+
+/** Items say where they are instead of when they were saved. */
+const detailsOf = (note: Note) =>
+  [
+    showWorkspace && workspaces.value?.find(({ id }) => id === note.workspace_id)?.name,
+    note.stock.length === 0 && formatDay(note.created_at),
+  ]
+    .filter(Boolean)
+    .join(" · ")
 </script>
 
 <template>
   <ul class="-mx-4 divide-y divide-line">
-    <li v-for="note in notes" :key="note.id">
-      <RouterLink :to="`/notes/${note.id}`" class="flex gap-4 px-4 py-4 hover:bg-raised">
+    <li v-for="note in notes" :key="addressOf(note)">
+      <RouterLink :to="addressOf(note)" class="flex gap-4 px-4 py-4 hover:bg-raised">
         <img
           v-if="note.photo_ids[0]"
-          :src="photoAddress(workspace.id, note.photo_ids[0], 'small')"
+          :src="photoAddress(note.workspace_id, note.photo_ids[0], 'small')"
           alt=""
           loading="lazy"
           class="size-18 shrink-0 rounded-lg bg-raised object-cover"
@@ -28,19 +39,13 @@ const workspace = useWorkspace()
           <StockLines
             v-if="note.stock.length > 0"
             :stock="note.stock"
-            :workspace-id="workspace.id"
+            :workspace-id="note.workspace_id"
             class="mt-1 text-sm"
           />
           <p v-if="note.context" class="mt-1 line-clamp-1 text-sm text-muted">
             {{ note.context }}
           </p>
-          <time
-            v-if="note.stock.length === 0"
-            :datetime="note.created_at"
-            class="mt-1 block text-sm text-muted"
-          >
-            {{ formatDay(note.created_at) }}
-          </time>
+          <p v-if="detailsOf(note)" class="mt-1 text-sm text-muted">{{ detailsOf(note) }}</p>
         </div>
       </RouterLink>
     </li>

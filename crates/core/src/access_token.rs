@@ -1,10 +1,10 @@
-//! Lets AI apps use one workspace of a user.
+//! Lets AI apps use some of a user's workspaces.
 
 use time::{Duration, OffsetDateTime};
 
 use crate::service::{now, valid_name};
 use crate::{
-    AccessTokenId, ConnectedApp, Error, Result, Role, Tesseract, Token, User, Workspace,
+    AccessTokenId, AppAccess, ConnectedApp, Error, Result, Role, Tesseract, Token, User, Workspace,
     WorkspaceAccess,
 };
 
@@ -16,7 +16,9 @@ pub struct AccessToken {
     pub id: AccessTokenId,
     /// Chosen by the user, such as the app that uses it.
     pub name: String,
+    /// Where the app saves, unless it names another one.
     pub workspace: Workspace,
+    pub other_workspaces: Vec<Workspace>,
     pub read_only: bool,
     pub created_at: OffsetDateTime,
     pub last_used_at: Option<OffsetDateTime>,
@@ -30,7 +32,7 @@ impl Tesseract {
     pub async fn create_access_token(
         &self,
         user: &User,
-        access: &WorkspaceAccess,
+        access: &AppAccess,
         id: AccessTokenId,
         name: &str,
         read_only: bool,
@@ -39,7 +41,8 @@ impl Tesseract {
         let access_token = AccessToken {
             id,
             name: valid_name(name)?,
-            workspace: access.workspace().clone(),
+            workspace: access.main().workspace().clone(),
+            other_workspaces: access.others(),
             read_only,
             created_at: now(),
             last_used_at: None,
@@ -62,10 +65,10 @@ impl Tesseract {
         deleted.then_some(()).ok_or(Error::NotFound("access token"))
     }
 
-    /// Allows what the user may do in the workspace, but never to manage it.
-    pub async fn open_with_token(&self, token: &Token) -> Result<WorkspaceAccess> {
+    /// Allows what the user may do in the workspaces, but never to manage them.
+    pub async fn open_with_token(&self, token: &Token) -> Result<AppAccess> {
         let found = self.storage.access_token(&token.hash()).await?;
-        let (access_token, role) = found.ok_or(Error::NotFound("access token"))?;
+        let (user, access_token) = found.ok_or(Error::NotFound("access token"))?;
         let now = now();
         let app = access_token.app.as_ref();
         if app.is_some_and(|app| app.expires_at <= now) {
@@ -79,6 +82,12 @@ impl Tesseract {
             self.storage.set_access_token_used(access_token.id, now).await?;
         }
         let limit = if access_token.read_only { Role::Reader } else { Role::Editor };
-        Ok(WorkspaceAccess::new(access_token.workspace, role.min(limit)))
+        let memberships = self.storage.memberships(user).await?;
+        let open = |workspace: &Workspace| {
+            let found = memberships.iter().find(|found| found.workspace.id == workspace.id)?;
+            Some(WorkspaceAccess::new(found.workspace.clone(), found.role).limited_to(limit))
+        };
+        let main = open(&access_token.workspace).ok_or(Error::NotFound("access token"))?;
+        Ok(AppAccess::new(main, access_token.other_workspaces.iter().filter_map(open).collect()))
     }
 }

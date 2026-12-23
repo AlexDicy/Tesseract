@@ -65,7 +65,8 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 | `invitations` | Links for new users, and for users who lost their passkeys |
 | `sign_ins` | A user's passkeys and linked accounts |
 | `sessions` | The browsers that are signed in |
-| `access_tokens` | The AI apps that may use a workspace |
+| `access_tokens` | The AI apps that may use a workspace, and save there |
+| `access_token_workspaces` | The other workspaces that such an app may use |
 | `workspaces` | Separate collections, each with its own records, places and photos |
 | `memberships` | Who can use which workspace, as owner, editor or reader |
 | `records` | Every note and item: the text or name, its context and dates |
@@ -82,7 +83,9 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 
 ## Users and workspaces
 
-Every user starts with a private workspace. They can create more and invite others, for example to share the tools of a household while keeping their own notes private.
+Every user starts with a private workspace. They can create more and invite others, for example to share the tools of a household while keeping their own notes private. A search covers all of a user's workspaces, ranked together, so nobody has to remember where they saved something. New records go to the workspace that is open.
+
+**A record can move** to another workspace if the user can change both. Its photos move along. An item stays in the places with the same names, and places that the other workspace does not have are added, without their coordinates.
 
 Every record, place, photo and vector belongs to exactly one workspace. Core functions only accept a workspace that has already been checked against the user's memberships, so code that forgets the check does not compile. Tests try to read another workspace's data through every endpoint and MCP tool, on both databases.
 
@@ -135,7 +138,7 @@ The confirmation matters because a model can misread a photo, and a wrong count 
 ## Searching
 
 1. Calculate the vector of the question.
-2. Score every record in the workspace by closeness in meaning.
+2. Score every record in all of your workspaces by closeness in meaning, or in only one if you choose it.
 3. Add a small bonus for matching words, ignoring case, accents and filler words. Rare words, such as a brand or serial number, count more.
 4. Add a larger bonus to items if the names of their places match. The vectors leave places out, so renaming or moving a place takes effect at once. In our tests this found the right item for 10 of 11 questions about a place, and changed nothing for the others.
 5. Return the best results with their place, count and photo.
@@ -171,7 +174,7 @@ Chrome's [built-in Gemini Nano](https://developer.chrome.com/docs/ai/prompt-api)
 
 **Two databases, one behaviour.** Both databases run the same queries and pass the same tests. Only the connection, a few types and the distance function differ. Splitting text into words and ranking happen in the core, so both give the same order. An export and import command will move a collection from one to the other.
 
-**Speed.** Both databases compare the question with every vector of the workspace. This took sqlite-vec 16 ms for 10,000 records and 160 ms for 100,000, using vectors a third larger than ours on a 4-core cloud machine.
+**Speed.** Both databases compare the question with every vector of the workspaces that are searched. This took sqlite-vec 16 ms for 10,000 records and 160 ms for 100,000, using vectors a third larger than ours on a 4-core cloud machine.
 
 **Young parts.** sqlite-vec is at 0.1.9, and the library that connects Rust to ONNX Runtime (`ort`) is still a release candidate. We pin both versions. Vectors can always be recalculated from the text, so neither holds the only copy of anything.
 
@@ -253,7 +256,7 @@ Data retention differs by model. Claude Opus 5.6 is on Anthropic's list of [mode
 
 The MCP server offers a small set of tools: `search`, `save_note`, `save_item`, `update_stock` and `list_places`. An app names a place by its path, such as house, room and shelf, and what does not exist yet is added. It can change how many of an item are where, but not the texts. Deleting and photos stay on the web page.
 
-An app gets access to one workspace of one user. It never may do more than its user, and can be limited to searching. The settings page lists the apps, shows when each was last used, and removes them.
+An app acts for one user. The person chooses which workspaces it may use, and all of theirs are chosen at first. A workspace that they join later is not added by itself. An app searches all it may use, and saves in one that the person picked unless they tell it another. Every result says which workspace it is from. An app never may do more than its user, and can be limited to searching. The settings page lists the apps, shows when each was last used, and removes them.
 
 **Apps ask for access with OAuth.** claude.ai and the phone app [need it](https://claude.com/docs/connectors/building/authentication) for most accounts. Here Tesseract itself grants the access, which is separate from signing in with a provider.
 

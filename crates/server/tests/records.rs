@@ -49,6 +49,25 @@ async fn a_note_can_be_saved_found_changed_and_deleted() {
 }
 
 #[tokio::test]
+async fn a_note_is_found_from_every_workspace_and_can_move() {
+    let database = TestDatabase::sqlite();
+    let (mut browser, personal) = signed_in(&database).await;
+    let family = json!({ "id": RecordId::generate().to_string(), "name": "Family" });
+    let family = browser.post("/api/workspaces", family).await.ok();
+    let saved = browser.post(&format!("{personal}/records"), note("Alarm code")).await.ok();
+
+    let id = saved["id"].as_str().unwrap();
+    let to_family = json!({ "workspace_id": family["id"] });
+    let moved = browser.post(&format!("{personal}/records/{id}/move"), to_family).await.ok();
+    assert_eq!(moved["workspace_id"], family["id"]);
+    let question = json!({ "question": "alarm" });
+    let found = browser.post("/api/search", question.clone()).await.ok();
+    assert_eq!(found["records"], json!([moved]));
+    let found = browser.post(&format!("{personal}/search"), question).await.ok();
+    assert_eq!(found["records"], json!([]));
+}
+
+#[tokio::test]
 async fn pages_follow_each_other() {
     let database = TestDatabase::sqlite();
     let (mut browser, workspace) = signed_in(&database).await;

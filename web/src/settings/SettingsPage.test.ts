@@ -58,12 +58,20 @@ test("removes a passkey, but never the last one", async () => {
   expect(section.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument()
 })
 
-test("connects an AI app to a workspace, and removes it", async () => {
+test("connects an AI app to the chosen workspaces, and removes it", async () => {
   server.use(
     http.get("/api/workspaces", () => HttpResponse.json([PERSONAL, FAMILY])),
-    http.post("/api/workspaces/w2/access-tokens", async ({ request }) => {
+    http.post("/api/workspaces/w1/access-tokens", async ({ request }) => {
       const token = (await request.json()) as NewAccessToken
-      accessTokens = [{ ...token, workspace_name: "Family", created_at: TIME }]
+      expect(token.other_workspace_ids).toEqual(["w2"])
+      accessTokens = [
+        {
+          ...token,
+          workspace_name: "Personal",
+          other_workspace_names: ["Family"],
+          created_at: TIME,
+        },
+      ]
       return HttpResponse.json({ secret: "abc123" }, { status: 201 })
     }),
     http.delete("/api/access-tokens/:id", ({ params }) => {
@@ -75,12 +83,11 @@ test("connects an AI app to a workspace, and removes it", async () => {
   const section = within(await screen.findByRole("region", { name: "AI apps" }))
 
   await user.click(section.getByText("Use an access token instead"))
-  await user.selectOptions(section.getByLabelText("Workspace"), "Family")
   await user.click(section.getByLabelText("Can only search, not save"))
   await user.click(section.getByRole("button", { name: "Connect" }))
   expect(await section.findByText(/^claude mcp add .*\/mcp .*Bearer abc123"$/)).toBeVisible()
   expect(await section.findByRole("listitem")).toHaveTextContent(
-    "Claude CodeFamily, can search, not used yet",
+    "Claude CodePersonal and Family, can search, not used yet",
   )
 
   await user.click(section.getByRole("button", { name: "Done" }))

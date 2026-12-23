@@ -86,7 +86,8 @@ async fn items_are_saved_and_moved_by_the_names_of_places() {
     assert_eq!(saved["stock"], shelf);
     let places = app.call("list_places", json!({})).await.unwrap();
     let expected = json!([["House"], ["House", "Cellar"], ["House", "Cellar", "Shelf"]]);
-    assert_eq!(places["places"], expected);
+    let expected = json!([{ "workspace": "Personal", "places": expected }]);
+    assert_eq!(places["workspaces"], expected);
 
     let split = json!([{ "count": 2, "place": ["house", "cellar"] }, { "count": 1, "place": [] }]);
     let update = json!({ "item_id": saved["id"], "stock": split });
@@ -99,6 +100,53 @@ async fn items_are_saved_and_moved_by_the_names_of_places() {
     let note = app.call("save_note", json!({ "text": "Bins go out" })).await.unwrap();
     let update = json!({ "item_id": note["id"], "stock": shelf });
     assert!(app.call("update_stock", update).await.is_err());
+}
+
+#[tokio::test]
+async fn an_app_saves_in_the_main_workspace_unless_it_names_another() {
+    let database = TestDatabase::sqlite();
+    let tesseract = database.open("model").await;
+    let user = tesseract.create_user("Ada").await.unwrap();
+    let (mut browser, personal) = signed_in(&tesseract, &user).await;
+    let mut others = Vec::new();
+    for name in ["Family", "personal"] {
+        let new = json!({ "id": AccessTokenId::generate().to_string(), "name": name });
+        others.push(browser.post("/api/workspaces", new).await.ok()["id"].clone());
+    }
+    let new = json!({
+        "id": AccessTokenId::generate().to_string(),
+        "name": "Claude",
+        "read_only": false,
+        "other_workspace_ids": others,
+    });
+    let created = browser.post(&format!("{personal}/access-tokens"), new).await.ok();
+    let mut app = browser.ai_app(created["secret"].as_str().unwrap());
+
+    let saved = app.call("save_note", json!({ "text": "Alarm code" })).await.unwrap();
+    let main = format!("Personal ({})", personal.rsplit('/').next().unwrap());
+    assert_eq!(saved["workspace"], main);
+    let shelf = json!([{ "count": 1, "place": ["House"] }]);
+    let item = json!({ "name": "Alarm", "stock": shelf, "workspace": "family" });
+    let item = app.call("save_item", item).await.unwrap();
+    assert_eq!(item["workspace"], "Family");
+    let change = json!({ "item_id": item["id"], "stock": [{ "count": 2, "place": ["House"] }] });
+    assert_eq!(app.call("update_stock", change).await.unwrap()["workspace"], "Family");
+
+    let question = json!({ "question": "alarm" });
+    let found = app.call("search", question).await.unwrap();
+    assert_eq!(found["notes"].as_array().unwrap().len(), 2);
+    let question = json!({ "question": "alarm", "workspace": "Family" });
+    let found = app.call("search", question).await.unwrap();
+    assert_eq!(texts(&found["notes"]), ["Alarm"]);
+
+    let unclear = json!({ "text": "Bins", "workspace": "Personal" });
+    assert!(app.call("save_note", unclear).await.unwrap_err().contains(&main));
+
+    // Someone moved it, but the app may still be asked to save the same again.
+    let note = format!("{personal}/records/{}/move", saved["id"].as_str().unwrap());
+    browser.post(&note, json!({ "workspace_id": others[0] })).await.ok();
+    let again = app.call("save_note", json!({ "text": "Alarm code" })).await.unwrap();
+    assert_eq!(again["workspace"], main);
 }
 
 #[tokio::test]

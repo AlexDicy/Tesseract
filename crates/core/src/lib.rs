@@ -18,7 +18,7 @@ mod storage;
 mod token;
 mod words;
 
-pub use access::WorkspaceAccess;
+pub use access::{AppAccess, WorkspaceAccess};
 pub use access_token::AccessToken;
 pub use connected_app::{AppTokens, ConnectedApp};
 pub use embedder::Embedder;

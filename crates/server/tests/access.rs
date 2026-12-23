@@ -4,6 +4,7 @@ mod common;
 
 use axum::http::{Method, StatusCode};
 use common::Browser;
+use common::oauth_app::OAuthApp;
 use serde_json::{Value, json};
 use tesseract_core::{Draft, PhotoId, RecordId};
 use tesseract_testing::{TestDatabase, test_on_each_database};
@@ -68,11 +69,13 @@ async fn other_workspaces_do_not_exist(database: &TestDatabase) {
     let browser = Browser::new(&tesseract, None);
     let mut ada = browser.signed_in_as(&tesseract, &ada).await;
     let mut ben = browser.signed_in_as(&tesseract, &ben).await;
+    let bens_workspace = ben.get("/api/workspaces").await.ok()[0]["id"].clone();
     let body = json!({
         "id": RecordId::generate().to_string(),
         "text": "No party",
         "question": "party",
         "role": "owner",
+        "workspace_id": bens_workspace,
     });
     let mut endpoints = endpoints();
     endpoints.retain(|endpoint| endpoint.path.contains("{workspace_id}"));
@@ -88,6 +91,30 @@ async fn other_workspaces_do_not_exist(database: &TestDatabase) {
         assert_eq!(answer.status, StatusCode::NOT_FOUND, "{method} {path}");
         assert_eq!(answer.body["message"], "workspace not found", "{method} {path}");
     }
+
+    // Nor can they be named next to one's own.
+    let own = format!("/api/workspaces/{}", bens_workspace.as_str().unwrap());
+    let note = json!({ "id": RecordId::generate().to_string(), "text": "No party" });
+    let note = ben.post(&format!("{own}/records"), note).await.ok();
+    let move_note = format!("{own}/records/{}/move", note["id"].as_str().unwrap());
+    let token = json!({
+        "id": RecordId::generate().to_string(),
+        "name": "Claude",
+        "read_only": true,
+        "other_workspace_ids": [workspace.id.to_string()],
+    });
+    let app = OAuthApp::start().await;
+    let authorization = format!("{own}/authorizations?{}", app.request("https://app.example/back"));
+    for (path, body) in [
+        (move_note, json!({ "workspace_id": workspace.id.to_string() })),
+        (format!("{own}/access-tokens"), token.clone()),
+        (authorization, token),
+    ] {
+        let answer = ben.post(&path, body).await;
+        assert_eq!(answer.body["message"], "workspace not found", "{path}");
+    }
+    let found = ben.post("/api/search", json!({ "question": "party" })).await.ok();
+    assert_eq!(found["records"], json!([note]));
 
     let path = format!("/api/workspaces/{}/records", workspace.id);
     let records: Value = ada.get(&path).await.ok();

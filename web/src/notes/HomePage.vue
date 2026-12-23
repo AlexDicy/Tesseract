@@ -6,6 +6,7 @@ import AppIcon from "@/components/AppIcon.vue"
 import IconButton from "@/components/IconButton.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
 import { canEdit, useWorkspace } from "@/workspaces/current-workspace"
+import { useWorkspaces } from "@/workspaces/queries"
 import WorkspaceSwitcher from "@/workspaces/WorkspaceSwitcher.vue"
 
 import { useDraft } from "./drafts"
@@ -13,16 +14,19 @@ import NoteList from "./NoteList.vue"
 import { useNoteSearch } from "./queries"
 import RecentNotes from "./RecentNotes.vue"
 import SearchBox from "./SearchBox.vue"
+import SearchScope from "./SearchScope.vue"
 
 const TYPING_PAUSE = 300
 
 const workspace = useWorkspace()
+const { data: workspaces } = useWorkspaces()
 const typed = ref("")
 const question = refDebounced(
   computed(() => typed.value.trim()),
   TYPING_PAUSE,
 )
-const search = useNoteSearch(workspace.value.id, question)
+const scope = ref("")
+const search = useNoteSearch(scope, question)
 const noteDraft = useDraft(workspace.value.id, "new")
 const itemDraft = useDraft(workspace.value.id, "new-item")
 const newLinks = computed(() => [
@@ -43,11 +47,15 @@ const newLinks = computed(() => [
     <main class="flex grow flex-col">
       <SearchBox v-model="typed" />
 
-      <section v-if="question" aria-label="Closest matches" class="mt-6 grow">
-        <p class="text-sm text-muted">Closest matches</p>
+      <section v-if="question" aria-label="Closest matches" class="mt-3 grow">
+        <div class="flex min-h-11 items-center justify-between gap-3 text-sm text-muted">
+          <p>Closest matches</p>
+          <SearchScope v-model="scope" />
+        </div>
         <NoteList
           v-if="search.data.value"
           :notes="search.data.value"
+          :show-workspace="workspaces && workspaces.length > 1"
           :class="{ 'opacity-50': search.isPlaceholderData.value }"
         />
         <QueryStatus v-else :query="search" />

@@ -1,41 +1,50 @@
 <script setup lang="ts">
+import { computed } from "vue"
+
 import AppPage from "@/components/AppPage.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
 import PhotoTile from "@/photos/PhotoTile.vue"
 import StockLines from "@/places/StockLines.vue"
-import { canEdit, useWorkspace } from "@/workspaces/current-workspace"
+import { canEdit } from "@/workspaces/current-workspace"
+import { useWorkspaces } from "@/workspaces/queries"
 
 import NoteEditor from "./NoteEditor.vue"
+import NoteMenu from "./NoteMenu.vue"
 import { useNote } from "./queries"
 
-const { noteId } = defineProps<{ noteId: string }>()
+const { workspaceId, noteId } = defineProps<{ workspaceId: string; noteId: string }>()
 
-const workspace = useWorkspace()
-const query = useNote(workspace.value.id, noteId)
+const { data: workspaces } = useWorkspaces()
+const workspace = computed(() => workspaces.value?.find(({ id }) => id === workspaceId))
+const isEditable = computed(() => workspace.value && canEdit(workspace.value))
+const query = useNote(workspaceId, noteId)
 </script>
 
 <template>
-  <AppPage :title="query.data.value?.stock.length ? 'Item' : 'Note'">
+  <AppPage
+    :title="query.data.value?.stock.length ? 'Item' : 'Note'"
+    :details="workspaces && workspaces.length > 1 ? workspace?.name : undefined"
+  >
+    <template v-if="query.data.value && isEditable" #actions>
+      <NoteMenu :note="query.data.value" />
+    </template>
+
     <QueryStatus v-if="!query.data.value" :query />
-    <NoteEditor
-      v-else-if="canEdit(workspace)"
-      :note="query.data.value"
-      :workspace-id="workspace.id"
-    />
+    <NoteEditor v-else-if="isEditable" :note="query.data.value" :workspace-id="workspaceId" />
     <template v-else>
       <ul class="mb-4 flex flex-wrap gap-2 empty:hidden">
         <PhotoTile
           v-for="id in query.data.value.photo_ids"
           :id
           :key="id"
-          :workspace-id="workspace.id"
+          :workspace-id="workspaceId"
         />
       </ul>
       <p class="text-lg wrap-anywhere whitespace-pre-line">{{ query.data.value.text }}</p>
       <StockLines
         v-if="query.data.value.stock.length > 0"
         :stock="query.data.value.stock"
-        :workspace-id="workspace.id"
+        :workspace-id="workspaceId"
         class="mt-3"
       />
       <p class="mt-3 wrap-anywhere whitespace-pre-line text-muted">

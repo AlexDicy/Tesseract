@@ -1,16 +1,20 @@
 //! The core and the database together.
 
+use std::slice;
+
 use sha2::{Digest, Sha256};
 use tesseract_core::{
-    AccessTokenId, AppTokens, Checksum, Draft, Embedding, Error, Location, PhotoId, PhotoSize,
-    Place, PlaceId, Places, Record, RecordId, Role, SignInMethod, Stock, Tesseract, Token,
-    TokenHash, User, WorkspaceAccess,
+    AccessTokenId, AppAccess, AppTokens, Checksum, Draft, Embedding, Error, Location, PhotoId,
+    PhotoSize, Place, PlaceId, Places, Record, RecordId, Role, SignInMethod, Stock, Tesseract,
+    Token, TokenHash, User, WorkspaceAccess, WorkspaceId,
 };
 use tesseract_testing::{PHOTO, TestDatabase, test_on_each_database};
 use time::{Duration, OffsetDateTime};
 
 test_on_each_database!(
     workspaces_are_separate,
+    a_search_ranks_several_workspaces_together,
+    a_record_moves_with_its_photos_and_places,
     roles_limit_what_a_member_can_do,
     words_follow_every_change,
     a_repeated_save_changes_nothing,
@@ -25,7 +29,7 @@ test_on_each_database!(
     unused_photos_are_deleted,
     an_invitation_works_once_until_it_expires,
     sessions_end_with_their_way_to_sign_in,
-    an_access_token_opens_one_workspace,
+    an_access_token_opens_the_chosen_workspaces,
     an_app_can_repeat_a_refresh_until_it_has_the_answer,
     an_app_that_stops_refreshing_loses_access,
 );
@@ -42,7 +46,7 @@ fn note(text: &str) -> Draft {
 }
 
 async fn best(tesseract: &Tesseract, access: &WorkspaceAccess, question: &str) -> Record {
-    let mut hits = tesseract.search(access, question, 1).await.unwrap();
+    let mut hits = tesseract.search(slice::from_ref(access), question, 1).await.unwrap();
     hits.pop().expect("a record").record
 }
 
@@ -55,7 +59,7 @@ async fn workspaces_are_separate(database: &TestDatabase) {
     let opened = tesseract.open_workspace(&ben_user, ada.workspace().id).await;
     assert!(matches!(opened, Err(Error::NotFound(_))));
 
-    assert!(tesseract.search(&ben, "party", 10).await.unwrap().is_empty());
+    assert!(tesseract.search(slice::from_ref(&ben), "party", 10).await.unwrap().is_empty());
     assert!(tesseract.recent(&ben, None, None, 10).await.unwrap().is_empty());
     let read = tesseract.record(&ben, secret.id).await;
     assert!(matches!(read, Err(Error::NotFound(_))));
@@ -65,6 +69,69 @@ async fn workspaces_are_separate(database: &TestDatabase) {
     assert!(matches!(deleted, Err(Error::NotFound(_))));
 
     assert_eq!(tesseract.record(&ada, secret.id).await.unwrap(), secret);
+}
+
+async fn add_workspace(tesseract: &Tesseract, user: &User, name: &str) -> WorkspaceAccess {
+    let id = WorkspaceId::generate();
+    tesseract.create_workspace(user, id, name).await.unwrap();
+    tesseract.open_workspace(user, id).await.unwrap()
+}
+
+async fn a_search_ranks_several_workspaces_together(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (user, personal) = user_with_workspace(&tesseract, "Ada").await;
+    let family = add_workspace(&tesseract, &user, "Family").await;
+    let (_, ben) = user_with_workspace(&tesseract, "Ben").await;
+    let save = async |access, text| {
+        tesseract.save(access, RecordId::generate(), note(text)).await.unwrap()
+    };
+    let second = save(&personal, "The long ladder is in the garage").await;
+    let first = save(&family, "Ladder 4711 is behind the shed").await;
+    let third = save(&personal, "Bins go out on Monday").await;
+    save(&ben, "Ladder 4711 belongs to Ben").await;
+
+    let all = tesseract.open_workspaces(&user).await.unwrap();
+    let hits = tesseract.search(&all, "ladder 4711", 10).await.unwrap();
+    let found = Vec::from_iter(hits.into_iter().map(|hit| hit.record));
+    assert_eq!(found, [first.clone(), second, third]);
+    assert_eq!(first.workspace, family.workspace().id);
+}
+
+async fn a_record_moves_with_its_photos_and_places(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (user, personal) = user_with_workspace(&tesseract, "Ada").await;
+    let family = add_workspace(&tesseract, &user, "Family").await;
+    let shelf = tesseract.place_named(&personal, &path(&["House", "Shelf"])).await.unwrap();
+    let house = tesseract.place_named(&family, &path(&["house"])).await.unwrap();
+    let photo = upload(&tesseract, &personal).await;
+    let jam = Draft { photos: vec![photo], ..item("Jam", &[(3, Some(shelf)), (1, None)]) };
+    let jam = tesseract.save(&personal, RecordId::generate(), jam).await.unwrap();
+
+    let moved = tesseract.move_record(&personal, &family, jam.id).await.unwrap();
+    assert_eq!(tesseract.move_record(&personal, &family, jam.id).await.unwrap(), moved);
+    assert_eq!(tesseract.record(&family, jam.id).await.unwrap(), moved);
+    assert!(matches!(tesseract.record(&personal, jam.id).await, Err(Error::NotFound(_))));
+    let places = tesseract.places(&family).await.unwrap();
+    let new_shelf = moved.stock[0].place.unwrap();
+    assert_eq!(places.path(new_shelf), ["house", "Shelf"]);
+    assert_eq!(places.get(new_shelf).unwrap().parent, Some(house));
+    assert_eq!((moved.stock[0].count, moved.stock[1]), (3, Stock { count: 1, place: None }));
+    assert_eq!(best(&tesseract, &family, "jam").await, moved);
+    assert!(!tesseract.read_photo(&family, photo, PhotoSize::Small).await.unwrap().is_empty());
+    // Nothing is left behind.
+    assert!(tesseract.search(slice::from_ref(&personal), "jam", 1).await.unwrap().is_empty());
+    let hidden = tesseract.read_photo(&personal, photo, PhotoSize::Small).await;
+    assert!(matches!(hidden, Err(Error::NotFound(_))));
+    tesseract.remove_place(&personal, shelf).await.unwrap();
+
+    let (ben_user, ben) = user_with_workspace(&tesseract, "Ben").await;
+    tesseract.share_workspace(&family, &ben_user, Role::Reader).await.unwrap();
+    let as_reader = tesseract.open_workspace(&ben_user, moved.workspace).await.unwrap();
+    let his = tesseract.save(&ben, RecordId::generate(), note("Bread")).await.unwrap();
+    for (from, to, id) in [(&as_reader, &ben, jam.id), (&ben, &as_reader, his.id)] {
+        let refused = tesseract.move_record(from, to, id).await;
+        assert!(matches!(refused, Err(Error::NotAllowed)));
+    }
 }
 
 async fn roles_limit_what_a_member_can_do(database: &TestDatabase) {
@@ -148,7 +215,7 @@ async fn a_new_model_gets_new_vectors(database: &TestDatabase) {
     old.save(&access, RecordId::generate(), note("Spare fuses are in the hall")).await.unwrap();
     // No word in common, so only a vector can find the note.
     let finds = async |tesseract: &Tesseract| {
-        !tesseract.search(&access, "electricity", 1).await.unwrap().is_empty()
+        !tesseract.search(slice::from_ref(&access), "electricity", 1).await.unwrap().is_empty()
     };
 
     let new = database.open("new").await;
@@ -404,35 +471,57 @@ async fn sessions_end_with_their_way_to_sign_in(database: &TestDatabase) {
     assert_eq!(storage.sessions(&ada, session.created_at).await.unwrap(), [session]);
 }
 
-async fn an_access_token_opens_one_workspace(database: &TestDatabase) {
+fn only(access: &WorkspaceAccess) -> AppAccess {
+    AppAccess::new(access.clone(), Vec::new())
+}
+
+/// The names of the workspaces that the token opens, with what it allows in them.
+async fn opened(tesseract: &Tesseract, token: &Token) -> Vec<(String, Role)> {
+    let access = tesseract.open_with_token(token).await.unwrap();
+    access.all().iter().map(|one| (one.workspace().name.clone(), one.role())).collect()
+}
+
+async fn an_access_token_opens_the_chosen_workspaces(database: &TestDatabase) {
     let tesseract = database.open("old").await;
     let (ada_user, ada) = user_with_workspace(&tesseract, "Ada").await;
-    let (ben_user, _) = user_with_workspace(&tesseract, "Ben").await;
+    let (ben_user, ben) = user_with_workspace(&tesseract, "Ben").await;
+    let family = add_workspace(&tesseract, &ada_user, "Family").await;
     let id = AccessTokenId::generate();
-    let create = async |user, access, read_only| {
-        tesseract.create_access_token(user, access, id, "Claude", read_only).await
+    let create = async |user, access: AppAccess, read_only| {
+        tesseract.create_access_token(user, &access, id, "Claude", read_only).await
     };
 
-    let (unseen, _) = create(&ada_user, &ada, true).await.unwrap();
-    let (token, created) = create(&ada_user, &ada, false).await.unwrap();
+    let both = AppAccess::new(ada.clone(), vec![family.clone(), ada.clone()]);
+    let (unseen, _) = create(&ada_user, both, true).await.unwrap();
+    let expected = [("Personal".to_owned(), Role::Reader), ("Family".to_owned(), Role::Reader)];
+    assert_eq!(opened(&tesseract, &unseen).await, expected);
+    let (token, created) = create(&ada_user, only(&ada), false).await.unwrap();
     assert!(matches!(tesseract.open_with_token(&unseen).await, Err(Error::NotFound(_))));
     assert_eq!(tesseract.access_tokens(&ada_user).await.unwrap(), [created]);
-    let opened = tesseract.open_with_token(&token).await.unwrap();
-    assert_eq!((opened.workspace(), opened.role()), (ada.workspace(), Role::Editor));
+    assert_eq!(opened(&tesseract, &token).await, [("Personal".to_owned(), Role::Editor)]);
     assert!(tesseract.access_tokens(&ada_user).await.unwrap()[0].last_used_at.is_some());
 
-    tesseract.share_workspace(&ada, &ben_user, Role::Reader).await.unwrap();
-    let taken = create(&ben_user, &ada, false).await;
+    let taken = create(&ben_user, only(&ben), false).await;
     assert!(matches!(taken, Err(Error::AlreadyExists(_))));
     let deleted = tesseract.delete_access_token(&ben_user, id).await;
     assert!(matches!(deleted, Err(Error::NotFound(_))));
 
-    let id = AccessTokenId::generate();
-    let (token, _) =
-        tesseract.create_access_token(&ben_user, &ada, id, "Claude", false).await.unwrap();
-    assert_eq!(tesseract.open_with_token(&token).await.unwrap().role(), Role::Reader);
-    tesseract.remove_member(&ada, &ben_user).await.unwrap();
-    assert!(matches!(tesseract.open_with_token(&token).await, Err(Error::NotFound(_))));
+    tesseract.share_workspace(&family, &ben_user, Role::Reader).await.unwrap();
+    let shared = tesseract.open_workspace(&ben_user, family.workspace().id).await.unwrap();
+    let connect = async |main: &WorkspaceAccess, other: &WorkspaceAccess| {
+        let access = AppAccess::new(main.clone(), vec![other.clone()]);
+        let id = AccessTokenId::generate();
+        tesseract.create_access_token(&ben_user, &access, id, "Claude", false).await.unwrap().0
+    };
+    let searches_there = connect(&ben, &shared).await;
+    let saves_there = connect(&shared, &ben).await;
+    let own = ("Personal".to_owned(), Role::Editor);
+    let expected = [own.clone(), ("Family".to_owned(), Role::Reader)];
+    assert_eq!(opened(&tesseract, &searches_there).await, expected);
+    tesseract.remove_member(&family, &ben_user).await.unwrap();
+    assert_eq!(opened(&tesseract, &searches_there).await, [own]);
+    let ended = tesseract.open_with_token(&saves_there).await;
+    assert!(matches!(ended, Err(Error::NotFound(_))));
 }
 
 const APP: &str = "https://app.example/client.json";
@@ -452,7 +541,7 @@ async fn pass_time(database: &TestDatabase, user: &User, tokens: &AppTokens, tim
 async fn an_app_can_repeat_a_refresh_until_it_has_the_answer(database: &TestDatabase) {
     let tesseract = database.open("old").await;
     let (user, access) = user_with_workspace(&tesseract, "Ada").await;
-    let first = tesseract.connect_app(&user, &access, APP, "App", false).await.unwrap();
+    let first = tesseract.connect_app(&user, &only(&access), APP, "App", false).await.unwrap();
     tesseract.open_with_token(&first.access).await.unwrap();
     let as_other = tesseract.refresh_app("https://b.example/client.json", &first.refresh).await;
     assert!(matches!(as_other, Err(Error::NotFound(_))));
@@ -479,7 +568,7 @@ async fn an_app_can_repeat_a_refresh_until_it_has_the_answer(database: &TestData
 async fn an_app_that_stops_refreshing_loses_access(database: &TestDatabase) {
     let tesseract = database.open("old").await;
     let (user, access) = user_with_workspace(&tesseract, "Ada").await;
-    let first = tesseract.connect_app(&user, &access, APP, "App", false).await.unwrap();
+    let first = tesseract.connect_app(&user, &only(&access), APP, "App", false).await.unwrap();
     pass_time(database, &user, &first, Duration::hours(1)).await;
     assert!(matches!(tesseract.open_with_token(&first.access).await, Err(Error::NotFound(_))));
     let second = tesseract.refresh_app(APP, &first.refresh).await.unwrap();

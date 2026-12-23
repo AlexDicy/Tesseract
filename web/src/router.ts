@@ -26,7 +26,7 @@ const routes: RouteRecordRaw[] = [
       { path: "authorize", component: AuthorizePage },
       { path: "notes/new", component: NewNotePage },
       { path: "items/new", component: NewItemPage },
-      { path: "notes/:noteId", component: NotePage, props: true },
+      { path: "workspaces/:workspaceId/notes/:noteId", component: NotePage, props: true },
       { path: "places/:placeId?", component: PlacesPage, props: true },
       { path: "settings", component: SettingsPage },
       { path: "workspaces/:workspaceId", component: WorkspacePage, props: true },

@@ -13,7 +13,7 @@ use tesseract_core::{
 use uuid::Uuid;
 
 use self::items::set_stock_and_photos;
-use super::{Connection, Database, Row, SIMILARITIES, Store, is_temporary, vector_value};
+use super::{Connection, Database, Row, SIMILARITY, Store, is_temporary, vector_value};
 
 /// Databases limit the number of values in one query.
 const MAX_VALUES: usize = 1_000;
@@ -192,19 +192,48 @@ impl Storage for Store {
         Ok(result.rows_affected() > 0)
     }
 
-    async fn records(&self, workspace: WorkspaceId, ids: &[RecordId]) -> Result<Vec<Record>> {
+    async fn move_record(&self, from: WorkspaceId, record: &Record) -> Result<bool> {
+        let mut transaction = self.pool.begin().await.map_err(failure)?;
+        let result = sqlx::query(
+            "UPDATE records SET workspace_id = $1
+             WHERE id = $2 AND workspace_id = $3 AND updated_at = $4",
+        )
+        .bind(record.workspace.0)
+        .bind(record.id.0)
+        .bind(from.0)
+        .bind(record.updated_at)
+        .execute(&mut *transaction)
+        .await
+        .map_err(failure)?;
+        if result.rows_affected() == 0 {
+            return Ok(false);
+        }
+        for follow in [
+            "UPDATE record_words SET workspace_id = $1 WHERE record_id = $2",
+            "UPDATE photos SET workspace_id = $1 WHERE record_id = $2",
+        ] {
+            sqlx::query(follow)
+                .bind(record.workspace.0)
+                .bind(record.id.0)
+                .execute(&mut *transaction)
+                .await
+                .map_err(failure)?;
+        }
+        set_stock_and_photos(&mut transaction, record.workspace, record).await?;
+        transaction.commit().await.map_err(failure)?;
+        Ok(true)
+    }
+
+    async fn records(&self, workspaces: &[WorkspaceId], ids: &[RecordId]) -> Result<Vec<Record>> {
         let mut records = Vec::with_capacity(ids.len());
         for ids in ids.chunks(MAX_VALUES) {
             let mut query = QueryBuilder::<Database>::new(
-                "SELECT id, text, context, created_at, updated_at FROM records
-                 WHERE workspace_id = ",
+                "SELECT id, workspace_id, text, context, created_at, updated_at FROM records
+                 WHERE workspace_id",
             );
-            query.push_bind(workspace.0).push(" AND id IN (");
-            let mut list = query.separated(", ");
-            for id in ids {
-                list.push_bind(id.0);
-            }
-            query.push(")");
+            push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
+            query.push(" AND id");
+            push_any_of(&mut query, ids.iter().map(|id| id.0));
             let rows: Vec<RecordRow> =
                 query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
             records.extend(rows.into_iter().map(|row| row.0));
@@ -220,7 +249,7 @@ impl Storage for Store {
         limit: u32,
     ) -> Result<Vec<Record>> {
         let mut query = QueryBuilder::<Database>::new(
-            "SELECT id, text, context, created_at, updated_at FROM records WHERE workspace_id = ",
+            "SELECT id, workspace_id, text, context, created_at, updated_at FROM records WHERE workspace_id = ",
         );
         query.push_bind(workspace.0);
         if let Some(RecordPosition { created_at, id }) = after {
@@ -228,12 +257,9 @@ impl Storage for Store {
             query.push(", ").push_bind(id.0).push(")");
         }
         if let Some(places) = places {
-            query.push(" AND id IN (SELECT record_id FROM stock WHERE place_id IN (");
-            let mut list = query.separated(", ");
-            for place in places {
-                list.push_bind(place.0);
-            }
-            query.push("))");
+            query.push(" AND id IN (SELECT record_id FROM stock WHERE place_id");
+            push_any_of(&mut query, places.iter().map(|place| place.0));
+            query.push(")");
         }
         query.push(" ORDER BY created_at DESC, id DESC LIMIT ").push_bind(i64::from(limit));
         let rows: Vec<RecordRow> =
@@ -241,27 +267,28 @@ impl Storage for Store {
         self.complete(rows.into_iter().map(|row| row.0).collect()).await
     }
 
-    async fn count_records(&self, workspace: WorkspaceId) -> Result<u64> {
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM records WHERE workspace_id = $1")
-            .bind(workspace.0)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(failure)?;
+    async fn count_records(&self, workspaces: &[WorkspaceId]) -> Result<u64> {
+        let mut query =
+            QueryBuilder::<Database>::new("SELECT count(*) FROM records WHERE workspace_id");
+        push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
+        let count: i64 = query.build_query_scalar().fetch_one(&self.pool).await.map_err(failure)?;
         Ok(count.unsigned_abs())
     }
 
     async fn similarities(
         &self,
-        workspace: WorkspaceId,
+        workspaces: &[WorkspaceId],
         question: Embedding<'_>,
     ) -> Result<Vec<Similarity>> {
-        let rows: Vec<(Uuid, f64)> = sqlx::query_as(SIMILARITIES)
-            .bind(vector_value(question.vector))
-            .bind(workspace.0)
-            .bind(question.model)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(failure)?;
+        let mut query = QueryBuilder::<Database>::new("SELECT records.id, ");
+        query.push(SIMILARITY).push_bind(vector_value(question.vector)).push(
+            ") FROM records JOIN embeddings ON embeddings.record_id = records.id
+             WHERE embeddings.model = ",
+        );
+        query.push_bind(question.model).push(" AND records.workspace_id");
+        push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
+        let rows: Vec<(Uuid, f64)> =
+            query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
         Ok(rows
             .into_iter()
             .map(|(id, value)| Similarity { record: RecordId(id), value: value as f32 })
@@ -270,20 +297,17 @@ impl Storage for Store {
 
     async fn word_matches(
         &self,
-        workspace: WorkspaceId,
+        workspaces: &[WorkspaceId],
         words: &[String],
     ) -> Result<Vec<WordMatch>> {
         let mut matches = Vec::new();
         for words in words.chunks(MAX_VALUES) {
             let mut query = QueryBuilder::<Database>::new(
-                "SELECT word, record_id FROM record_words WHERE workspace_id = ",
+                "SELECT word, record_id FROM record_words WHERE workspace_id",
             );
-            query.push_bind(workspace.0).push(" AND word IN (");
-            let mut list = query.separated(", ");
-            for word in words {
-                list.push_bind(word);
-            }
-            query.push(")");
+            push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
+            query.push(" AND word");
+            push_any_of(&mut query, words);
             let rows: Vec<(String, Uuid)> =
                 query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
             matches.extend(
@@ -295,7 +319,7 @@ impl Storage for Store {
 
     async fn records_without_embedding(&self, model: &str, limit: u32) -> Result<Vec<Record>> {
         let rows: Vec<RecordRow> = sqlx::query_as(
-            "SELECT id, text, context, created_at, updated_at FROM records
+            "SELECT id, workspace_id, text, context, created_at, updated_at FROM records
              WHERE NOT EXISTS (
                  SELECT 1 FROM embeddings
                  WHERE embeddings.record_id = records.id AND embeddings.model = $1
@@ -323,6 +347,19 @@ impl Storage for Store {
             .map_err(failure)?;
         Ok(())
     }
+}
+
+/// Continues a condition after the name of a column. There must be at least one value.
+fn push_any_of<'a, T>(query: &mut QueryBuilder<Database>, values: impl IntoIterator<Item = T>)
+where
+    T: sqlx::Encode<'a, Database> + sqlx::Type<Database> + 'a,
+{
+    query.push(" IN (");
+    let mut list = query.separated(", ");
+    for value in values {
+        list.push_bind(value);
+    }
+    query.push(")");
 }
 
 pub fn failure(error: sqlx::Error) -> Error {
@@ -420,6 +457,7 @@ impl FromRow<'_, Row> for RecordRow {
     fn from_row(row: &Row) -> sqlx::Result<Self> {
         Ok(Self(Record {
             id: RecordId(row.try_get("id")?),
+            workspace: WorkspaceId(row.try_get("workspace_id")?),
             text: row.try_get("text")?,
             context: row.try_get("context")?,
             stock: Vec::new(),

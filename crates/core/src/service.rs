@@ -82,6 +82,12 @@ impl Tesseract {
             .ok_or(Error::NotFound("workspace"))
     }
 
+    /// Every workspace that the user may use, oldest first.
+    pub async fn open_workspaces(&self, user: &User) -> Result<Vec<WorkspaceAccess>> {
+        let open = |Membership { workspace, role }| WorkspaceAccess::new(workspace, role);
+        Ok(self.workspaces(user).await?.into_iter().map(open).collect())
+    }
+
     async fn membership(&self, user: &User, id: WorkspaceId) -> Result<Option<Membership>> {
         let workspaces = self.workspaces(user).await?;
         Ok(workspaces.into_iter().find(|membership| membership.workspace.id == id))
@@ -132,6 +138,7 @@ impl Tesseract {
         let now = now();
         let record = Record {
             id,
+            workspace: access.id(),
             text: draft.text,
             context: draft.context,
             stock: draft.stock,
@@ -184,8 +191,55 @@ impl Tesseract {
     }
 
     pub async fn record(&self, access: &WorkspaceAccess, id: RecordId) -> Result<Record> {
-        let mut found = self.storage.records(access.id(), &[id]).await?;
+        let mut found = self.storage.records(&[access.id()], &[id]).await?;
         found.pop().ok_or(Error::NotFound("record"))
+    }
+
+    /// Finds out which of the workspaces a record is in.
+    pub async fn locate<'a>(
+        &self,
+        accesses: &'a [WorkspaceAccess],
+        id: RecordId,
+    ) -> Result<(&'a WorkspaceAccess, Record)> {
+        let mut found = self.storage.records(&ids(accesses), &[id]).await?;
+        let record = found.pop().ok_or(Error::NotFound("record"))?;
+        let access = accesses.iter().find(|access| access.id() == record.workspace);
+        Ok((access.ok_or(Error::NotFound("record"))?, record))
+    }
+
+    /// Moves a record with its photos. An item stays in the places with the same names, which are
+    /// added to the other workspace if it does not have them.
+    ///
+    /// Can be repeated.
+    pub async fn move_record(
+        &self,
+        from: &WorkspaceAccess,
+        to: &WorkspaceAccess,
+        id: RecordId,
+    ) -> Result<Record> {
+        from.require(Role::Editor)?;
+        to.require(Role::Editor)?;
+        loop {
+            let mut record = match self.record(from, id).await {
+                Err(Error::NotFound(_)) => return self.record(to, id).await,
+                found => found?,
+            };
+            if from.id() == to.id() {
+                return Ok(record);
+            }
+            let places = self.places(from).await?;
+            for stock in &mut record.stock {
+                if let Some(place) = stock.place {
+                    let path = places.path(place).into_iter().map(str::to_owned);
+                    stock.place = Some(self.place_named(to, &Vec::from_iter(path)).await?);
+                }
+            }
+            record.workspace = to.id();
+            // Otherwise someone has just changed it.
+            if self.storage.move_record(from.id(), &record).await? {
+                return Ok(record);
+            }
+        }
     }
 
     /// Newest first, starting after the given position. With a place, only the items in it and in
@@ -208,26 +262,34 @@ impl Tesseract {
         self.storage.recent_records(access.id(), places.as_deref(), after, limit).await
     }
 
-    /// Best first. There is always a best one, even if nothing answers the question.
+    /// Best first, from all of the workspaces together. There is always a best one, even if
+    /// nothing answers the question.
     pub async fn search(
         &self,
-        access: &WorkspaceAccess,
+        accesses: &[WorkspaceAccess],
         question: &str,
         limit: usize,
     ) -> Result<Vec<SearchHit>> {
         let question = valid_text(question, "the question is empty")?;
+        if accesses.is_empty() {
+            return Ok(Vec::new());
+        }
         let vector = self.embedder.embed_question(question).await?;
-        let similarities = self.storage.similarities(access.id(), self.embedding(&vector)).await?;
+        let workspaces = ids(accesses);
+        let similarities = self.storage.similarities(&workspaces, self.embedding(&vector)).await?;
         let words = key_words(question);
-        let matches = self.storage.word_matches(access.id(), &words).await?;
-        let place_matches = self.place_matches(access, &words).await?;
-        let record_count = self.storage.count_records(access.id()).await?;
+        let matches = self.storage.word_matches(&workspaces, &words).await?;
+        let mut place_matches = Vec::new();
+        for access in accesses {
+            place_matches.extend(self.place_matches(access, &words).await?);
+        }
+        let record_count = self.storage.count_records(&workspaces).await?;
 
         let mut best = rank(&similarities, &words, &matches, &place_matches, record_count);
         best.truncate(limit);
 
         let ids: Vec<RecordId> = best.iter().map(|(id, _)| *id).collect();
-        let records = self.storage.records(access.id(), &ids).await?;
+        let records = self.storage.records(&workspaces, &ids).await?;
         let mut records: HashMap<RecordId, Record> =
             records.into_iter().map(|record| (record.id, record)).collect();
         Ok(best
@@ -298,6 +360,10 @@ impl Tesseract {
     fn embedding<'a>(&'a self, vector: &'a [f32]) -> Embedding<'a> {
         Embedding { model: self.embedder.model(), vector }
     }
+}
+
+fn ids(accesses: &[WorkspaceAccess]) -> Vec<WorkspaceId> {
+    accesses.iter().map(WorkspaceAccess::id).collect()
 }
 
 /// In microseconds, which every database can keep.

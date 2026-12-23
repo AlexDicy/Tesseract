@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query"
 
 import { api, dataOf, deleted } from "@/api/client"
+import { invalidateNotes } from "@/notes/queries"
 
 import { type Location, locate } from "./location"
 
@@ -100,7 +101,7 @@ function usePlaceMutation<Variables, Result>(
     // Items are also found by the names of their places. Waits, so that whoever uses the new place
     // finds it in the list.
     onSuccess() {
-      void queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "notes"] })
+      void invalidateNotes(queryClient, workspaceId)
       return queryClient.invalidateQueries({ queryKey: placesKey(workspaceId) })
     },
   })

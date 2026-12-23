@@ -45,7 +45,8 @@ pub struct Settings {
     /// Name of the user
     #[arg(long, short, env = "TESSERACT_USER", global = true)]
     pub user: Option<String>,
-    /// Name or id of the workspace, if the user has more than one
+    /// Name or id of the workspace. Needed to save or list if the user has more than one, and
+    /// limits a search to it
     #[arg(long, short, env = "TESSERACT_WORKSPACE", global = true)]
     pub workspace: Option<String>,
 }
@@ -83,6 +84,12 @@ pub enum Command {
         /// Extra words that help to find it. Without this, the note loses its context
         #[arg(long, short)]
         context: Option<String>,
+    },
+    /// Move a note or item to another workspace
+    Move {
+        id: RecordId,
+        /// Name or id of the other workspace
+        to: String,
     },
     /// Delete a note
     Delete { id: RecordId },

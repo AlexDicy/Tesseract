@@ -1,7 +1,7 @@
 use axum::extract::{FromRef, FromRequest, FromRequestParts, Path as AxumPath, Request};
 use axum::http::request::Parts;
 use serde::Deserialize;
-use tesseract_core::{WorkspaceAccess, WorkspaceId};
+use tesseract_core::{AppAccess, Tesseract, User, WorkspaceAccess, WorkspaceId};
 use uuid::Uuid;
 
 use crate::App;
@@ -54,4 +54,18 @@ where
         let tesseract = App::from_ref(state).tesseract;
         Ok(Self(tesseract.open_workspace(&session.user, WorkspaceId(workspace_id)).await?))
     }
+}
+
+/// Lets an app use the workspace in the path, and others that the user named in the body.
+pub async fn app_access(
+    tesseract: &Tesseract,
+    user: &User,
+    main: WorkspaceAccess,
+    others: Vec<Uuid>,
+) -> Result<AppAccess> {
+    let mut opened = Vec::with_capacity(others.len());
+    for id in others {
+        opened.push(tesseract.open_workspace(user, WorkspaceId(id)).await?);
+    }
+    Ok(AppAccess::new(main, opened))
 }

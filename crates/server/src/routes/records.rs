@@ -2,13 +2,16 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
-use tesseract_core::{PhotoId, PlaceId, RecordId, RecordPosition, Tesseract};
+use tesseract_core::{
+    PhotoId, PlaceId, RecordId, RecordPosition, Tesseract, WorkspaceAccess, WorkspaceId,
+};
 use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::extract::{InWorkspace, Json as Body, Path, Query};
 use crate::error::{ApiError, Result};
+use crate::session::SignedIn;
 
 const MAX_PAGE: u32 = 100;
 const DEFAULT_PAGE: u32 = 50;
@@ -18,6 +21,7 @@ const DEFAULT_HITS: u32 = 10;
 #[derive(Serialize, ToSchema)]
 pub struct Record {
     id: Uuid,
+    workspace_id: Uuid,
     text: String,
     /// Extra words that help to find the record
     context: Option<String>,
@@ -34,6 +38,7 @@ impl From<tesseract_core::Record> for Record {
     fn from(record: tesseract_core::Record) -> Self {
         Self {
             id: record.id.0,
+            workspace_id: record.workspace.0,
             text: record.text,
             context: record.context,
             stock: record.stock.into_iter().map(Into::into).collect(),
@@ -129,6 +134,11 @@ pub struct SearchResult {
     records: Vec<Record>,
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct Destination {
+    workspace_id: Uuid,
+}
+
 #[derive(Deserialize)]
 pub struct RecordPath {
     record_id: Uuid,
@@ -209,10 +219,44 @@ pub async fn delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Find records by meaning
+/// Move a record to another workspace
+///
+/// Its photos move along. An item stays in the places with the same names, which are added to the
+/// other workspace if it does not have them. The person must be able to change records in both.
+/// Can be repeated.
+#[utoipa::path(post, path = "/api/workspaces/{workspace_id}/records/{record_id}/move",
+    tag = "records",
+    params(("workspace_id" = Uuid, Path), ("record_id" = Uuid, Path)),
+    request_body = Destination,
+    responses((status = OK, body = Record)))]
+pub async fn move_to(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+    InWorkspace(from): InWorkspace,
+    Path(RecordPath { record_id }): Path<RecordPath>,
+    Body(Destination { workspace_id }): Body<Destination>,
+) -> Result<Json<Record>> {
+    let to = tesseract.open_workspace(&session.user, WorkspaceId(workspace_id)).await?;
+    Ok(Json(tesseract.move_record(&from, &to, RecordId(record_id)).await?.into()))
+}
+
+/// Find records in all of your workspaces by meaning
 ///
 /// There is always a best one, even if nothing answers the question. It is a POST request to
 /// keep the question out of the logs of proxies.
+#[utoipa::path(post, path = "/api/search", tag = "records",
+    request_body = Question,
+    responses((status = OK, body = SearchResult)))]
+pub async fn search_all(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+    Body(question): Body<Question>,
+) -> Result<Json<SearchResult>> {
+    let accesses = tesseract.open_workspaces(&session.user).await?;
+    find(&tesseract, &accesses, question).await
+}
+
+/// Find records in one workspace by meaning
 #[utoipa::path(post, path = "/api/workspaces/{workspace_id}/search", tag = "records",
     params(("workspace_id" = Uuid, Path)),
     request_body = Question,
@@ -220,10 +264,18 @@ pub async fn delete(
 pub async fn search(
     State(tesseract): State<Tesseract>,
     InWorkspace(access): InWorkspace,
-    Body(Question { question, limit }): Body<Question>,
+    Body(question): Body<Question>,
+) -> Result<Json<SearchResult>> {
+    find(&tesseract, &[access], question).await
+}
+
+async fn find(
+    tesseract: &Tesseract,
+    accesses: &[WorkspaceAccess],
+    Question { question, limit }: Question,
 ) -> Result<Json<SearchResult>> {
     let limit = limit.unwrap_or(DEFAULT_HITS).clamp(1, MAX_PAGE);
-    let hits = tesseract.search(&access, &question, limit as usize).await?;
+    let hits = tesseract.search(accesses, &question, limit as usize).await?;
     Ok(Json(SearchResult { records: hits.into_iter().map(|hit| hit.record.into()).collect() }))
 }
 

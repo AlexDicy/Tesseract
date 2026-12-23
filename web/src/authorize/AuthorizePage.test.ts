@@ -1,10 +1,10 @@
-import { screen, waitFor } from "@testing-library/vue"
+import { screen, waitFor, within } from "@testing-library/vue"
 import { http, HttpResponse } from "msw"
 import { expect, test } from "vitest"
 
 import type { AskingApp } from "@/api/types"
 import { openPage } from "@/testing/open-page"
-import { failure, FAMILY, PERSONAL, server } from "@/testing/server"
+import { failure, FAMILY, PERSONAL, server, SHED } from "@/testing/server"
 
 const PAGE = "/authorize?client_id=https://app.example/client.json&state=a%26b"
 
@@ -21,12 +21,12 @@ const asks = (app: Partial<AskingApp> = {}) =>
     })
   })
 
-test("lets an app use one workspace, and returns to the app", async () => {
+test("lets an app use the chosen workspaces, and returns to the app", async () => {
   let permission: unknown
   server.use(
     asks(),
-    http.get("/api/workspaces", () => HttpResponse.json([PERSONAL, FAMILY])),
-    http.post("/api/workspaces/w2/authorizations", async ({ request }) => {
+    http.get("/api/workspaces", () => HttpResponse.json([PERSONAL, FAMILY, SHED])),
+    http.post("/api/workspaces/w3/authorizations", async ({ request }) => {
       expect(new URL(request.url).searchParams.get("state")).toBe("a&b")
       permission = await request.json()
       return HttpResponse.json({ url: "#allowed" })
@@ -37,11 +37,24 @@ test("lets an app use one workspace, and returns to the app", async () => {
   expect(screen.getByText("app.example")).toBeVisible()
   expect(screen.queryByText(/This gives access to/)).not.toBeInTheDocument()
 
-  await user.selectOptions(screen.getByLabelText("Workspace"), "Family")
-  await user.click(screen.getByLabelText("Can only search, not save"))
+  const destination = screen.getByLabelText(/^Saves in/)
+  expect(destination).toHaveValue("w1")
+  // Readers cannot save there.
+  expect(within(destination).queryByText("Family")).not.toBeInTheDocument()
+
+  const [personal, family, shed] = ["Personal", "Family", "Shed"].map((name) =>
+    screen.getByRole("checkbox", { name }),
+  )
+  await user.click(personal!)
+  expect(screen.queryByLabelText(/^Saves in/)).not.toBeInTheDocument()
+  await user.click(family!)
+  await user.click(shed!)
+  expect(screen.getByRole("button", { name: "Allow" })).toBeDisabled()
+  await user.click(family!)
+  await user.click(shed!)
   await user.click(screen.getByRole("button", { name: "Allow" }))
   await waitFor(() => expect(location.hash).toBe("#allowed"))
-  expect(permission).toEqual({ read_only: true })
+  expect(permission).toEqual({ read_only: false, other_workspace_ids: ["w2"] })
 })
 
 test("warns if another website gets access, and can refuse", async () => {

@@ -68,7 +68,7 @@ docker compose up --detach
 
 ## Use it from Claude
 
-Add the address `https://<your domain>/mcp`, then sign in to Tesseract, and choose a workspace and whether Claude can only search or also save.
+Add the address `https://<your domain>/mcp`, then sign in to Tesseract, and choose which workspaces Claude can use and whether it can only search or also save. To change this later, connect it again.
 
 - **claude.ai and the phone app:** open [Connectors](https://claude.ai/customize/connectors) on claude.ai and add a custom connector. If it asks, choose "Sign in now" and "Use Claude's published identity". The phone app then has it too. Claude connects from Anthropic's servers, so your domain must be reachable from the internet over IPv4, without another sign-in in front of it.
 - **Claude Code:** run `claude mcp add --transport http --scope user tesseract https://<your domain>/mcp`, then `claude mcp login tesseract`. This also works if only your own network can reach Tesseract.

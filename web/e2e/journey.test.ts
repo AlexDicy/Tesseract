@@ -21,6 +21,7 @@ test("saves a note, finds it by its meaning, changes and deletes it", async ({ p
   await expect(results.first()).toContainText("garage")
 
   await results.first().click()
+  await page.getByRole("button", { name: "More actions" }).click()
   await page.getByRole("button", { name: "Delete" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
   await expect(results).toHaveCount(1)

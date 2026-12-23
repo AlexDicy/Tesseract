@@ -1,12 +1,13 @@
 use async_trait::async_trait;
-use sqlx::{FromRow, Row as _};
+use sqlx::{FromRow, QueryBuilder, Row as _};
 use tesseract_core::{
-    AccessToken, AccessTokenId, AccessTokenStorage, ConnectedApp, Result, Role, TokenHash, UserId,
+    AccessToken, AccessTokenId, AccessTokenStorage, ConnectedApp, Result, TokenHash, UserId,
     Workspace, WorkspaceId,
 };
 use time::OffsetDateTime;
+use uuid::Uuid;
 
-use super::{Row, Store, failure, role_from_name};
+use super::{Database, Row, Store, failure};
 
 #[async_trait]
 impl AccessTokenStorage for Store {
@@ -18,6 +19,7 @@ impl AccessTokenStorage for Store {
     ) -> Result<bool> {
         let app = token.app.as_ref();
         let previous_refresh = app.and_then(|app| app.previous_refresh);
+        let mut transaction = self.pool.begin().await.map_err(failure)?;
         let result = sqlx::query(
             "INSERT INTO access_tokens
              (id, token_hash, user_id, workspace_id, name, read_only, created_at, last_used_at,
@@ -48,61 +50,55 @@ impl AccessTokenStorage for Store {
         .bind(previous_refresh.as_ref().map(|hash| &hash.0[..]))
         .bind(app.map(|app| &app.seed[..]))
         .bind(app.map(|app| app.refreshed_at))
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await
         .map_err(failure)?;
-        Ok(result.rows_affected() > 0)
+        if result.rows_affected() == 0 {
+            return Ok(false);
+        }
+        sqlx::query("DELETE FROM access_token_workspaces WHERE access_token_id = $1")
+            .bind(token.id.0)
+            .execute(&mut *transaction)
+            .await
+            .map_err(failure)?;
+        for workspace in &token.other_workspaces {
+            sqlx::query(
+                "INSERT INTO access_token_workspaces (access_token_id, user_id, workspace_id)
+                 VALUES ($1, $2, $3)",
+            )
+            .bind(token.id.0)
+            .bind(user.0)
+            .bind(workspace.id.0)
+            .execute(&mut *transaction)
+            .await
+            .map_err(failure)?;
+        }
+        transaction.commit().await.map_err(failure)?;
+        Ok(true)
     }
 
     async fn access_tokens(&self, user: UserId) -> Result<Vec<AccessToken>> {
-        let rows: Vec<AccessTokenRow> = sqlx::query_as(
-            "SELECT access_tokens.*, workspaces.name AS workspace_name
-             FROM access_tokens JOIN workspaces ON workspaces.id = access_tokens.workspace_id
-             WHERE user_id = $1
-             ORDER BY created_at DESC, access_tokens.id DESC",
-        )
-        .bind(user.0)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(failure)?;
-        Ok(rows.into_iter().map(|row| row.0).collect())
+        let mut query = select_access_tokens();
+        query.push("user_id = ").push_bind(user.0);
+        query.push(" ORDER BY created_at DESC, access_tokens.id DESC");
+        let found = self.read_access_tokens(query).await?;
+        Ok(found.into_iter().map(|(_, token)| token).collect())
     }
 
-    async fn access_token(&self, hash: &TokenHash) -> Result<Option<(AccessToken, Role)>> {
-        let row = sqlx::query(
-            "SELECT access_tokens.*, workspaces.name AS workspace_name, memberships.role
-             FROM access_tokens
-             JOIN workspaces ON workspaces.id = access_tokens.workspace_id
-             JOIN memberships ON memberships.workspace_id = access_tokens.workspace_id
-                 AND memberships.user_id = access_tokens.user_id
-             WHERE token_hash = $1",
-        )
-        .bind(&hash.0[..])
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(failure)?;
-        let Some(row) = row else { return Ok(None) };
-        let AccessTokenRow(token) = AccessTokenRow::from_row(&row).map_err(failure)?;
-        let role: String = row.try_get("role").map_err(failure)?;
-        Ok(Some((token, role_from_name(&role)?)))
+    async fn access_token(&self, hash: &TokenHash) -> Result<Option<(UserId, AccessToken)>> {
+        let mut query = select_access_tokens();
+        query.push("token_hash = ").push_bind(&hash.0[..]);
+        Ok(self.read_access_tokens(query).await?.pop())
     }
 
     async fn access_token_by_refresh(
         &self,
         refresh: &TokenHash,
     ) -> Result<Option<(UserId, AccessToken)>> {
-        let row = sqlx::query(
-            "SELECT access_tokens.*, workspaces.name AS workspace_name
-             FROM access_tokens JOIN workspaces ON workspaces.id = access_tokens.workspace_id
-             WHERE refresh_hash = $1 OR previous_refresh_hash = $1",
-        )
-        .bind(&refresh.0[..])
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(failure)?;
-        let Some(row) = row else { return Ok(None) };
-        let AccessTokenRow(token) = AccessTokenRow::from_row(&row).map_err(failure)?;
-        Ok(Some((UserId(row.try_get("user_id").map_err(failure)?), token)))
+        let mut query = select_access_tokens();
+        query.push("refresh_hash = ").push_bind(&refresh.0[..]);
+        query.push(" OR previous_refresh_hash = ").push_bind(&refresh.0[..]);
+        Ok(self.read_access_tokens(query).await?.pop())
     }
 
     async fn refresh_access_token(
@@ -151,6 +147,48 @@ impl AccessTokenStorage for Store {
     }
 }
 
+impl Store {
+    async fn read_access_tokens(
+        &self,
+        mut query: QueryBuilder<Database>,
+    ) -> Result<Vec<(UserId, AccessToken)>> {
+        let rows = query.build().fetch_all(&self.pool).await.map_err(failure)?;
+        let mut found = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let user = UserId(row.try_get("user_id").map_err(failure)?);
+            let AccessTokenRow(mut token) = AccessTokenRow::from_row(row).map_err(failure)?;
+            token.other_workspaces = self.other_workspaces(token.id).await?;
+            found.push((user, token));
+        }
+        Ok(found)
+    }
+
+    async fn other_workspaces(&self, token: AccessTokenId) -> Result<Vec<Workspace>> {
+        let rows: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT workspaces.id, workspaces.name
+             FROM access_token_workspaces
+             JOIN workspaces ON workspaces.id = access_token_workspaces.workspace_id
+             WHERE access_token_id = $1
+             ORDER BY workspaces.id",
+        )
+        .bind(token.0)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(failure)?;
+        Ok(rows.into_iter().map(|(id, name)| Workspace { id: WorkspaceId(id), name }).collect())
+    }
+}
+
+/// Continue with a condition.
+fn select_access_tokens() -> QueryBuilder<Database> {
+    QueryBuilder::new(
+        "SELECT access_tokens.*, workspaces.name AS workspace_name
+         FROM access_tokens JOIN workspaces ON workspaces.id = access_tokens.workspace_id
+         WHERE ",
+    )
+}
+
+/// Without the other workspaces.
 struct AccessTokenRow(AccessToken);
 
 impl FromRow<'_, Row> for AccessTokenRow {
@@ -163,6 +201,7 @@ impl FromRow<'_, Row> for AccessTokenRow {
             id: AccessTokenId(row.try_get("id")?),
             name: row.try_get("name")?,
             workspace,
+            other_workspaces: Vec::new(),
             read_only: row.try_get("read_only")?,
             created_at: row.try_get("created_at")?,
             last_used_at: row.try_get("last_used_at")?,

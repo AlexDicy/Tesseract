@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/vue"
+import { screen, waitFor, within } from "@testing-library/vue"
 import { http, HttpResponse } from "msw"
 import { expect, test } from "vitest"
 
@@ -28,7 +28,7 @@ test("shows the newest notes, and older ones on request", async () => {
 test("searches while typing, and keeps the results while a note is open", async () => {
   const questions: unknown[] = []
   server.use(
-    http.post("/api/workspaces/w1/search", async ({ request }) => {
+    http.post("/api/search", async ({ request }) => {
       questions.push(await request.json())
       return HttpResponse.json({ records: [note("1", "Claw hammer")] })
     }),
@@ -43,6 +43,25 @@ test("searches while typing, and keeps the results while a note is open", async 
   expect(await screen.findByRole("searchbox")).toHaveValue("smash nuts ")
   expect(screen.getByRole("link", { name: /Claw hammer/ })).toBeVisible()
   expect(questions).toEqual([{ question: "smash nuts" }])
+})
+
+test("searches all workspaces, or only one", async () => {
+  const ours = { ...note("2", "Our ladder"), workspace_id: "w2" }
+  server.use(
+    http.get("/api/workspaces", () => HttpResponse.json([PERSONAL, FAMILY])),
+    http.post("/api/search", () => HttpResponse.json({ records: [ours, note("1", "My ladder")] })),
+    http.post("/api/workspaces/w1/search", () =>
+      HttpResponse.json({ records: [note("1", "My ladder")] }),
+    ),
+  )
+  const { user } = await openPage("/")
+
+  await user.type(await screen.findByRole("searchbox"), "ladder")
+  const result = await screen.findByRole("link", { name: /Our ladder.*Family/ })
+  expect(result).toHaveAttribute("href", "/workspaces/w2/notes/2")
+  await user.selectOptions(screen.getByLabelText("Search in"), "Personal")
+  await waitFor(() => expect(screen.queryByText("Our ladder")).not.toBeInTheDocument())
+  expect(screen.getByText("My ladder")).toBeVisible()
 })
 
 test("switches the workspace, and remembers it", async () => {

@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::slice;
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -69,7 +70,7 @@ async fn finds_the_right_record() {
     for (name, Group { minimum, questions }) in groups {
         let mut found = 0;
         for (question, expected) in &questions {
-            let hits = tesseract.search(&access, question, 1).await.unwrap();
+            let hits = tesseract.search(slice::from_ref(&access), question, 1).await.unwrap();
             if expected.split_whitespace().any(|name| hits[0].record.id == ids[name]) {
                 found += 1;
             } else {

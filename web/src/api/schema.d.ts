@@ -295,6 +295,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find records in all of your workspaces by meaning
+         * @description There is always a best one, even if nothing answers the question. It is a POST request to
+         *     keep the question out of the logs of proxies.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SearchResult"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions": {
         parameters: {
             query?: never;
@@ -1054,7 +1106,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create an access token for a workspace */
+        /**
+         * Create an access token
+         * @description The workspace in the path is where the app saves, unless it names another one.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -1104,7 +1159,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Let the app use a workspace */
+        /**
+         * Let the app use workspaces
+         * @description The one in the path is where the app saves, unless it names another one.
+         */
         post: {
             parameters: {
                 query: {
@@ -2014,7 +2072,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/search": {
+    "/api/workspaces/{workspace_id}/records/{record_id}/move": {
         parameters: {
             query?: never;
             header?: never;
@@ -2024,10 +2082,62 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Find records by meaning
-         * @description There is always a best one, even if nothing answers the question. It is a POST request to
-         *     keep the question out of the logs of proxies.
+         * Move a record to another workspace
+         * @description Its photos move along. An item stays in the places with the same names, which are added to the
+         *     other workspace if it does not have them. The person must be able to change records in both.
+         *     Can be repeated.
          */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspace_id: string;
+                    record_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Destination"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Record"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find records in one workspace by meaning */
         post: {
             parameters: {
                 query?: never;
@@ -2072,7 +2182,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description Lets an AI app use one workspace */
+        /** @description Lets an AI app use workspaces */
         AccessToken: {
             /** Format: date-time */
             created_at: string;
@@ -2081,10 +2191,12 @@ export interface components {
             /** Format: date-time */
             last_used_at?: string | null;
             name: string;
+            other_workspace_names: string[];
             /** @description Whether it can only search */
             read_only: boolean;
             /** @description The website of an app that asked for access by itself */
             website?: string | null;
+            /** @description Where it saves, unless it names another one */
             workspace_name: string;
         };
         /** @description Who adds a way to sign in */
@@ -2110,6 +2222,10 @@ export interface components {
         CreatedAccessToken: {
             /** @description For the app. It cannot be read again */
             secret: string;
+        };
+        Destination: {
+            /** Format: uuid */
+            workspace_id: string;
         };
         /** @description Text and context may have 6,000 characters together */
         Draft: {
@@ -2173,6 +2289,8 @@ export interface components {
             id: string;
             /** @description To tell it apart from others, such as the app that uses it */
             name: string;
+            /** @description Other workspaces that it can use as well */
+            other_workspace_ids?: string[];
             /** @description Whether it can only search */
             read_only: boolean;
         };
@@ -2231,6 +2349,8 @@ export interface components {
             credential: Record<string, never>;
         };
         Permission: {
+            /** @description Other workspaces that it can use as well */
+            other_workspace_ids?: string[];
             /** @description Whether the app can only search */
             read_only: boolean;
         };
@@ -2284,6 +2404,8 @@ export interface components {
             text: string;
             /** Format: date-time */
             updated_at: string;
+            /** Format: uuid */
+            workspace_id: string;
         };
         RecordPage: {
             /** @description Pass this as `after` to get the next page. Null on the last page */

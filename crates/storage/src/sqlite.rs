@@ -18,10 +18,8 @@ type Store = SqliteStorage;
 
 pub(crate) static MIGRATIONS: Migrator = sqlx::migrate!("migrations/sqlite");
 
-const SIMILARITIES: &str = "
-    SELECT records.id, 1 - vec_distance_cosine(embeddings.vector, $1)
-    FROM records JOIN embeddings ON embeddings.record_id = records.id
-    WHERE records.workspace_id = $2 AND embeddings.model = $3";
+/// Continue with the vector and a closing bracket.
+const SIMILARITY: &str = "1 - vec_distance_cosine(embeddings.vector, ";
 
 #[derive(Clone)]
 pub struct SqliteStorage {

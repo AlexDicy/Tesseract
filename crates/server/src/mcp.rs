@@ -1,5 +1,7 @@
 //! The MCP server, where Claude and other AI apps search and save notes and items.
 
+use std::collections::HashMap;
+use std::slice;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
@@ -13,7 +15,8 @@ use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, Stream
 use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use serde::{Deserialize, Serialize};
 use tesseract_core::{
-    Draft, Error, Places, Record, RecordId, Stock, Tesseract, Token, WorkspaceAccess,
+    AppAccess, Draft, Error, PlaceId, Places, Record, RecordId, Stock, Tesseract, Token, Workspace,
+    WorkspaceAccess,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -56,11 +59,11 @@ fn bearer_token(headers: &HeaderMap) -> Option<Token> {
     scheme.eq_ignore_ascii_case("bearer").then(|| Token::from(token.trim().to_owned()))
 }
 
-/// The workspace that the token of a request gives access to.
+/// The workspaces that the token of a request gives access to.
 #[derive(Clone)]
 struct Tools {
     tesseract: Tesseract,
-    access: WorkspaceAccess,
+    access: AppAccess,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -69,6 +72,8 @@ struct Question {
     question: String,
     /// 5 if left out, at most 20
     limit: Option<u32>,
+    /// Only search in this one. All of them if left out
+    workspace: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -78,6 +83,8 @@ struct NewNote {
     text: String,
     /// Extra words that help to find the note, such as what a tool is used for
     context: Option<String>,
+    /// Only if the person says where to save it. Others may see what is in a workspace
+    workspace: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -88,6 +95,8 @@ struct NewItem {
     context: Option<String>,
     /// How many there are in each place
     stock: Vec<Count>,
+    /// Only if the person says where to save it. Others may see what is in a workspace
+    workspace: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -119,6 +128,7 @@ struct Found {
 struct Note {
     #[schemars(with = "String")]
     id: Uuid,
+    workspace: String,
     text: String,
     context: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -129,13 +139,14 @@ struct Note {
 }
 
 impl Note {
-    fn new(record: Record, places: &Places) -> Self {
-        let stock = record.stock.into_iter().map(|Stock { count, place }| {
-            let path = place.map(|place| places.path(place)).unwrap_or_default();
-            Count { count, place: path.into_iter().map(str::to_owned).collect() }
+    fn new(record: Record, workspace: String, places: &Places) -> Self {
+        let stock = record.stock.into_iter().map(|Stock { count, place }| Count {
+            count,
+            place: place.map(|place| path(places, place)).unwrap_or_default(),
         });
         Self {
             id: record.id.0,
+            workspace,
             text: record.text,
             context: record.context,
             stock: stock.collect(),
@@ -146,6 +157,13 @@ impl Note {
 
 #[derive(Serialize, JsonSchema)]
 struct KnownPlaces {
+    /// The first one is where things are saved if no other is named
+    workspaces: Vec<PlacesInWorkspace>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct PlacesInWorkspace {
+    workspace: String,
     /// Each from the outermost place to the innermost
     places: Vec<Vec<String>>,
 }
@@ -161,14 +179,16 @@ impl Tools {
     ))]
     async fn search(
         &self,
-        Parameters(Question { question, limit }): Parameters<Question>,
+        Parameters(Question { question, limit, workspace }): Parameters<Question>,
     ) -> Result<Json<Found>, String> {
+        let searched = match workspace {
+            Some(name) => slice::from_ref(self.workspace(Some(&name))?),
+            None => self.access.all(),
+        };
         let limit = limit.unwrap_or(DEFAULT_HITS).clamp(1, MAX_HITS);
-        let hits = self.tesseract.search(&self.access, &question, limit as usize).await;
-        let hits = hits.map_err(explain)?;
-        let places = self.places().await?;
-        let notes = hits.into_iter().map(|hit| Note::new(hit.record, &places)).collect();
-        Ok(Json(Found { about: ABOUT_HITS, notes }))
+        let hits = self.tesseract.search(searched, &question, limit as usize).await;
+        let records = hits.map_err(explain)?.into_iter().map(|hit| hit.record).collect();
+        Ok(Json(Found { about: ABOUT_HITS, notes: self.describe(records).await? }))
     }
 
     /// Save a note that the person wants to remember, one fact at a time. Never save passwords,
@@ -181,20 +201,24 @@ impl Tools {
     ))]
     async fn save_note(
         &self,
-        Parameters(NewNote { text, context }): Parameters<NewNote>,
+        Parameters(NewNote { text, context, workspace }): Parameters<NewNote>,
     ) -> Result<Json<Note>, String> {
-        let draft = Draft { text, context, ..Draft::default() };
-        self.save(draft).await
+        let access = self.workspace(workspace.as_deref())?;
+        self.save(access, Draft { text, context, ..Draft::default() }).await
     }
 
-    /// List the places where the person keeps things, such as houses, rooms and shelves.
+    /// List the workspaces, which are separate collections that may be shared with other people,
+    /// and the places in each, such as houses, rooms and shelves.
     #[tool(annotations(title = "List places", read_only_hint = true, open_world_hint = false))]
     async fn list_places(&self) -> Result<Json<KnownPlaces>, String> {
-        let places = self.places().await?;
-        let path = |id| places.path(id).into_iter().map(str::to_owned).collect();
-        let mut paths: Vec<Vec<String>> = places.iter().map(|place| path(place.id)).collect();
-        paths.sort();
-        Ok(Json(KnownPlaces { places: paths }))
+        let mut workspaces = Vec::new();
+        for access in self.access.all() {
+            let known = self.tesseract.places(access).await.map_err(explain)?;
+            let mut places = Vec::from_iter(known.iter().map(|place| path(&known, place.id)));
+            places.sort();
+            workspaces.push(PlacesInWorkspace { workspace: self.name(access), places });
+        }
+        Ok(Json(KnownPlaces { workspaces }))
     }
 
     /// Save a thing that the person owns, with how many there are and where. Search first: if it
@@ -208,18 +232,19 @@ impl Tools {
     ))]
     async fn save_item(
         &self,
-        Parameters(NewItem { name, context, stock }): Parameters<NewItem>,
+        Parameters(NewItem { name, context, stock, workspace }): Parameters<NewItem>,
     ) -> Result<Json<Note>, String> {
         if stock.is_empty() {
             return Err("say how many there are, even if the place is unknown".to_owned());
         }
-        let stock = self.stock(stock).await.map_err(explain)?;
-        self.save(Draft { text: name, context, stock, photos: Vec::new() }).await
+        let access = self.workspace(workspace.as_deref())?;
+        let stock = self.stock(access, stock).await.map_err(explain)?;
+        self.save(access, Draft { text: name, context, stock, photos: Vec::new() }).await
     }
 
     /// Change how many of an item there are and where, such as after something was moved or used
     /// up. List the places first and use their names, because names that do not exist yet become
-    /// new places.
+    /// new places in the workspace of the item.
     #[tool(annotations(
         title = "Change where things are",
         destructive_hint = true,
@@ -231,55 +256,104 @@ impl Tools {
         Parameters(ChangedStock { item_id, stock }): Parameters<ChangedStock>,
     ) -> Result<Json<Note>, String> {
         let id = RecordId(item_id);
-        let item = self.tesseract.record(&self.access, id).await.map_err(explain)?;
+        let (access, item) = self.tesseract.locate(self.access.all(), id).await.map_err(explain)?;
         if item.stock.is_empty() || stock.is_empty() {
             return Err("only items have stock, and they always have some, even if it is 0".into());
         }
-        let stock = self.stock(stock).await.map_err(explain)?;
+        let stock = self.stock(access, stock).await.map_err(explain)?;
         let draft = Draft { text: item.text, context: item.context, stock, photos: item.photos };
-        let changed = self.tesseract.update(&self.access, id, draft).await.map_err(explain)?;
-        Ok(Json(Note::new(changed, &self.places().await?)))
+        let changed = self.tesseract.update(access, id, draft).await.map_err(explain)?;
+        self.answer(changed).await
     }
 }
 
 impl Tools {
-    async fn places(&self) -> Result<Places, String> {
-        self.tesseract.places(&self.access).await.map_err(explain)
+    /// By name, or the main one.
+    fn workspace(&self, name: Option<&str>) -> Result<&WorkspaceAccess, String> {
+        let Some(name) = name else { return Ok(self.access.main()) };
+        let mut all = self.access.all().iter();
+        all.find(|access| is_same(&self.name(access), name)).ok_or_else(|| {
+            let names = Vec::from_iter(self.access.all().iter().map(|access| self.name(access)));
+            format!("there is no workspace with this name, only: {}", names.join(", "))
+        })
     }
 
-    async fn stock(&self, counts: Vec<Count>) -> tesseract_core::Result<Vec<Stock>> {
+    /// With the id if another workspace has the same name.
+    fn name(&self, access: &WorkspaceAccess) -> String {
+        let Workspace { id, name } = access.workspace();
+        let mut all = self.access.all().iter().map(WorkspaceAccess::workspace);
+        let is_unique = all.all(|other| other.id == *id || !is_same(&other.name, name));
+        if is_unique { name.clone() } else { format!("{name} ({id})") }
+    }
+
+    async fn describe(&self, records: Vec<Record>) -> Result<Vec<Note>, String> {
+        let mut workspaces = HashMap::new();
+        for access in self.access.all() {
+            let places = self.tesseract.places(access).await.map_err(explain)?;
+            workspaces.insert(access.workspace().id, (self.name(access), places));
+        }
+        let describe = |record: Record| {
+            let (name, places) = &workspaces[&record.workspace];
+            Note::new(record, name.clone(), places)
+        };
+        Ok(records.into_iter().map(describe).collect())
+    }
+
+    async fn answer(&self, record: Record) -> Result<Json<Note>, String> {
+        Ok(Json(self.describe(vec![record]).await?.remove(0)))
+    }
+
+    async fn stock(
+        &self,
+        access: &WorkspaceAccess,
+        counts: Vec<Count>,
+    ) -> tesseract_core::Result<Vec<Stock>> {
         let mut stock = Vec::with_capacity(counts.len());
         for Count { count, place } in counts {
             let place = match place.as_slice() {
                 [] => None,
-                path => Some(self.tesseract.place_named(&self.access, path).await?),
+                path => Some(self.tesseract.place_named(access, path).await?),
             };
             stock.push(Stock { count, place });
         }
         Ok(stock)
     }
 
-    async fn save(&self, draft: Draft) -> Result<Json<Note>, String> {
-        let saved = self.save_once(draft).await.map_err(explain)?;
-        Ok(Json(Note::new(saved, &self.places().await?)))
+    async fn save(&self, access: &WorkspaceAccess, draft: Draft) -> Result<Json<Note>, String> {
+        self.answer(self.save_once(access, draft).await.map_err(explain)?).await
     }
 
     /// An app that lost the answer calls the tool again, so the same content gets the same id.
-    async fn save_once(&self, draft: Draft) -> tesseract_core::Result<Record> {
+    async fn save_once(
+        &self,
+        access: &WorkspaceAccess,
+        draft: Draft,
+    ) -> tesseract_core::Result<Record> {
         let mut content =
             format!("{}\0{}", draft.text, draft.context.as_deref().unwrap_or_default());
         for Stock { count, place } in &draft.stock {
             let place = place.map(|place| place.to_string()).unwrap_or_default();
             content += &format!("\0{count} {place}");
         }
-        let id = Uuid::new_v5(&self.access.workspace().id.0, content.as_bytes());
-        let saved = self.tesseract.save(&self.access, RecordId(id), draft.clone()).await?;
-        if saved.updated_at == saved.created_at {
-            return Ok(saved);
+        let id = Uuid::new_v5(&access.workspace().id.0, content.as_bytes());
+        match self.tesseract.save(access, RecordId(id), draft.clone()).await {
+            Ok(saved) if saved.updated_at == saved.created_at => Ok(saved),
+            // Someone has changed it since, so it no longer says the same, or has moved it to
+            // another workspace.
+            Ok(_) | Err(Error::AlreadyExists(_)) => {
+                self.tesseract.save(access, RecordId::generate(), draft).await
+            }
+            Err(error) => Err(error),
         }
-        // Someone has changed it since, so it no longer says the same.
-        self.tesseract.save(&self.access, RecordId::generate(), draft).await
     }
+}
+
+fn is_same(name: &str, other: &str) -> bool {
+    name.to_lowercase() == other.to_lowercase()
+}
+
+fn path(places: &Places, id: PlaceId) -> Vec<String> {
+    places.path(id).into_iter().map(str::to_owned).collect()
 }
 
 #[tool_handler(
@@ -287,7 +361,8 @@ impl Tools {
     instructions = "Notes that the person saved to remember, and the things they own, with how \
         many there are and in which house, room or shelf. Search them when the answer may be \
         there, also to find a tool for a job. Save something when the person asks you to remember \
-        it. Say in which house an item is, because the person may be in another one."
+        it, and tell them which workspace it is in now. Say in which house an item is, because \
+        the person may be in another one."
 )]
 impl ServerHandler for Tools {}
 

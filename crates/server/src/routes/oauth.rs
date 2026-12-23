@@ -5,8 +5,9 @@ use axum::response::{IntoResponse, Response};
 use axum::{Form, Json};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
-use super::extract::{InWorkspace, Json as Body, Query};
+use super::extract::{InWorkspace, Json as Body, Query, app_access};
 use crate::App;
 use crate::error::Result;
 use crate::oauth::{AuthorizationRequest, TOKEN, TokenError, TokenRequest};
@@ -31,6 +32,9 @@ pub struct AskingApp {
 pub struct Permission {
     /// Whether the app can only search
     read_only: bool,
+    /// Other workspaces that it can use as well
+    #[serde(default)]
+    other_workspace_ids: Vec<Uuid>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -78,7 +82,9 @@ pub async fn read(
     }))
 }
 
-/// Let the app use a workspace
+/// Let the app use workspaces
+///
+/// The one in the path is where the app saves, unless it names another one.
 #[utoipa::path(post, path = "/api/workspaces/{workspace_id}/authorizations", tag = "oauth",
     params(("workspace_id" = Uuid, Path), AuthorizationRequest),
     request_body = Permission,
@@ -88,8 +94,9 @@ pub async fn allow(
     SignedIn(session): SignedIn,
     InWorkspace(access): InWorkspace,
     Query(request): Query<AuthorizationRequest>,
-    Body(Permission { read_only }): Body<Permission>,
+    Body(Permission { read_only, other_workspace_ids }): Body<Permission>,
 ) -> Result<Json<Permitted>> {
+    let access = app_access(&app.tesseract, &session.user, access, other_workspace_ids).await?;
     let client = app.oauth.client(&request).await?;
     let url = app.oauth.allow(request, client, session.user, access, read_only);
     Ok(Json(Permitted { url: url.into() }))

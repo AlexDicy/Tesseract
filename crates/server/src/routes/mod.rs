@@ -57,6 +57,8 @@ pub fn all() -> OpenApiRouter<App> {
         .routes(routes!(oauth::tokens))
         .routes(routes!(records::list, records::save))
         .routes(routes!(records::read, records::update, records::delete))
+        .routes(routes!(records::move_to))
+        .routes(routes!(records::search_all))
         .routes(routes!(records::search))
         .routes(routes!(places::list, places::add))
         .routes(routes!(places::change, places::remove))

@@ -15,18 +15,23 @@ const address = `${location.origin}/mcp`
 const query = useAccessTokens()
 const remove = useDeleteAccessToken()
 
-function describe({ website, workspace_name, read_only, last_used_at }: AccessToken) {
+const list = new Intl.ListFormat("en")
+
+function describe(token: AccessToken) {
+  const { website, workspace_name, other_workspace_names, read_only, last_used_at } = token
+  const workspaces = list.format([workspace_name, ...other_workspace_names])
+  const savesIn = !read_only && other_workspace_names.length > 0 && `saves in ${workspace_name}`
   const access = read_only ? "can search" : "can search, save and move items"
   const use = last_used_at ? `last used ${formatDay(last_used_at)}` : "not used yet"
-  return [website, workspace_name, access, use].filter(Boolean).join(", ")
+  return [website, workspaces, access, savesIn, use].filter(Boolean).join(", ")
 }
 </script>
 
 <template>
   <PageSection title="AI apps">
     <p class="text-sm text-muted">
-      Let Claude and other AI apps use the notes and items of one workspace. What they find is sent
-      to the company that runs the app.
+      Let Claude and other AI apps use your notes and items. What they find is sent to the company
+      that runs the app.
     </p>
     <ul v-if="query.data.value">
       <ListRow

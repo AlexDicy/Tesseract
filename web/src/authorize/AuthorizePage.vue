@@ -1,23 +1,20 @@
 <script setup lang="ts">
-import { ref } from "vue"
 import { useRoute } from "vue-router"
 
 import { hasCode } from "@/api/errors"
 import AppButton from "@/components/AppButton.vue"
-import CheckboxField from "@/components/CheckboxField.vue"
 import EntrancePage from "@/components/EntrancePage.vue"
 import MutationStatus from "@/components/MutationStatus.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
-import { useWorkspace } from "@/workspaces/current-workspace"
-import WorkspaceField from "@/workspaces/WorkspaceField.vue"
+import { useAppAccess } from "@/workspaces/app-access"
+import AppAccessFields from "@/workspaces/AppAccessFields.vue"
 
 import { useAllowApp, useAskingApp } from "./queries"
 
 const { query } = useRoute()
 const { data: app, ...asking } = useAskingApp(query)
 const allow = useAllowApp(query)
-const workspaceId = ref(useWorkspace().value.id)
-const readOnly = ref(false)
+const access = useAppAccess()
 
 const refuse = (url: string) => location.assign(url)
 </script>
@@ -41,12 +38,18 @@ const refuse = (url: string) => location.assign(url)
       This gives access to another website, <strong>{{ app.redirect_host }}</strong>. Only allow it
       if you trust both.
     </p>
-    <form class="space-y-3" @submit.prevent="allow.mutate({ workspaceId, readOnly })">
-      <WorkspaceField v-model="workspaceId" />
-      <CheckboxField v-model="readOnly" label="Can only search, not save" />
+    <form class="space-y-3" @submit.prevent="allow.mutate(access)">
+      <AppAccessFields v-model="access" />
       <MutationStatus :mutation="allow" />
       <div class="grid gap-3">
-        <AppButton kind="primary" type="submit" :pending="allow.isPending.value">Allow</AppButton>
+        <AppButton
+          kind="primary"
+          type="submit"
+          :pending="allow.isPending.value"
+          :disabled="allow.isPending.value || !access.workspaceId"
+        >
+          Allow
+        </AppButton>
         <AppButton @click="refuse(app.refuse_url)">Don't allow</AppButton>
       </div>
     </form>

@@ -8,7 +8,7 @@ use url::Url;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::extract::{InWorkspace, Json as Body, Path};
+use super::extract::{InWorkspace, Json as Body, Path, app_access};
 use crate::error::Result;
 use crate::session::SignedIn;
 
@@ -21,14 +21,19 @@ pub struct NewAccessToken {
     name: String,
     /// Whether it can only search
     read_only: bool,
+    /// Other workspaces that it can use as well
+    #[serde(default)]
+    other_workspace_ids: Vec<Uuid>,
 }
 
-/// Lets an AI app use one workspace
+/// Lets an AI app use workspaces
 #[derive(Serialize, ToSchema)]
 pub struct AccessToken {
     id: Uuid,
     name: String,
+    /// Where it saves, unless it names another one
     workspace_name: String,
+    other_workspace_names: Vec<String>,
     /// Whether it can only search
     read_only: bool,
     #[serde(with = "time::serde::rfc3339")]
@@ -47,10 +52,12 @@ pub struct CreatedAccessToken {
 
 impl From<tesseract_core::AccessToken> for AccessToken {
     fn from(token: tesseract_core::AccessToken) -> Self {
+        let names = token.other_workspaces.into_iter().map(|workspace| workspace.name);
         Self {
             id: token.id.0,
             name: token.name,
             workspace_name: token.workspace.name,
+            other_workspace_names: names.collect(),
             read_only: token.read_only,
             created_at: token.created_at,
             last_used_at: token.last_used_at,
@@ -74,7 +81,9 @@ pub async fn list(
     Ok(Json(tokens.into_iter().map(Into::into).collect()))
 }
 
-/// Create an access token for a workspace
+/// Create an access token
+///
+/// The workspace in the path is where the app saves, unless it names another one.
 #[utoipa::path(post, path = "/api/workspaces/{workspace_id}/access-tokens",
     tag = "access-tokens",
     params(("workspace_id" = Uuid, Path)),
@@ -84,8 +93,9 @@ pub async fn create(
     State(tesseract): State<Tesseract>,
     SignedIn(session): SignedIn,
     InWorkspace(access): InWorkspace,
-    Body(NewAccessToken { id, name, read_only }): Body<NewAccessToken>,
+    Body(NewAccessToken { id, name, read_only, other_workspace_ids }): Body<NewAccessToken>,
 ) -> Result<(StatusCode, Json<CreatedAccessToken>)> {
+    let access = app_access(&tesseract, &session.user, access, other_workspace_ids).await?;
     let id = AccessTokenId(id);
     let (token, _) =
         tesseract.create_access_token(&session.user, &access, id, &name, read_only).await?;

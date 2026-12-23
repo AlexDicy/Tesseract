@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  type QueryClient,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -12,8 +13,19 @@ import type { Note } from "@/api/types"
 
 import { type Draft, type Fields, isSaved, useDraft } from "./drafts"
 
+const SEARCH = ["search"]
 const notesKey = (workspaceId: string) => ["workspaces", workspaceId, "notes"]
 const noteKey = (workspaceId: string, noteId: string) => [...notesKey(workspaceId), "one", noteId]
+
+/** Every search can contain notes of any workspace. */
+export const invalidateNotes = (queryClient: QueryClient, workspaceId: string, except?: string[]) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: SEARCH }),
+    queryClient.invalidateQueries({
+      queryKey: notesKey(workspaceId),
+      predicate: ({ queryKey }) => queryKey.join() !== except?.join(),
+    }),
+  ])
 
 /** With a place, only the items in it. */
 export function useRecentNotes(workspaceId: string, placeId?: string) {
@@ -31,17 +43,19 @@ export function useRecentNotes(workspaceId: string, placeId?: string) {
   })
 }
 
-export function useNoteSearch(workspaceId: string, question: Ref<string>) {
+/** Without a workspace, searches all of them. */
+export function useNoteSearch(workspaceId: Ref<string>, question: Ref<string>) {
   return useQuery({
-    queryKey: [...notesKey(workspaceId), "search", question],
-    queryFn: ({ signal }) =>
-      dataOf(
-        api.POST("/api/workspaces/{workspace_id}/search", {
-          params: { path: { workspace_id: workspaceId } },
-          body: { question: question.value },
-          signal,
-        }),
-      ),
+    queryKey: [...SEARCH, workspaceId, question],
+    queryFn: ({ signal }) => {
+      const body = { question: question.value }
+      const path = { workspace_id: workspaceId.value }
+      return dataOf(
+        workspaceId.value
+          ? api.POST("/api/workspaces/{workspace_id}/search", { params: { path }, body, signal })
+          : api.POST("/api/search", { body, signal }),
+      )
+    },
     select: ({ records }) => records,
     enabled: computed(() => question.value !== ""),
     placeholderData: keepPreviousData,
@@ -93,7 +107,7 @@ function useSaveNote(
     onSuccess(note) {
       // Someone may have left the page and typed more in the meantime.
       if (draft.value && isSaved(note, draft.value.fields)) draft.value = undefined
-      void queryClient.invalidateQueries({ queryKey: notesKey(workspaceId) })
+      void invalidateNotes(queryClient, workspaceId)
       queryClient.setQueryData(noteKey(workspaceId, note.id), note)
     },
   })
@@ -126,11 +140,26 @@ export function useDeleteNote(workspaceId: string) {
       ),
     onSuccess(_, noteId) {
       useDraft(workspaceId, noteId).value = undefined
-      const deletedKey = noteKey(workspaceId, noteId)
-      void queryClient.invalidateQueries({
-        queryKey: notesKey(workspaceId),
-        predicate: ({ queryKey }) => queryKey.join() !== deletedKey.join(),
-      })
+      void invalidateNotes(queryClient, workspaceId, noteKey(workspaceId, noteId))
+    },
+  })
+}
+
+export function useMoveNote({ id, workspace_id }: Note) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (workspaceId: string) =>
+      dataOf(
+        api.POST("/api/workspaces/{workspace_id}/records/{record_id}/move", {
+          params: { path: { workspace_id, record_id: id } },
+          body: { workspace_id: workspaceId },
+        }),
+      ),
+    onSuccess(moved) {
+      queryClient.setQueryData(noteKey(moved.workspace_id, id), moved)
+      void invalidateNotes(queryClient, workspace_id, noteKey(workspace_id, id))
+      // Its places may be new there.
+      void queryClient.invalidateQueries({ queryKey: ["workspaces", moved.workspace_id] })
     },
   })
 }

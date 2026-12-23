@@ -71,8 +71,11 @@ pub trait Storage: AccessTokenStorage + PhotoStorage + PlaceStorage + SignInStor
     ) -> Result<bool>;
     /// Returns false if there is no such record.
     async fn delete_record(&self, workspace: WorkspaceId, record: RecordId) -> Result<bool>;
-    /// In any order, without the ids that are not in the workspace.
-    async fn records(&self, workspace: WorkspaceId, ids: &[RecordId]) -> Result<Vec<Record>>;
+    /// Gives the record its new workspace and stock, and takes its photos along. Returns false,
+    /// and changes nothing, if the record was changed or is no longer there.
+    async fn move_record(&self, from: WorkspaceId, record: &Record) -> Result<bool>;
+    /// In any order, without the ids that are not in the workspaces.
+    async fn records(&self, workspaces: &[WorkspaceId], ids: &[RecordId]) -> Result<Vec<Record>>;
     /// Newest first, starting after the given position. With places, only the items in them.
     async fn recent_records(
         &self,
@@ -82,17 +85,17 @@ pub trait Storage: AccessTokenStorage + PhotoStorage + PlaceStorage + SignInStor
         limit: u32,
     ) -> Result<Vec<Record>>;
 
-    async fn count_records(&self, workspace: WorkspaceId) -> Result<u64>;
+    async fn count_records(&self, workspaces: &[WorkspaceId]) -> Result<u64>;
     /// Leaves out records without a vector of the same model.
     async fn similarities(
         &self,
-        workspace: WorkspaceId,
+        workspaces: &[WorkspaceId],
         question: Embedding<'_>,
     ) -> Result<Vec<Similarity>>;
     /// The records that contain any of these words, once for each word.
     async fn word_matches(
         &self,
-        workspace: WorkspaceId,
+        workspaces: &[WorkspaceId],
         words: &[String],
     ) -> Result<Vec<WordMatch>>;
 
@@ -188,7 +191,7 @@ pub trait SignInStorage: Send + Sync {
     async fn delete_session(&self, user: UserId, id: SessionId) -> Result<bool>;
 }
 
-/// Removing someone from a workspace also deletes their access tokens for it.
+/// When someone loses a workspace, their apps lose it too, and tokens that save there are deleted.
 #[async_trait]
 pub trait AccessTokenStorage: Send + Sync {
     /// Replaces the user's token with the same id. Returns false, and changes nothing, if the id
@@ -201,9 +204,9 @@ pub trait AccessTokenStorage: Send + Sync {
     ) -> Result<bool>;
     /// Newest first.
     async fn access_tokens(&self, user: UserId) -> Result<Vec<AccessToken>>;
-    /// With the role of its user in the workspace.
-    async fn access_token(&self, hash: &TokenHash) -> Result<Option<(AccessToken, Role)>>;
-    /// Finds the current and the previous refresh token of an app, with the user it belongs to.
+    /// With the user it belongs to.
+    async fn access_token(&self, hash: &TokenHash) -> Result<Option<(UserId, AccessToken)>>;
+    /// Finds the current and the previous refresh token of an app.
     async fn access_token_by_refresh(
         &self,
         refresh: &TokenHash,
