@@ -11,9 +11,9 @@ use crate::retry::retry;
 use crate::secrets::find_secret;
 use crate::words::{key_words, words};
 use crate::{
-    Draft, Embedder, Embedding, Error, Member, Membership, PhotoFiles, PlaceId, Record, RecordId,
-    RecordPosition, Result, Role, SearchHit, SearchIndex, Stock, Storage, User, Version, WordMatch,
-    Workspace, WorkspaceAccess, WorkspaceId,
+    Draft, Embedder, Embedding, Error, LastChange, Member, Membership, PhotoFiles, PlaceId, Record,
+    RecordId, RecordPosition, Result, Role, SearchHit, SearchIndex, Stock, Storage, User, Version,
+    WordMatch, Workspace, WorkspaceAccess, WorkspaceId,
 };
 
 pub(crate) const FIRST_WORKSPACE: &str = "Personal";
@@ -211,6 +211,26 @@ impl Tesseract {
     pub async fn record(&self, access: &WorkspaceAccess, id: RecordId) -> Result<Record> {
         let mut found = self.storage.records(&[access.id()], &[id]).await?;
         found.pop().ok_or(Error::NotFound("record"))
+    }
+
+    /// For a copy on a device: what has to be there, and whether it is up to date.
+    pub async fn last_changes(&self, accesses: &[WorkspaceAccess]) -> Result<Vec<LastChange>> {
+        if accesses.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.storage.last_changes(&ids(accesses)).await
+    }
+
+    /// In any order, without those that are not in the workspaces.
+    pub async fn records(
+        &self,
+        accesses: &[WorkspaceAccess],
+        records: &[RecordId],
+    ) -> Result<Vec<Record>> {
+        if accesses.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.storage.records(&ids(accesses), records).await
     }
 
     /// Finds out which of the workspaces a record is in.

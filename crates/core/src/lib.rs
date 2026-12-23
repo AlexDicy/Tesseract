@@ -45,8 +45,8 @@ pub use serial_number::{TextLine, serial_numbers};
 pub use service::{Tesseract, valid_name};
 pub use sign_in::{Invitation, Session, SignIn, SignInMethod};
 pub use storage::{
-    AccessTokenStorage, CodeStorage, Embedding, PersonStorage, PhotoStorage, PlaceStorage,
-    SearchIndex, SignInStorage, Similarity, Storage, TrashStorage, WordMatch,
+    AccessTokenStorage, CodeStorage, Embedding, LastChange, PersonStorage, PhotoStorage,
+    PlaceStorage, SearchIndex, SignInStorage, Similarity, Storage, TrashStorage, WordMatch,
 };
 pub use text_reader::{Pixels, TextReader};
 pub use token::{Token, TokenHash};

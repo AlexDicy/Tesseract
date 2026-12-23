@@ -98,6 +98,7 @@ const { records } = await post("/api/search", { question: "How do I reach the at
 - **Similar items.** Send the name of a new item to `/api/similar-items` before saving it, to show the closest ones that the person already has. The best one may still be something else.
 - **Similar notes.** `/api/similar-notes` does the same with the `text` of a new note, so that the person can update an existing one instead. It leaves out notes that are clearly about something else, so the answer can be empty.
 - **Listing** returns the newest records first, in pages. Pass `next` as `after` to get the next page.
+- **Keeping a copy** on a device: `GET /api/records` lists when each record in the person's workspaces was last changed. Read what is new or different with `POST /api/records` and up to 100 `ids`, and delete what is no longer listed.
 - **Changing** a record replaces everything in it. Leaving out the context, `stock` or `photo_ids` removes them.
 - **Earlier versions.** Every change to the text, context or stock keeps what was there before. `GET ${workspace}/records/{record_id}/versions` returns these versions, newest first, and `POST` on `/versions/{version_id}/restore` changes the record back. Photos are not part of a version.
 - **Moving** a record with `POST ${workspace}/records/{record_id}/move` and the other `workspace_id` takes its photos along, and keeps an item in the places with the same names.

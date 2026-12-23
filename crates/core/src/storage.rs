@@ -37,6 +37,15 @@ pub struct WordMatch {
     pub record: RecordId,
 }
 
+/// Whether a copy of a record is up to date.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LastChange {
+    pub record: RecordId,
+    /// Moving a record does not count as a change.
+    pub workspace: WorkspaceId,
+    pub time: OffsetDateTime,
+}
+
 /// Access checks and ranking belong to the core, so that every database behaves the same.
 ///
 /// Records in the trash do not exist for any function outside [`TrashStorage`], except where it
@@ -101,6 +110,8 @@ pub trait Storage:
         limit: u32,
     ) -> Result<Vec<Record>>;
 
+    /// When each record was last changed, in any order.
+    async fn last_changes(&self, workspaces: &[WorkspaceId]) -> Result<Vec<LastChange>>;
     async fn count_records(&self, workspaces: &[WorkspaceId]) -> Result<u64>;
     /// The records that have stock.
     async fn items(&self, workspaces: &[WorkspaceId]) -> Result<HashSet<RecordId>>;

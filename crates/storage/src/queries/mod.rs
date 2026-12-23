@@ -13,8 +13,9 @@ use std::collections::HashSet;
 use async_trait::async_trait;
 use sqlx::{FromRow, QueryBuilder, Row as _};
 use tesseract_core::{
-    Embedding, Error, Member, Membership, PlaceId, Record, RecordId, RecordPosition, Result, Role,
-    SearchIndex, Similarity, Storage, User, UserId, Version, WordMatch, Workspace, WorkspaceId,
+    Embedding, Error, LastChange, Member, Membership, PlaceId, Record, RecordId, RecordPosition,
+    Result, Role, SearchIndex, Similarity, Storage, User, UserId, Version, WordMatch, Workspace,
+    WorkspaceId,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -260,6 +261,22 @@ impl Storage for Store {
         let rows: Vec<RecordRow> =
             query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
         self.complete(rows.into_iter().map(|row| row.0).collect()).await
+    }
+
+    async fn last_changes(&self, workspaces: &[WorkspaceId]) -> Result<Vec<LastChange>> {
+        let mut query = QueryBuilder::<Database>::new(
+            "SELECT id, workspace_id, updated_at FROM records
+             WHERE deleted_at IS NULL AND workspace_id",
+        );
+        push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
+        let rows: Vec<(Uuid, Uuid, OffsetDateTime)> =
+            query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
+        let changes = rows.into_iter().map(|(record, workspace, time)| LastChange {
+            record: RecordId(record),
+            workspace: WorkspaceId(workspace),
+            time,
+        });
+        Ok(changes.collect())
     }
 
     async fn count_records(&self, workspaces: &[WorkspaceId]) -> Result<u64> {

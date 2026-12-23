@@ -144,6 +144,26 @@ pub struct NewNote {
     limit: Option<u32>,
 }
 
+/// When a record was last changed. Moving it to another workspace does not count
+#[derive(Serialize, ToSchema)]
+pub struct LastChange {
+    id: Uuid,
+    workspace_id: Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    updated_at: OffsetDateTime,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct RecordIds {
+    #[schema(max_items = 100)]
+    ids: Vec<Uuid>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct Records {
+    records: Vec<Record>,
+}
+
 /// Best first
 #[derive(Serialize, ToSchema)]
 pub struct SearchResult {
@@ -264,6 +284,44 @@ pub async fn move_to(
 ) -> Result<Json<Record>> {
     let to = tesseract.open_workspace(&session.user, WorkspaceId(workspace_id)).await?;
     Ok(Json(tesseract.move_record(&from, &to, RecordId(record_id)).await?.into()))
+}
+
+/// List when each record in your workspaces was last changed
+///
+/// To keep a copy of them on a device. In no particular order.
+#[utoipa::path(get, path = "/api/records", tag = "records",
+    responses((status = OK, body = Vec<LastChange>)))]
+pub async fn last_changes(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+) -> Result<Json<Vec<LastChange>>> {
+    let accesses = tesseract.open_workspaces(&session.user).await?;
+    let changes = tesseract.last_changes(&accesses).await?.into_iter().map(|change| LastChange {
+        id: change.record.0,
+        workspace_id: change.workspace.0,
+        updated_at: change.time,
+    });
+    Ok(Json(changes.collect()))
+}
+
+/// Read several records of any of your workspaces
+///
+/// Leaves out those that no longer exist. In no particular order.
+#[utoipa::path(post, path = "/api/records", tag = "records",
+    request_body = RecordIds,
+    responses((status = OK, body = Records)))]
+pub async fn read_several(
+    State(tesseract): State<Tesseract>,
+    SignedIn(session): SignedIn,
+    Body(RecordIds { ids }): Body<RecordIds>,
+) -> Result<Json<Records>> {
+    if ids.len() > MAX_PAGE as usize {
+        return Err(ApiError::InvalidRequest("these are more than 100 records".to_owned()));
+    }
+    let accesses = tesseract.open_workspaces(&session.user).await?;
+    let ids = Vec::from_iter(ids.into_iter().map(RecordId));
+    let records = tesseract.records(&accesses, &ids).await?;
+    Ok(Json(Records { records: records.into_iter().map(Into::into).collect() }))
 }
 
 /// Find records in all of your workspaces by meaning
