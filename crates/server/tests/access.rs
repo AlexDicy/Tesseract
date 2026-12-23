@@ -30,7 +30,7 @@ fn endpoints() -> Vec<Endpoint> {
 }
 
 async fn everything_else_needs_a_session(database: &TestDatabase) {
-    const PUBLIC: [&str; 8] = [
+    const PUBLIC: [&str; 9] = [
         "/api/health",
         "/api/invitation",
         "/api/sign-in",
@@ -39,6 +39,7 @@ async fn everything_else_needs_a_session(database: &TestDatabase) {
         "/api/sign-in/provider",
         "/api/sign-in/provider/callback",
         "/api/sign-out",
+        "/api/token",
     ];
     let mut stranger = Browser::new(&database.open("model").await, None);
     for Endpoint { method, path, is_public } in endpoints() {

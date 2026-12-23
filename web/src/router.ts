@@ -1,16 +1,18 @@
 import { createRouter, type RouteRecordRaw, type RouterHistory } from "vue-router"
 
+import AuthorizePage from "./authorize/AuthorizePage.vue"
 import NotFoundPage from "./NotFoundPage.vue"
 import HomePage from "./notes/HomePage.vue"
 import NewNotePage from "./notes/NewNotePage.vue"
 import NotePage from "./notes/NotePage.vue"
 import SettingsPage from "./settings/SettingsPage.vue"
+import { takePageAfterSignIn } from "./sign-in/return"
 import SignInPage from "./sign-in/SignInPage.vue"
 import WelcomePage from "./sign-in/WelcomePage.vue"
 import SignedInLayout from "./SignedInLayout.vue"
 import WorkspacePage from "./workspaces/WorkspacePage.vue"
 
-/** The server sends people to `/`, `/sign-in`, `/welcome` and `/settings`. See docs/api.md. */
+/** Apps send people to `/authorize`, and the server to `/`, `/sign-in`, `/welcome` and `/settings`. See docs/api.md. */
 const routes: RouteRecordRaw[] = [
   { path: "/sign-in", component: SignInPage },
   { path: "/welcome", component: WelcomePage },
@@ -18,7 +20,8 @@ const routes: RouteRecordRaw[] = [
     path: "/",
     component: SignedInLayout,
     children: [
-      { path: "", component: HomePage },
+      { path: "", component: HomePage, beforeEnter: () => takePageAfterSignIn() ?? true },
+      { path: "authorize", component: AuthorizePage },
       { path: "notes/new", component: NewNotePage },
       { path: "notes/:noteId", component: NotePage, props: true },
       { path: "settings", component: SettingsPage },

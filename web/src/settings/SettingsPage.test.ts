@@ -74,6 +74,7 @@ test("connects an AI app to a workspace, and removes it", async () => {
   const { user } = await openPage("/settings")
   const section = within(await screen.findByRole("region", { name: "AI apps" }))
 
+  await user.click(section.getByText("Use an access token instead"))
   await user.selectOptions(section.getByLabelText("Workspace"), "Family")
   await user.click(section.getByLabelText("Can only search, not save"))
   await user.click(section.getByRole("button", { name: "Connect" }))

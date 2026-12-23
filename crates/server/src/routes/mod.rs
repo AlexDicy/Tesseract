@@ -1,6 +1,7 @@
 mod access_tokens;
 mod account;
 mod extract;
+mod oauth;
 mod records;
 mod sign_in;
 mod sign_ins;
@@ -49,6 +50,9 @@ pub fn all() -> OpenApiRouter<App> {
         .routes(routes!(access_tokens::list))
         .routes(routes!(access_tokens::create))
         .routes(routes!(access_tokens::delete))
+        .routes(routes!(oauth::read))
+        .routes(routes!(oauth::allow))
+        .routes(routes!(oauth::tokens))
         .routes(routes!(records::list, records::save))
         .routes(routes!(records::read, records::update, records::delete))
         .routes(routes!(records::search));

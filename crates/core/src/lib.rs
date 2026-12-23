@@ -2,6 +2,7 @@
 
 mod access;
 mod access_token;
+mod connected_app;
 mod embedder;
 mod error;
 mod model;
@@ -16,6 +17,7 @@ mod words;
 
 pub use access::WorkspaceAccess;
 pub use access_token::AccessToken;
+pub use connected_app::{AppTokens, ConnectedApp};
 pub use embedder::Embedder;
 pub use error::{Error, Result};
 pub use model::{

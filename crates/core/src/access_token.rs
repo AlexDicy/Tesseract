@@ -4,7 +4,8 @@ use time::{Duration, OffsetDateTime};
 
 use crate::service::{now, valid_name};
 use crate::{
-    AccessTokenId, Error, Result, Role, Tesseract, Token, User, Workspace, WorkspaceAccess,
+    AccessTokenId, ConnectedApp, Error, Result, Role, Tesseract, Token, User, Workspace,
+    WorkspaceAccess,
 };
 
 /// Saves a write on every request.
@@ -19,6 +20,8 @@ pub struct AccessToken {
     pub read_only: bool,
     pub created_at: OffsetDateTime,
     pub last_used_at: Option<OffsetDateTime>,
+    /// Only if the app signed in by itself. Other tokens do not expire.
+    pub app: Option<ConnectedApp>,
 }
 
 impl Tesseract {
@@ -40,6 +43,7 @@ impl Tesseract {
             read_only,
             created_at: now(),
             last_used_at: None,
+            app: None,
         };
         if self.storage.set_access_token(user.id, &token.hash(), &access_token).await? {
             Ok((token, access_token))
@@ -63,7 +67,15 @@ impl Tesseract {
         let found = self.storage.access_token(&token.hash()).await?;
         let (access_token, role) = found.ok_or(Error::NotFound("access token"))?;
         let now = now();
-        if access_token.last_used_at.is_none_or(|used| now - used > USE_UPDATE_INTERVAL) {
+        let app = access_token.app.as_ref();
+        if app.is_some_and(|app| app.expires_at <= now) {
+            return Err(Error::NotFound("access token"));
+        }
+        // A refresh needs to know whether its tokens have been used.
+        let refreshed_at = app.map(|app| app.refreshed_at);
+        if access_token.last_used_at.is_none_or(|used| {
+            now - used > USE_UPDATE_INTERVAL || refreshed_at.is_some_and(|time| used < time)
+        }) {
             self.storage.set_access_token_used(access_token.id, now).await?;
         }
         let limit = if access_token.read_only { Role::Reader } else { Role::Editor };

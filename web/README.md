@@ -26,6 +26,7 @@ npm run api-types   # after a change to docs/openapi.json
 src/
   api/          Typed requests and errors. schema.d.ts is generated
   components/   Building blocks that know nothing about notes or users
+  authorize/    Asks whether an app may use the notes
   notes/        Search, list and editor, and the drafts of unsaved notes
   sign-in/      Signing in, and invitations
   settings/     AI apps, ways to sign in, signed-in browsers and account

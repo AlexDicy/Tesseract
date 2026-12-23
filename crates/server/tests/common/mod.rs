@@ -3,6 +3,7 @@
 
 pub mod ai_app;
 pub mod device;
+pub mod oauth_app;
 pub mod provider;
 
 use axum::Router;
@@ -16,8 +17,11 @@ use serde_json::Value;
 use tesseract_core::{SignInMethod, Tesseract, User};
 use tesseract_server::ProviderSettings;
 use tower::ServiceExt;
+use url::form_urlencoded;
 
 pub const ADDRESS: &str = "https://tesseract.example";
+/// Here, apps on the same computer can connect as well.
+pub const LOCAL_ADDRESS: &str = "http://localhost:8080";
 
 /// Talks to the server and keeps cookies, like a browser.
 #[derive(Clone)]
@@ -36,9 +40,21 @@ pub struct Answer {
 
 impl Browser {
     pub fn new(tesseract: &Tesseract, provider: Option<ProviderSettings>) -> Self {
-        let address = ADDRESS.parse().unwrap();
-        let server = tesseract_server::router(tesseract.clone(), address, provider);
-        Self { server, cookies: Vec::new(), origin: Some(ADDRESS), access_token: None }
+        Self::at(ADDRESS, tesseract, provider)
+    }
+
+    pub fn local(tesseract: &Tesseract) -> Self {
+        Self::at(LOCAL_ADDRESS, tesseract, None)
+    }
+
+    fn at(
+        address: &'static str,
+        tesseract: &Tesseract,
+        provider: Option<ProviderSettings>,
+    ) -> Self {
+        let server =
+            tesseract_server::router(tesseract.clone(), address.parse().unwrap(), provider);
+        Self { server, cookies: Vec::new(), origin: Some(address), access_token: None }
     }
 
     /// The same server in another browser.
@@ -53,7 +69,8 @@ impl Browser {
         };
         let sign_in = tesseract.add_sign_in(user, method, "Account", None).await.unwrap();
         let token = tesseract.start_session(user, &sign_in, None).await.unwrap();
-        let cookies = vec![("__Host-session".to_owned(), token.secret().to_owned())];
+        let name = if self.origin == Some(LOCAL_ADDRESS) { "session" } else { "__Host-session" };
+        let cookies = vec![(name.to_owned(), token.secret().to_owned())];
         Self { cookies, ..self.clone() }
     }
 
@@ -73,9 +90,20 @@ impl Browser {
         self.send(Method::DELETE, path, None).await
     }
 
+    pub async fn post_form(&mut self, path: &str, fields: &[(&str, &str)]) -> Answer {
+        let form = form_urlencoded::Serializer::new(String::new()).extend_pairs(fields).finish();
+        self.send_as("application/x-www-form-urlencoded", Method::POST, path, form.into()).await
+    }
+
     pub async fn send(&mut self, method: Method, path: &str, body: Option<Value>) -> Answer {
+        let body = body.map_or_else(Body::empty, |json| Body::from(json.to_string()));
+        self.send_as("application/json", method, path, body).await
+    }
+
+    async fn send_as(&mut self, kind: &str, method: Method, path: &str, body: Body) -> Answer {
         let mut request =
             Request::builder().method(method).uri(path).header(HOST, "tesseract.example");
+        request = request.header(CONTENT_TYPE, kind);
         if let Some(origin) = self.origin {
             request = request.header(ORIGIN, origin);
         }
@@ -86,14 +114,6 @@ impl Browser {
         for (name, value) in &self.cookies {
             request = request.header(COOKIE, format!("{name}={value}"));
         }
-        let body = match body {
-            Some(json) => {
-                request = request.header(CONTENT_TYPE, "application/json");
-                Body::from(json.to_string())
-            }
-            None => Body::empty(),
-        };
-
         let response = self.server.clone().oneshot(request.body(body).unwrap()).await.unwrap();
         let (head, body) = response.into_parts();
         for cookie in head.headers.get_all(SET_COOKIE) {

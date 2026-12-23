@@ -24,6 +24,12 @@ impl Token {
     pub(crate) fn hash(&self) -> TokenHash {
         TokenHash(Sha256::digest(&self.0).into())
     }
+
+    /// Another token, which nobody can calculate without both this one and the seed.
+    pub(crate) fn derive(&self, seed: &[u8; 32], purpose: &str) -> Self {
+        let hash = Sha256::new().chain_update(seed).chain_update(purpose).chain_update(&self.0);
+        Self(BASE64_URL_SAFE_NO_PAD.encode(hash.finalize()))
+    }
 }
 
 impl From<String> for Token {
