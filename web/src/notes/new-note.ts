@@ -5,15 +5,18 @@ import type { Note } from "@/api/types"
 import { useGoBack } from "@/components/go-back"
 import type { Shared } from "@/sharing/inbox"
 import { useForgetShared } from "@/sharing/queries"
-import { useWorkspace } from "@/workspaces/current-workspace"
 
 import { addressOf } from "./address"
-import { type Fields, useDraft, useDraftFields } from "./drafts"
+import { type Fields, type NewDraft, useDraft, useDraftFields } from "./drafts"
 import { useCreateNote } from "./queries"
 
 /** The form for a new note or item, which may begin with what someone shared from another app. */
-export function useNewNote(kind: "new" | "new-item", empty: () => Fields, shared?: Shared) {
-  const workspaceId = useWorkspace().value.id
+export function useNewNote(
+  workspaceId: string,
+  kind: NewDraft,
+  empty: () => Fields,
+  shared?: Shared,
+) {
   const draft = useDraft(workspaceId, shared?.id ?? kind)
   const fields = useDraftFields(
     draft,
@@ -57,5 +60,5 @@ export function useNewNote(kind: "new" | "new-item", empty: () => Fields, shared
     draft.value = undefined
   }
 
-  return { workspaceId, fields, create, save, showInstead, discard, takeWordsTo }
+  return { fields, create, save, showInstead, discard, takeWordsTo }
 }

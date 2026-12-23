@@ -1,5 +1,6 @@
 //! The core and the database together.
 
+use std::collections::HashMap;
 use std::slice;
 
 use sha2::{Digest, Sha256};
@@ -397,6 +398,10 @@ async fn items_are_found_by_their_place(database: &TestDatabase) {
     let cellar = tesseract.place_named(&access, &path(&["House", "Cellar"])).await.unwrap();
     let inside = tesseract.recent(&access, Some(cellar), None, 10).await.unwrap();
     assert_eq!(inside, [jam.clone(), screws]);
+    let counts = tesseract.item_counts(&access).await.unwrap();
+    let house = tesseract.place_named(&access, &path(&["House"])).await.unwrap();
+    let expected = [(house, 2), (cellar, 2), (shelf, 2), (garage, 1)];
+    assert_eq!(counts, HashMap::from(expected));
 
     let moved = tesseract.update(&access, jam.id, item("Jam", &[(2, Some(garage))])).await.unwrap();
     assert_eq!(tesseract.record(&access, jam.id).await.unwrap(), moved);

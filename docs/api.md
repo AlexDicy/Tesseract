@@ -106,7 +106,7 @@ const { records } = await post("/api/search", { question: "How do I reach the at
 
 ## Places
 
-A place is inside another one, or outermost, such as a house. `GET` on `/places` returns all of them as a flat list, in which `parent_id` makes the tree. `?place_id=` on the list of records shows the items in a place and in everything inside it.
+A place is inside another one, or outermost, such as a house. `GET` on `/places` returns all of them as a flat list, in which `parent_id` makes the tree. `?place_id=` on the list of records shows the items in a place and in everything inside it, and `/item-counts` says how many different ones each place has. `GET /api/places/{place_id}` finds out which of the person's workspaces a place is in.
 
 An outermost place can have a location. The API never returns it, only `has_location`. Send where the person is to `/place-at-location` to get the known place there, or null.
 

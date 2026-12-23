@@ -23,7 +23,10 @@ export interface Draft {
 /** What was typed but not saved yet. It survives a lost connection and a closed page. */
 const drafts = useLocalStorage<Record<string, Draft>>("drafts", {})
 
-/** The id is that of a note, or `new` or `new-item`. */
+/** What is new has one draft for each kind, and an item also one for each place it is added to. */
+export type NewDraft = "new" | "new-item" | `new-item/${string}`
+
+/** The id is that of a note, or a `NewDraft`. */
 export function useDraft(workspaceId: string, noteId: string): Ref<Draft | undefined> {
   const key = `${workspaceId}/${noteId}`
   return computed({

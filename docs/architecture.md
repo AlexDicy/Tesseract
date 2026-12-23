@@ -118,6 +118,8 @@ Sessions are kept in the database, end after 90 days without use, and can be end
 
 When you add a house, you can say that you are there now. From then on, the web page asks the browser for your location when you add an item, and suggests the known house within a kilometre. You then pick the room and shelf, or add new ones. Choosing the house by hand always works too.
 
+**Browsing.** Opening a place shows what is directly inside it, how many items each of those has, and all items in it at any depth. An item added from there is already in that place.
+
 A place can be renamed, or moved with everything in it, such as a toolbox that goes to another room. It can only be removed when it is empty.
 
 **Why the browser and not the photo?** Phones often remove the location from a photo before a web page receives it. Android's [photo picker strips it](https://www.androidauthority.com/android-photo-picker-location-3683074/), and iPhones leave it out unless you [choose to include it](https://bugs.webkit.org/show_bug.cgi?id=257534) when picking the photo. If a photo does contain a location, Tesseract suggests the house at that location instead.

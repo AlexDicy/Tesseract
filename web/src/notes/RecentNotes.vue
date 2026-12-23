@@ -16,7 +16,7 @@ const recent = useRecentNotes(workspaceId, placeId)
 
 <template>
   <template v-if="recent.data.value">
-    <NoteList :notes="recent.data.value" />
+    <NoteList :notes="recent.data.value" :seen-from="placeId" />
     <AppButton
       v-if="recent.hasNextPage.value"
       class="mt-4 w-full"

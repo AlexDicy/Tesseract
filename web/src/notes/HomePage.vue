@@ -3,6 +3,7 @@ import { computed, ref } from "vue"
 
 import { afterTyping } from "@/components/after-typing"
 import AppIcon from "@/components/AppIcon.vue"
+import FloatingLinks from "@/components/FloatingLinks.vue"
 import IconButton from "@/components/IconButton.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
 import SharedList from "@/sharing/SharedList.vue"
@@ -69,21 +70,7 @@ const newLinks = computed(() => [
         </section>
       </template>
 
-      <nav
-        v-if="canEdit(workspace)"
-        aria-label="New"
-        class="sticky bottom-[calc(1.25rem+env(safe-area-inset-bottom))] mt-6 mb-5 flex gap-2 self-end"
-      >
-        <RouterLink
-          v-for="{ to, label } in newLinks"
-          :key="to"
-          :to
-          class="flex h-13 items-center gap-2 rounded-full bg-ink pr-6 pl-5 font-medium text-page shadow-lg"
-        >
-          <AppIcon name="plus" />
-          {{ label }}
-        </RouterLink>
-      </nav>
+      <FloatingLinks v-if="canEdit(workspace)" :links="newLinks" class="mb-5" />
     </main>
   </div>
 </template>

@@ -8,7 +8,7 @@ const emit = defineEmits<{ choose: [] }>()
     <button
       type="button"
       :class="{ 'text-danger': danger }"
-      class="min-h-11 w-full px-4 text-left whitespace-nowrap hover:bg-raised"
+      class="min-h-11 w-full truncate px-4 text-left hover:bg-raised"
       @click="emit('choose')"
     >
       <slot />

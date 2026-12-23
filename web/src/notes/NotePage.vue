@@ -46,6 +46,7 @@ const query = useNote(workspaceId, noteId)
         v-if="query.data.value.stock.length > 0"
         :stock="query.data.value.stock"
         :workspace-id="workspaceId"
+        linked
         class="mt-3"
       />
       <p class="mt-3 wrap-anywhere whitespace-pre-line text-muted">

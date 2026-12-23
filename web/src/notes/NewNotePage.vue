@@ -6,6 +6,7 @@ import AppPage from "@/components/AppPage.vue"
 import ConfirmButton from "@/components/ConfirmButton.vue"
 import MutationStatus from "@/components/MutationStatus.vue"
 import type { Shared } from "@/sharing/inbox"
+import { useWorkspace } from "@/workspaces/current-workspace"
 import WorkspaceSwitcher from "@/workspaces/WorkspaceSwitcher.vue"
 
 import { useNewNote } from "./new-note"
@@ -15,7 +16,9 @@ import UpdateNoteDialog from "./UpdateNoteDialog.vue"
 
 const { shared = undefined } = defineProps<{ shared?: Shared }>()
 
-const { workspaceId, fields, create, save, showInstead, discard, takeWordsTo } = useNewNote(
+const workspaceId = useWorkspace().value.id
+const { fields, create, save, showInstead, discard, takeWordsTo } = useNewNote(
+  workspaceId,
   "new",
   () => ({ text: "", context: "", stock: [], photoIds: [] }),
   shared,

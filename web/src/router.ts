@@ -7,6 +7,8 @@ import NewItemPage from "./notes/NewItemPage.vue"
 import NewNotePage from "./notes/NewNotePage.vue"
 import NotePage from "./notes/NotePage.vue"
 import VersionsPage from "./notes/VersionsPage.vue"
+import FindPlacePage from "./places/FindPlacePage.vue"
+import PlacePage from "./places/PlacePage.vue"
 import PlacesPage from "./places/PlacesPage.vue"
 import SettingsPage from "./settings/SettingsPage.vue"
 import { takePageAfterSignIn } from "./sign-in/return"
@@ -37,7 +39,14 @@ const routes: RouteRecordRaw[] = [
         component: VersionsPage,
         props: true,
       },
-      { path: "places/:placeId?", component: PlacesPage, props: true },
+      { path: "places", component: PlacesPage },
+      { path: "places/:placeId", component: FindPlacePage, props: true },
+      { path: "workspaces/:workspaceId/places/:placeId", component: PlacePage, props: true },
+      {
+        path: "workspaces/:workspaceId/places/:placeId/new-item",
+        component: NewItemPage,
+        props: true,
+      },
       { path: "settings", component: SettingsPage },
       { path: "trash", component: TrashPage },
       { path: "shared/:sharedId", component: SharedPage, props: true },

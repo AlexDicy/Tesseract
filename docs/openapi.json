@@ -450,6 +450,46 @@
         }
       }
     },
+    "/api/places/{place_id}": {
+      "get": {
+        "tags": [
+          "places"
+        ],
+        "summary": "Find out which of your workspaces a place is in",
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundPlace"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/search": {
       "post": {
         "tags": [
@@ -1356,6 +1396,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Permitted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/item-counts": {
+      "get": {
+        "tags": [
+          "places"
+        ],
+        "summary": "Count the items in each place",
+        "description": "Leaves out places without any.",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemCount"
+                  }
                 }
               }
             }
@@ -3064,6 +3148,25 @@
           }
         }
       },
+      "FoundPlace": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Place"
+          },
+          {
+            "type": "object",
+            "required": [
+              "workspace_id"
+            ],
+            "properties": {
+              "workspace_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ]
+      },
       "Invitation": {
         "type": "object",
         "required": [
@@ -3111,6 +3214,24 @@
           "token": {
             "type": "string",
             "description": "The part of the invitation link after the `#`"
+          }
+        }
+      },
+      "ItemCount": {
+        "type": "object",
+        "required": [
+          "place_id",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "integer",
+            "description": "How many different items there are, also in the places inside it",
+            "minimum": 0
+          },
+          "place_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

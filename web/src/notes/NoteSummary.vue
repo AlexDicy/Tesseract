@@ -3,7 +3,7 @@ import type { Note } from "@/api/types"
 import { photoAddress } from "@/photos/upload"
 import StockLines from "@/places/StockLines.vue"
 
-defineProps<{ note: Note; details?: string }>()
+defineProps<{ note: Note; details?: string; seenFrom?: string }>()
 </script>
 
 <template>
@@ -21,6 +21,7 @@ defineProps<{ note: Note; details?: string }>()
         v-if="note.stock.length > 0"
         :stock="note.stock"
         :workspace-id="note.workspace_id"
+        :seen-from="seenFrom"
         class="mt-1 text-sm"
       />
       <p v-if="note.context" class="mt-1 line-clamp-1 text-sm text-muted">{{ note.context }}</p>

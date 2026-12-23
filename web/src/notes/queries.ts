@@ -44,6 +44,20 @@ export function useRecentNotes(workspaceId: string, placeId?: string) {
   })
 }
 
+/** How many different items are in each place and in the places inside it. */
+export function useItemCounts(workspaceId: string) {
+  return useQuery({
+    queryKey: [...notesKey(workspaceId), "item counts"],
+    queryFn: () =>
+      dataOf(
+        api.GET("/api/workspaces/{workspace_id}/item-counts", {
+          params: { path: { workspace_id: workspaceId } },
+        }),
+      ),
+    select: (counts) => new Map(counts.map(({ place_id, items }) => [place_id, items])),
+  })
+}
+
 /** Without a workspace, searches all of them. */
 export function useNoteSearch(workspaceId: Ref<string>, question: Ref<string>) {
   return useQuery({

@@ -16,15 +16,26 @@ import { useNewNote } from "./new-note"
 import NoteForm from "./NoteForm.vue"
 import SimilarItems from "./SimilarItems.vue"
 
-const { shared = undefined } = defineProps<{ shared?: Shared }>()
+const {
+  workspaceId = useWorkspace().value.id,
+  placeId = undefined,
+  shared = undefined,
+} = defineProps<{
+  /** The current one if left out. */
+  workspaceId?: string
+  /** Where the item is. Otherwise, a place is suggested. */
+  placeId?: string
+  shared?: Shared
+}>()
 
-const suggestedPlace = useSuggestedPlace(useWorkspace().value.id)
-const { workspaceId, fields, create, save, showInstead, discard, takeWordsTo } = useNewNote(
-  "new-item",
+const suggestedPlace = placeId ? ref<string>() : useSuggestedPlace(workspaceId)
+const { fields, create, save, showInstead, discard, takeWordsTo } = useNewNote(
+  workspaceId,
+  placeId ? `new-item/${placeId}` : "new-item",
   () => ({
     text: "",
     context: "",
-    stock: [{ count: 1, place_id: suggestedPlace.value ?? null }],
+    stock: [{ count: 1, place_id: placeId ?? suggestedPlace.value ?? null }],
     photoIds: [],
   }),
   shared,

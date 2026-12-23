@@ -80,6 +80,8 @@ pub fn all() -> OpenApiRouter<App> {
         .routes(routes!(places::change, places::remove))
         .routes(routes!(places::set_location, places::forget_location))
         .routes(routes!(places::at_location))
+        .routes(routes!(places::item_counts))
+        .routes(routes!(places::find))
         .routes(routes!(photos::start))
         .routes(routes!(photos::receive))
         .routes(routes!(photos::finish))

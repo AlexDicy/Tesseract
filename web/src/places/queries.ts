@@ -19,6 +19,15 @@ export function usePlaces(workspaceId: string) {
   })
 }
 
+/** For an address that only has the place in it. */
+export function useFindPlace(placeId: string) {
+  return useQuery({
+    queryKey: ["place", placeId],
+    queryFn: () =>
+      dataOf(api.GET("/api/places/{place_id}", { params: { path: { place_id: placeId } } })),
+  })
+}
+
 interface NewPlace {
   id: string
   name: string
