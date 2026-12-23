@@ -92,3 +92,16 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" compose.yaml --clobber
         env:
           GH_TOKEN: ${{ github.token }}
+
+  install:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Install it as the README says
+        run: |
+          curl -fsSLO "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/compose.yaml"
+          echo "TESSERACT_WEB_ADDRESS=https://tesseract.example" > .env
+          docker compose up --detach --wait --wait-timeout 60
+          docker compose exec -T tesseract tesseract user add ada
+          test "$(docker compose exec -T tesseract tesseract --version)" = "tesseract ${GITHUB_REF_NAME#v}"
