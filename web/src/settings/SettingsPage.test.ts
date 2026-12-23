@@ -182,9 +182,12 @@ test("connects an AI app to the chosen workspaces, changes what it can do, and r
   const dialog = within(screen.getByRole("dialog", { name: "What Helper can do" }))
   await user.click(dialog.getByLabelText("Can only search, not save"))
   expect(dialog.getByLabelText(/^Can change what notes and items say/)).toBeChecked()
+  await user.click(dialog.getByLabelText(/^Can delete notes and items/))
   await user.click(dialog.getByRole("button", { name: "Save" }))
   await waitFor(() =>
-    expect(section.getByRole("listitem")).toHaveTextContent("can search, save, and change texts"),
+    expect(section.getByRole("listitem")).toHaveTextContent(
+      "can search, save, change texts, and move to other workspaces",
+    ),
   )
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
 

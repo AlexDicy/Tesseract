@@ -23,11 +23,14 @@ const changing = ref<AccessToken>()
 
 const list = new Intl.ListFormat("en")
 
-function describeRights({ read_only, can_change_texts, can_see_photos }: AccessToken) {
+function describeRights(token: AccessToken) {
+  const { read_only, can_change_texts, can_see_photos, can_delete_and_restore, can_move } = token
   const rights = [
     "search",
     !read_only && "save",
     !read_only && can_change_texts && "change texts",
+    !read_only && can_delete_and_restore && "delete and restore",
+    !read_only && can_move && token.other_workspace_names.length > 0 && "move to other workspaces",
     can_see_photos && "see photos",
   ]
   return `can ${list.format(rights.filter((right) => typeof right === "string"))}`

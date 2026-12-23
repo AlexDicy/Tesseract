@@ -26,6 +26,8 @@ async fn connect(browser: &mut Browser, workspace: &str, read_only: bool) -> AiA
         "read_only": read_only,
         "can_change_texts": true,
         "can_see_photos": true,
+        "can_delete_and_restore": true,
+        "can_move": true,
     });
     let created = browser.post(&format!("{workspace}/access-tokens"), new).await.ok();
     browser.ai_app(created["secret"].as_str().unwrap())
@@ -59,6 +61,32 @@ async fn an_app_sees_only_the_workspace_of_its_token(database: &TestDatabase) {
     assert_eq!(bens_app.call("update_text", party).await.unwrap_err(), NOT_ALLOWED);
     let refused = bens_app.call("save_note", json!({ "text": "No party" })).await;
     assert_eq!(refused.unwrap_err(), NOT_ALLOWED);
+
+    let mut bens_other_app = connect(&mut ben, &bens_workspace, false).await;
+    let id = &found_party["id"];
+    let one = json!({ "id": id });
+    adas_app.call("update_text", json!({ "id": id, "text": "Party on Monday" })).await.unwrap();
+    let versions = adas_app.call("list_versions", one.clone()).await.unwrap();
+    let version = &versions["versions"][0]["version_id"];
+    for (tool, arguments) in [
+        ("update_text", json!({ "id": id, "text": "No party" })),
+        ("view_photo", one.clone()),
+        ("delete", one.clone()),
+        ("list_versions", one.clone()),
+        ("restore_version", json!({ "id": id, "version_id": version })),
+        ("move_to_workspace", json!({ "id": id, "workspace": "Personal" })),
+    ] {
+        let refused = bens_other_app.call(tool, arguments).await;
+        assert_eq!(refused.unwrap_err(), "record not found", "{tool}");
+    }
+    adas_app.call("delete", one.clone()).await.unwrap();
+    let deleted = bens_other_app.call("list_deleted", json!({})).await.unwrap();
+    assert_eq!(deleted["notes"], json!([]));
+    let refused = bens_other_app.call("restore_deleted", one.clone()).await;
+    assert_eq!(refused.unwrap_err(), "record not found");
+    assert_eq!(bens_app.call("list_deleted", json!({})).await.unwrap_err(), NOT_ALLOWED);
+    let restored = adas_app.call("restore_deleted", one).await.unwrap();
+    assert_eq!(restored["text"], "Party on Monday");
 }
 
 #[tokio::test]
@@ -144,6 +172,56 @@ async fn an_app_changes_texts_and_sees_photos_if_the_person_allows_it() {
 }
 
 #[tokio::test]
+async fn an_app_deletes_and_goes_back_if_the_person_allows_it() {
+    let database = TestDatabase::sqlite();
+    let tesseract = database.open("model").await;
+    let user = tesseract.create_user("Ada").await.unwrap();
+    let (mut browser, workspace) = signed_in(&tesseract, &user).await;
+    let mut app = connect(&mut browser, &workspace, false).await;
+
+    let shelf = json!([{ "count": 3, "place": ["House", "Shelf"] }]);
+    let hammer = json!({ "name": "Claw hammer", "stock": shelf });
+    let hammer = app.call("save_item", hammer).await.unwrap();
+    let id = &hammer["id"];
+    let one = json!({ "id": id });
+    app.call("update_text", json!({ "id": id, "text": "Hammer" })).await.unwrap();
+    app.call("update_stock", json!({ "item_id": id, "stock": [{ "count": 1, "place": [] }] }))
+        .await
+        .unwrap();
+    let listed = app.call("list_versions", one.clone()).await.unwrap();
+    assert_eq!(listed["now"]["stock"], json!([{ "count": 1, "place": [] }]));
+    assert_eq!(texts(&listed["versions"]), ["Hammer", "Claw hammer"]);
+    let first = json!({ "id": id, "version_id": listed["versions"][1]["version_id"] });
+    let restored = app.call("restore_version", first).await.unwrap();
+    assert_eq!((&restored["text"], &restored["stock"]), (&json!("Claw hammer"), &shelf));
+
+    let bins = app.call("save_note", json!({ "text": "Bins go out" })).await.unwrap();
+    for id in [&bins["note"]["id"], id] {
+        app.call("delete", json!({ "id": id })).await.unwrap();
+    }
+    let found = app.call("search", json!({ "question": "hammer" })).await.unwrap();
+    assert_eq!(found["notes"], json!([]));
+    let deleted = app.call("list_deleted", json!({})).await.unwrap();
+    assert_eq!(texts(&deleted["notes"]), ["Claw hammer", "Bins go out"]);
+    let next = json!({ "deleted_before": deleted["notes"][0]["deleted_at"] });
+    let next = app.call("list_deleted", next).await.unwrap();
+    assert_eq!(texts(&next["notes"]), ["Bins go out"]);
+    for _ in 0..2 {
+        assert_eq!(app.call("restore_deleted", one.clone()).await.unwrap(), restored);
+    }
+
+    let token = browser.get("/api/access-tokens").await.ok()[0]["id"].clone();
+    let rights = json!({ "read_only": false, "can_change_texts": true, "can_see_photos": true });
+    let token = format!("/api/access-tokens/{}/rights", token.as_str().unwrap());
+    browser.put(&token, rights).await;
+    for tool in ["delete", "restore_deleted", "list_versions"] {
+        assert_eq!(app.call(tool, one.clone()).await.unwrap_err(), NOT_ALLOWED, "{tool}");
+    }
+    let family = json!({ "id": id, "workspace": "Personal" });
+    assert_eq!(app.call("move_to_workspace", family).await.unwrap_err(), NOT_ALLOWED);
+}
+
+#[tokio::test]
 async fn the_tools_are_described_in_a_way_that_every_model_accepts() {
     let database = TestDatabase::sqlite();
     let tesseract = database.open("model").await;
@@ -207,6 +285,7 @@ async fn an_app_saves_in_the_main_workspace_unless_it_names_another() {
         "id": AccessTokenId::generate().to_string(),
         "name": "App",
         "read_only": false,
+        "can_move": true,
         "other_workspace_ids": others,
     });
     let created = browser.post(&format!("{personal}/access-tokens"), new).await.ok();
@@ -233,9 +312,12 @@ async fn an_app_saves_in_the_main_workspace_unless_it_names_another() {
     let unclear = json!({ "text": "Bins", "workspace": "Personal" });
     assert!(app.call("save_note", unclear).await.unwrap_err().contains(&main));
 
-    // Someone moved it, but the app may still be asked to save the same again.
-    let note = format!("{personal}/records/{}/move", saved["id"].as_str().unwrap());
-    browser.post(&note, json!({ "workspace_id": others[0] })).await.ok();
+    let to_family = json!({ "id": saved["id"], "workspace": "family" });
+    for _ in 0..2 {
+        let moved = app.call("move_to_workspace", to_family.clone()).await.unwrap();
+        assert_eq!((&moved["id"], &moved["workspace"]), (&saved["id"], &json!("Family")));
+    }
+    // It moved, but the app may still be asked to save the same again.
     let again = json!({ "text": "Alarm code", "even_if_similar": true });
     let again = app.call("save_note", again).await.unwrap();
     assert_eq!(again["note"]["workspace"], main);

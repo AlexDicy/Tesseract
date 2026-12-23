@@ -11,6 +11,9 @@ pub fn remove_null(schema: &mut JsonObject) {
             schema["type"] = only.take();
         }
     }
+    if schema.get("default").is_some_and(Value::is_null) {
+        schema.remove("default");
+    }
     each_part(schema, remove_null);
 }
 

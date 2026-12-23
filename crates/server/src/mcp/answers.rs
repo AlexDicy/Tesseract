@@ -2,7 +2,7 @@
 
 use rmcp::schemars::{self, JsonSchema};
 use serde::Serialize;
-use tesseract_core::{Code, PlaceId, Places, Record, Stock};
+use tesseract_core::{Code, PastStock, PlaceId, Places, Record, Stock, Version};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -88,6 +88,59 @@ pub struct Correction {
 pub struct EarlierText {
     pub text: String,
     pub context: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Deleted {
+    pub about: &'static str,
+    pub notes: Vec<DeletedNote>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct DeletedNote {
+    #[serde(flatten)]
+    pub note: Note,
+    #[serde(with = "time::serde::rfc3339")]
+    #[schemars(with = "String")]
+    pub deleted_at: OffsetDateTime,
+    /// Until then it can be restored
+    #[serde(with = "time::serde::rfc3339")]
+    #[schemars(with = "String")]
+    pub deleted_for_good_at: OffsetDateTime,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Versions {
+    pub about: &'static str,
+    pub now: Note,
+    /// Newest first
+    pub versions: Vec<EarlierVersion>,
+    /// How many older ones there are, which only the web page shows
+    pub older_versions: usize,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct EarlierVersion {
+    #[schemars(with = "String")]
+    version_id: Uuid,
+    text: String,
+    context: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    stock: Vec<Count>,
+    /// When it was saved like this
+    #[serde(with = "time::serde::rfc3339")]
+    #[schemars(with = "String")]
+    saved_at: OffsetDateTime,
+}
+
+impl From<Version> for EarlierVersion {
+    fn from(Version { id, text, context, stock, saved_at }: Version) -> Self {
+        let stock = stock.into_iter().map(|PastStock { count, place }| Count {
+            count,
+            place: place.map(|place| place.path).unwrap_or_default(),
+        });
+        Self { version_id: id.0, text, context, stock: stock.collect(), saved_at }
+    }
 }
 
 #[derive(Serialize, JsonSchema)]

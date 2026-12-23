@@ -2,6 +2,7 @@
 
 use rmcp::schemars::{self, JsonSchema};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Deserialize, JsonSchema)]
@@ -74,6 +75,41 @@ pub struct WantedPhoto {
     pub id: Uuid,
     /// 1 for the first photo, which is shown if this is left out
     pub number: Option<u32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct Chosen {
+    /// The id of the note or item
+    #[schemars(with = "String")]
+    pub id: Uuid,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct DeletedPage {
+    /// Only what was deleted before this. To get the next ones, use the deleted_at of the last one
+    /// in the previous answer
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    #[schemars(with = "Option<String>")]
+    pub deleted_before: Option<OffsetDateTime>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct ChosenVersion {
+    /// The id of the note or item
+    #[schemars(with = "String")]
+    pub id: Uuid,
+    /// The version_id in the answer of list_versions
+    #[schemars(with = "String")]
+    pub version_id: Uuid,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct Move {
+    /// The id of the note or item in the search results
+    #[schemars(with = "String")]
+    pub id: Uuid,
+    /// The name of the workspace it moves to
+    pub workspace: String,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

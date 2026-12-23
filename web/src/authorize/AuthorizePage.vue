@@ -36,7 +36,7 @@ const refuse = (url: string) => location.assign(url)
     <p>
       <strong class="wrap-anywhere">{{ asking }}</strong> asks for this. It could find your notes
       and items, with their places and the codes in their photos. What it finds is sent to the
-      company that runs it. It can't delete anything.
+      company that runs it. It can't delete anything for good.
     </p>
     <p v-if="app.is_local" class="text-danger">
       This gives access to a program on this computer ({{ app.redirect_host }}). Only allow it if

@@ -13,7 +13,13 @@ export interface AppAccess {
   rights: AppRights
 }
 
-const EVERYTHING: AppRights = { read_only: false, can_change_texts: true, can_see_photos: true }
+const EVERYTHING: AppRights = {
+  read_only: false,
+  can_change_texts: true,
+  can_see_photos: true,
+  can_delete_and_restore: true,
+  can_move: true,
+}
 
 /** Everything that the person can use themselves. New notes go to the current workspace. */
 export function useAppAccess() {

@@ -53,12 +53,15 @@ test("lets an app use the chosen workspaces, and returns to the app", async () =
   await user.click(family!)
   await user.click(shed!)
   await user.click(screen.getByLabelText(/^Can see photos/))
+  await user.click(screen.getByLabelText(/^Can move notes and items/))
   await user.click(screen.getByRole("button", { name: "Allow" }))
   await waitFor(() => expect(location.hash).toBe("#allowed"))
   expect(permission).toEqual({
     read_only: false,
     can_change_texts: true,
     can_see_photos: false,
+    can_delete_and_restore: true,
+    can_move: false,
     other_workspace_ids: ["w2"],
   })
 })

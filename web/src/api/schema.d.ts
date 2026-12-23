@@ -3597,6 +3597,16 @@ export interface components {
         AppRights: {
             /** @description Whether it can also change what notes and items say, unless it can only search */
             can_change_texts?: boolean;
+            /**
+             * @description Whether it can also move notes and items to the trash, and restore deleted ones and earlier
+             *     versions, unless it can only search
+             */
+            can_delete_and_restore?: boolean;
+            /**
+             * @description Whether it can also move notes and items to another workspace that it can use, unless it can
+             *     only search
+             */
+            can_move?: boolean;
             /** @description They do not say where they were taken */
             can_see_photos?: boolean;
             /** @description Whether it can only search */

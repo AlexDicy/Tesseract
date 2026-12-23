@@ -3524,6 +3524,14 @@
             "type": "boolean",
             "description": "Whether it can also change what notes and items say, unless it can only search"
           },
+          "can_delete_and_restore": {
+            "type": "boolean",
+            "description": "Whether it can also move notes and items to the trash, and restore deleted ones and earlier\nversions, unless it can only search"
+          },
+          "can_move": {
+            "type": "boolean",
+            "description": "Whether it can also move notes and items to another workspace that it can use, unless it can\nonly search"
+          },
           "can_see_photos": {
             "type": "boolean",
             "description": "They do not say where they were taken"

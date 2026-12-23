@@ -798,8 +798,13 @@ async fn sessions_end_with_their_way_to_sign_in(database: &TestDatabase) {
     assert_eq!(storage.sessions(&ada, session.created_at).await.unwrap(), [session]);
 }
 
-const EVERYTHING: AppRights =
-    AppRights { read_only: false, can_change_texts: true, can_see_photos: true };
+const EVERYTHING: AppRights = AppRights {
+    read_only: false,
+    can_change_texts: true,
+    can_see_photos: true,
+    can_delete_and_restore: true,
+    can_move: true,
+};
 
 fn only(access: &WorkspaceAccess) -> AppAccess {
     AppAccess::new(access.clone(), Vec::new(), EVERYTHING)

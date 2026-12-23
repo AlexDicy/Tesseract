@@ -24,8 +24,9 @@ impl AccessTokenStorage for Store {
             "INSERT INTO access_tokens
              (id, token_hash, user_id, workspace_id, name, read_only, created_at, last_used_at,
               client_id, expires_at, refresh_hash, previous_refresh_hash, refresh_seed,
-              refreshed_at, can_change_texts, can_see_photos)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+              refreshed_at, can_change_texts, can_see_photos, can_delete_and_restore, can_move)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+                     $17, $18)
              ON CONFLICT (id) DO UPDATE
              SET token_hash = excluded.token_hash, workspace_id = excluded.workspace_id,
                  name = excluded.name, read_only = excluded.read_only,
@@ -35,7 +36,9 @@ impl AccessTokenStorage for Store {
                  previous_refresh_hash = excluded.previous_refresh_hash,
                  refresh_seed = excluded.refresh_seed, refreshed_at = excluded.refreshed_at,
                  can_change_texts = excluded.can_change_texts,
-                 can_see_photos = excluded.can_see_photos
+                 can_see_photos = excluded.can_see_photos,
+                 can_delete_and_restore = excluded.can_delete_and_restore,
+                 can_move = excluded.can_move
              WHERE access_tokens.user_id = excluded.user_id",
         )
         .bind(token.id.0)
@@ -54,6 +57,8 @@ impl AccessTokenStorage for Store {
         .bind(app.map(|app| app.refreshed_at))
         .bind(token.rights.can_change_texts)
         .bind(token.rights.can_see_photos)
+        .bind(token.rights.can_delete_and_restore)
+        .bind(token.rights.can_move)
         .execute(&mut *transaction)
         .await
         .map_err(failure)?;
@@ -148,7 +153,8 @@ impl AccessTokenStorage for Store {
     ) -> Result<bool> {
         let result = sqlx::query(
             "UPDATE access_tokens
-             SET read_only = $3, can_change_texts = $4, can_see_photos = $5
+             SET read_only = $3, can_change_texts = $4, can_see_photos = $5,
+                 can_delete_and_restore = $6, can_move = $7
              WHERE id = $1 AND user_id = $2",
         )
         .bind(id.0)
@@ -156,6 +162,8 @@ impl AccessTokenStorage for Store {
         .bind(rights.read_only)
         .bind(rights.can_change_texts)
         .bind(rights.can_see_photos)
+        .bind(rights.can_delete_and_restore)
+        .bind(rights.can_move)
         .execute(&self.pool)
         .await
         .map_err(failure)?;
@@ -232,6 +240,8 @@ impl FromRow<'_, Row> for AccessTokenRow {
                 read_only: row.try_get("read_only")?,
                 can_change_texts: row.try_get("can_change_texts")?,
                 can_see_photos: row.try_get("can_see_photos")?,
+                can_delete_and_restore: row.try_get("can_delete_and_restore")?,
+                can_move: row.try_get("can_move")?,
             },
             created_at: row.try_get("created_at")?,
             last_used_at: row.try_get("last_used_at")?,
