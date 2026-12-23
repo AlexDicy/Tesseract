@@ -3,7 +3,7 @@
   "info": {
     "title": "Tesseract",
     "description": "See api.md for how to use it.",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "paths": {
     "/api/access-tokens": {
