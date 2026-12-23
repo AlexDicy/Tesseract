@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AccessToken } from "@/api/types"
 import ConfirmButton from "@/components/ConfirmButton.vue"
+import CopyField from "@/components/CopyField.vue"
 import { formatDay } from "@/components/dates"
 import ListRow from "@/components/ListRow.vue"
 import MutationStatus from "@/components/MutationStatus.vue"
@@ -10,13 +11,14 @@ import QueryStatus from "@/components/QueryStatus.vue"
 import ConnectAiApp from "./ConnectAiApp.vue"
 import { useAccessTokens, useDeleteAccessToken } from "./queries"
 
+const address = `${location.origin}/mcp`
 const query = useAccessTokens()
 const remove = useDeleteAccessToken()
 
-function describe({ workspace_name, read_only, last_used_at }: AccessToken) {
+function describe({ website, workspace_name, read_only, last_used_at }: AccessToken) {
   const access = read_only ? "can search" : "can search and save"
   const use = last_used_at ? `last used ${formatDay(last_used_at)}` : "not used yet"
-  return `${workspace_name}, ${access}, ${use}`
+  return [website, workspace_name, access, use].filter(Boolean).join(", ")
 }
 </script>
 
@@ -43,6 +45,14 @@ function describe({ workspace_name, read_only, last_used_at }: AccessToken) {
     </ul>
     <QueryStatus v-else :query />
     <MutationStatus :mutation="remove" />
-    <ConnectAiApp />
+    <CopyField
+      label="Add this address to the app, in Claude as a custom connector"
+      :text="address"
+    />
+    <p class="text-sm text-muted">The app then brings you here to choose what it can use.</p>
+    <details>
+      <summary class="min-h-11 content-center">Use an access token instead</summary>
+      <ConnectAiApp :address />
+    </details>
   </PageSection>
 </template>

@@ -1,8 +1,9 @@
 //! The core and the database together.
 
+use sha2::{Digest, Sha256};
 use tesseract_core::{
-    AccessTokenId, Draft, Embedding, Error, Record, RecordId, Role, SignInMethod, Tesseract, Token,
-    TokenHash, User, WorkspaceAccess,
+    AccessTokenId, AppTokens, Draft, Embedding, Error, Record, RecordId, Role, SignInMethod,
+    Tesseract, Token, TokenHash, User, WorkspaceAccess,
 };
 use tesseract_testing::{TestDatabase, test_on_each_database};
 use time::Duration;
@@ -19,6 +20,8 @@ test_on_each_database!(
     an_invitation_works_once_until_it_expires,
     sessions_end_with_their_way_to_sign_in,
     an_access_token_opens_one_workspace,
+    an_app_can_repeat_a_refresh_until_it_has_the_answer,
+    an_app_that_stops_refreshing_loses_access,
 );
 
 async fn user_with_workspace(tesseract: &Tesseract, name: &str) -> (User, WorkspaceAccess) {
@@ -273,4 +276,57 @@ async fn an_access_token_opens_one_workspace(database: &TestDatabase) {
     assert_eq!(tesseract.open_with_token(&token).await.unwrap().role(), Role::Reader);
     tesseract.remove_member(&ada, &ben_user).await.unwrap();
     assert!(matches!(tesseract.open_with_token(&token).await, Err(Error::NotFound(_))));
+}
+
+const APP: &str = "https://app.example/client.json";
+
+/// As if the app had been connected for longer.
+async fn pass_time(database: &TestDatabase, user: &User, tokens: &AppTokens, time: Duration) {
+    let storage = database.storage().await;
+    let mut token = storage.access_tokens(user.id).await.unwrap().remove(0);
+    token.last_used_at = token.last_used_at.map(|used| used - time);
+    let app = token.app.as_mut().unwrap();
+    app.refreshed_at -= time;
+    app.expires_at -= time;
+    let hash = TokenHash(Sha256::digest(tokens.access.secret()).into());
+    assert!(storage.set_access_token(user.id, &hash, &token).await.unwrap());
+}
+
+async fn an_app_can_repeat_a_refresh_until_it_has_the_answer(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (user, access) = user_with_workspace(&tesseract, "Ada").await;
+    let first = tesseract.connect_app(&user, &access, APP, "App", false).await.unwrap();
+    tesseract.open_with_token(&first.access).await.unwrap();
+    let as_other = tesseract.refresh_app("https://b.example/client.json", &first.refresh).await;
+    assert!(matches!(as_other, Err(Error::NotFound(_))));
+
+    let second = tesseract.refresh_app(APP, &first.refresh).await.unwrap();
+    assert!(matches!(tesseract.open_with_token(&first.access).await, Err(Error::NotFound(_))));
+    pass_time(database, &user, &second, Duration::hours(2)).await;
+    let repeated = tesseract.refresh_app(APP, &first.refresh).await.unwrap();
+    assert_eq!(
+        (repeated.access, repeated.refresh),
+        (second.access.clone(), second.refresh.clone())
+    );
+
+    // Someone who still has the first one after that must have stolen it.
+    tesseract.open_with_token(&second.access).await.unwrap();
+    pass_time(database, &user, &second, Duration::minutes(2)).await;
+    for token in [&first.refresh, &second.refresh] {
+        let refused = tesseract.refresh_app(APP, token).await;
+        assert!(matches!(refused, Err(Error::NotFound(_))));
+    }
+    assert!(tesseract.access_tokens(&user).await.unwrap().is_empty());
+}
+
+async fn an_app_that_stops_refreshing_loses_access(database: &TestDatabase) {
+    let tesseract = database.open("old").await;
+    let (user, access) = user_with_workspace(&tesseract, "Ada").await;
+    let first = tesseract.connect_app(&user, &access, APP, "App", false).await.unwrap();
+    pass_time(database, &user, &first, Duration::hours(1)).await;
+    assert!(matches!(tesseract.open_with_token(&first.access).await, Err(Error::NotFound(_))));
+    let second = tesseract.refresh_app(APP, &first.refresh).await.unwrap();
+    pass_time(database, &user, &second, Duration::days(91)).await;
+    let refused = tesseract.refresh_app(APP, &second.refresh).await;
+    assert!(matches!(refused, Err(Error::NotFound(_))));
 }

@@ -19,8 +19,11 @@ pub enum ApiError {
     InvalidRequest(String),
     #[error("sign in first")]
     NotSignedIn,
-    #[error("this needs a valid access token, which the settings page creates")]
-    AccessTokenRefused,
+    #[error("this needs a valid access token")]
+    AccessTokenRefused {
+        /// Where apps learn how to get one.
+        metadata: String,
+    },
     #[error("this passkey could not be verified")]
     PasskeyRefused,
     #[error("this took too long; start again")]
@@ -68,7 +71,7 @@ impl ApiError {
             Self::Core(Error::ContainsSecret(_)) => {
                 (StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::ContainsSecret)
             }
-            Self::NotSignedIn | Self::AccessTokenRefused => {
+            Self::NotSignedIn | Self::AccessTokenRefused { .. } => {
                 (StatusCode::UNAUTHORIZED, ErrorCode::NotSignedIn)
             }
             Self::PasskeyRefused => (StatusCode::FORBIDDEN, ErrorCode::PasskeyRefused),
@@ -109,8 +112,9 @@ impl IntoResponse for ApiError {
         let (status, code) = self.status_and_code();
         let body = Json(ErrorBody { code, message: self.to_string() });
         match self {
-            Self::AccessTokenRefused => {
-                (status, [(WWW_AUTHENTICATE, "Bearer")], body).into_response()
+            Self::AccessTokenRefused { metadata } => {
+                let challenge = format!("Bearer resource_metadata=\"{metadata}\"");
+                (status, [(WWW_AUTHENTICATE, challenge)], body).into_response()
             }
             _ => (status, body).into_response(),
         }

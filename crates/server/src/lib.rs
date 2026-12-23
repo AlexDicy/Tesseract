@@ -4,6 +4,7 @@
 mod attempts;
 mod error;
 mod mcp;
+mod oauth;
 mod passkeys;
 mod provider;
 mod routes;
@@ -14,12 +15,13 @@ mod web_page;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::Router;
 use axum::extract::{FromRef, Request, State};
 use axum::http::header::{CACHE_CONTROL, HeaderValue, ORIGIN, X_CONTENT_TYPE_OPTIONS};
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::any;
+use axum::routing::{any, get};
+use axum::{Json, Router};
+use serde_json::Value;
 use tesseract_core::Tesseract;
 use tokio::net::TcpListener;
 use tokio::signal;
@@ -30,6 +32,7 @@ pub use crate::provider::ProviderSettings;
 pub use crate::web_address::WebAddress;
 
 use crate::error::{ApiError, Result};
+use crate::oauth::OAuth;
 use crate::passkeys::Passkeys;
 use crate::provider::Provider;
 
@@ -42,6 +45,7 @@ struct App {
     address: WebAddress,
     passkeys: Arc<Passkeys>,
     provider: Option<Arc<Provider>>,
+    oauth: Arc<OAuth>,
 }
 
 impl FromRef<App> for Tesseract {
@@ -60,10 +64,13 @@ pub fn router(
         tesseract,
         passkeys: Arc::new(Passkeys::new(&address)),
         provider: provider.map(|settings| Arc::new(Provider::new(settings, &address))),
+        oauth: Arc::new(OAuth::new(&address)),
         address,
     };
     let (api, _) = routes::all().split_for_parts();
     api.route(mcp::PATH, any(mcp::answer))
+        .route(oauth::RESOURCE_METADATA, get(resource_metadata))
+        .route(oauth::SERVER_METADATA, get(server_metadata))
         .route("/api/{*unknown}", any(async || ApiError::NotFound))
         .method_not_allowed_fallback(async || ApiError::NotFound)
         .layer(middleware::from_fn(limit_time))
@@ -104,6 +111,14 @@ async fn stop_requested() {
         () = interrupted => {}
         () = terminated => {}
     }
+}
+
+async fn resource_metadata(State(app): State<App>) -> Json<Value> {
+    Json(app.oauth.resource_metadata())
+}
+
+async fn server_metadata(State(app): State<App>) -> Json<Value> {
+    Json(app.oauth.server_metadata())
 }
 
 async fn limit_time(request: Request, next: Next) -> Result<Response> {

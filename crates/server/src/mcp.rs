@@ -16,6 +16,7 @@ use tesseract_core::{Draft, Error, Record, RecordId, Tesseract, Token, Workspace
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::App;
 use crate::error::ApiError;
 
 pub const PATH: &str = "/mcp";
@@ -28,12 +29,13 @@ const ABOUT_HITS: &str = "The closest notes, best first, even if none answers th
 
 /// Requests do not depend on each other, so apps continue after a restart as if nothing happened.
 pub async fn answer(
-    State(tesseract): State<Tesseract>,
+    State(App { tesseract, oauth, .. }): State<App>,
     request: Request,
 ) -> Result<Response, ApiError> {
-    let token = bearer_token(request.headers()).ok_or(ApiError::AccessTokenRefused)?;
+    let refused = || ApiError::AccessTokenRefused { metadata: oauth.resource_metadata_address() };
+    let token = bearer_token(request.headers()).ok_or_else(refused)?;
     let access = tesseract.open_with_token(&token).await.map_err(|error| match error {
-        Error::NotFound(_) => ApiError::AccessTokenRefused,
+        Error::NotFound(_) => refused(),
         error => error.into(),
     })?;
     let notes = Notes { tesseract, access };

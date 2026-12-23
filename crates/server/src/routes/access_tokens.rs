@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use tesseract_core::{AccessTokenId, Tesseract};
 use time::OffsetDateTime;
+use url::Url;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -34,6 +35,8 @@ pub struct AccessToken {
     created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
     last_used_at: Option<OffsetDateTime>,
+    /// The website of an app that asked for access by itself
+    website: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -51,8 +54,13 @@ impl From<tesseract_core::AccessToken> for AccessToken {
             read_only: token.read_only,
             created_at: token.created_at,
             last_used_at: token.last_used_at,
+            website: token.app.and_then(|app| website(&app.client_id)),
         }
     }
+}
+
+fn website(client_id: &str) -> Option<String> {
+    Url::parse(client_id).ok()?.host_str().map(str::to_owned)
 }
 
 /// List your access tokens, newest first

@@ -2,9 +2,9 @@
 import { useMutation } from "@tanstack/vue-query"
 
 import AppButton from "@/components/AppButton.vue"
+import EntrancePage from "@/components/EntrancePage.vue"
 import MutationStatus from "@/components/MutationStatus.vue"
 
-import EntrancePage from "./EntrancePage.vue"
 import { signInWithPasskey } from "./passkeys"
 import { useProviderName, useProviderSignIn } from "./provider"
 import ProviderFailure from "./ProviderFailure.vue"

@@ -2,9 +2,9 @@ use async_trait::async_trait;
 use time::OffsetDateTime;
 
 use crate::{
-    AccessToken, AccessTokenId, Invitation, Member, Membership, Record, RecordId, RecordPosition,
-    Result, Role, Session, SessionId, SignIn, SignInId, TokenHash, User, UserId, Workspace,
-    WorkspaceId,
+    AccessToken, AccessTokenId, ConnectedApp, Invitation, Member, Membership, Record, RecordId,
+    RecordPosition, Result, Role, Session, SessionId, SignIn, SignInId, TokenHash, User, UserId,
+    Workspace, WorkspaceId,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -163,6 +163,19 @@ pub trait AccessTokenStorage: Send + Sync {
     async fn access_tokens(&self, user: UserId) -> Result<Vec<AccessToken>>;
     /// With the role of its user in the workspace.
     async fn access_token(&self, hash: &TokenHash) -> Result<Option<(AccessToken, Role)>>;
+    /// Finds the current and the previous refresh token of an app, with the user it belongs to.
+    async fn access_token_by_refresh(
+        &self,
+        refresh: &TokenHash,
+    ) -> Result<Option<(UserId, AccessToken)>>;
+    /// Returns false, and changes nothing, if the previous refresh token is neither the current
+    /// one nor the one before.
+    async fn refresh_access_token(
+        &self,
+        id: AccessTokenId,
+        hash: &TokenHash,
+        app: &ConnectedApp,
+    ) -> Result<bool>;
     async fn set_access_token_used(&self, id: AccessTokenId, now: OffsetDateTime) -> Result<()>;
     /// Returns false if there is no such token.
     async fn delete_access_token(&self, user: UserId, id: AccessTokenId) -> Result<bool>;

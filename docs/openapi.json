@@ -73,6 +73,100 @@
         }
       }
     },
+    "/api/authorization": {
+      "get": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "Find out which app asks for access",
+        "description": "The parameters are those that the app added to the address of the page.",
+        "parameters": [
+          {
+            "name": "response_type",
+            "in": "query",
+            "description": "`code`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "description": "The https address where the app describes itself",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "description": "Where the app wants the answer",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "description": "`S256`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "description": "The address of the MCP server",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "The app gets it back",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskingApp"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -635,6 +729,57 @@
         ]
       }
     },
+    "/api/token": {
+      "post": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "Exchange a code or a refresh token for new tokens",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tokens"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenFailure"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/api/workspaces": {
       "get": {
         "tags": [
@@ -739,6 +884,118 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreatedAccessToken"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/authorizations": {
+      "post": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "Let the app use a workspace",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "response_type",
+            "in": "query",
+            "description": "`code`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "description": "The https address where the app describes itself",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "description": "Where the app wants the answer",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "description": "`S256`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "description": "The address of the MCP server",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "The app gets it back",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Permission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Permitted"
                 }
               }
             }
@@ -1237,6 +1494,13 @@
             "type": "boolean",
             "description": "Whether it can only search"
           },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The website of an app that asked for access by itself"
+          },
           "workspace_name": {
             "type": "string"
           }
@@ -1252,6 +1516,38 @@
               "null"
             ],
             "description": "The token of an invitation. Not needed with a session"
+          }
+        }
+      },
+      "AskingApp": {
+        "type": "object",
+        "description": "An app that asks for access",
+        "required": [
+          "name",
+          "website",
+          "redirect_host",
+          "is_local",
+          "refuse_url"
+        ],
+        "properties": {
+          "is_local": {
+            "type": "boolean",
+            "description": "Whether the answer goes to a program on the person's computer, which could be any program"
+          },
+          "name": {
+            "type": "string",
+            "description": "What the app calls itself. Always show the website next to it, because anyone can choose\nany name"
+          },
+          "redirect_host": {
+            "type": "string",
+            "description": "The host that gets the answer"
+          },
+          "refuse_url": {
+            "type": "string",
+            "description": "Tells the app that the person refused"
+          },
+          "website": {
+            "type": "string"
           }
         }
       },
@@ -1493,6 +1789,30 @@
           }
         }
       },
+      "Permission": {
+        "type": "object",
+        "required": [
+          "read_only"
+        ],
+        "properties": {
+          "read_only": {
+            "type": "boolean",
+            "description": "Whether the app can only search"
+          }
+        }
+      },
+      "Permitted": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Send the person here, which brings them back to the app"
+          }
+        }
+      },
       "ProviderPage": {
         "type": "object",
         "description": "Where to continue",
@@ -1693,6 +2013,116 @@
               "null"
             ],
             "description": "The name of the OpenID Connect provider, if one is set up. Passkeys always work"
+          }
+        }
+      },
+      "TokenFailure": {
+        "type": "object",
+        "description": "In the format of OAuth",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "`invalid_grant` if the person has to connect the app again"
+          }
+        }
+      },
+      "TokenRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "client_id",
+              "code",
+              "code_verifier",
+              "grant_type"
+            ],
+            "properties": {
+              "client_id": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "code_verifier": {
+                "type": "string"
+              },
+              "grant_type": {
+                "type": "string",
+                "enum": [
+                  "authorization_code"
+                ]
+              },
+              "redirect_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resource": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "client_id",
+              "refresh_token",
+              "grant_type"
+            ],
+            "properties": {
+              "client_id": {
+                "type": "string"
+              },
+              "grant_type": {
+                "type": "string",
+                "enum": [
+                  "refresh_token"
+                ]
+              },
+              "refresh_token": {
+                "type": "string"
+              },
+              "resource": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "Tokens": {
+        "type": "object",
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "refresh_token"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In seconds"
+          },
+          "refresh_token": {
+            "type": "string",
+            "description": "Works once, and replaces both tokens"
+          },
+          "token_type": {
+            "type": "string",
+            "description": "`Bearer`"
           }
         }
       },

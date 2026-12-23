@@ -1,7 +1,6 @@
 mod common;
 
 use axum::http::StatusCode;
-use axum::http::header::WWW_AUTHENTICATE;
 use common::Browser;
 use common::ai_app::AiApp;
 use serde_json::{Value, json};
@@ -90,5 +89,4 @@ async fn a_deleted_token_stops_working() {
 
     let answer = app.request("tools/list", json!({})).await;
     assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
-    assert_eq!(answer.headers[WWW_AUTHENTICATE], "Bearer");
 }

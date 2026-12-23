@@ -59,9 +59,14 @@ docker compose up --detach
 
 ## Use it from Claude
 
-Under "AI apps" in the settings, choose a workspace and whether Claude can only search or also save. You get a command that adds Tesseract to [Claude Code](https://code.claude.com/docs/en/mcp). Then ask "where did I put the ladder?" or say "remember that the ladder is in the garage".
+Add the address `https://<your domain>/mcp`, then sign in to Tesseract, and choose a workspace and whether Claude can only search or also save.
 
-Other apps work too if they support MCP and let you enter an access token. claude.ai and the Claude phone app [need OAuth](https://claude.com/docs/connectors/building/authentication) for most accounts, which comes later in [the plan](docs/architecture.md#plan).
+- **claude.ai and the phone app:** open [Connectors](https://claude.ai/customize/connectors) on claude.ai and add a custom connector. If it asks, choose "Sign in now" and "Use Claude's published identity". The phone app then has it too. Claude connects from Anthropic's servers, so your domain must be reachable from the internet over IPv4, without another sign-in in front of it.
+- **Claude Code:** run `claude mcp add --transport http --scope user tesseract https://<your domain>/mcp`, then `claude mcp login tesseract`. This also works if only your own network can reach Tesseract.
+
+Then ask "where did I put the ladder?" or say "remember that the ladder is in the garage".
+
+Other apps work too if they support MCP. For those that cannot sign in, create an access token under "AI apps" in the settings.
 
 **What an app finds leaves your server.** Claude sends it to Anthropic as part of the conversation, even though everything else runs at home. An app cannot change or delete notes, and removing it in the settings ends its access at once.
 

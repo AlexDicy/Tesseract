@@ -96,6 +96,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/authorization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find out which app asks for access
+         * @description The parameters are those that the app added to the address of the page.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description `code` */
+                    response_type: string;
+                    /** @description The https address where the app describes itself */
+                    client_id: string;
+                    /** @description Where the app wants the answer */
+                    redirect_uri: string;
+                    code_challenge: string;
+                    /** @description `S256` */
+                    code_challenge_method: string;
+                    /** @description The address of the MCP server */
+                    resource?: string;
+                    /** @description The app gets it back */
+                    state?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AskingApp"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -846,6 +907,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Exchange a code or a refresh token for new tokens */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/x-www-form-urlencoded": components["schemas"]["TokenRequest"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tokens"];
+                    };
+                };
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TokenFailure"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces": {
         parameters: {
             query?: never;
@@ -959,6 +1076,70 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["CreatedAccessToken"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/authorizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Let the app use a workspace */
+        post: {
+            parameters: {
+                query: {
+                    /** @description `code` */
+                    response_type: string;
+                    /** @description The https address where the app describes itself */
+                    client_id: string;
+                    /** @description Where the app wants the answer */
+                    redirect_uri: string;
+                    code_challenge: string;
+                    /** @description `S256` */
+                    code_challenge_method: string;
+                    /** @description The address of the MCP server */
+                    resource?: string;
+                    /** @description The app gets it back */
+                    state?: string;
+                };
+                header?: never;
+                path: {
+                    workspace_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Permission"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Permitted"];
                     };
                 };
                 /** @description The request failed */
@@ -1379,12 +1560,29 @@ export interface components {
             name: string;
             /** @description Whether it can only search */
             read_only: boolean;
+            /** @description The website of an app that asked for access by itself */
+            website?: string | null;
             workspace_name: string;
         };
         /** @description Who adds a way to sign in */
         AddSignIn: {
             /** @description The token of an invitation. Not needed with a session */
             invitation?: string | null;
+        };
+        /** @description An app that asks for access */
+        AskingApp: {
+            /** @description Whether the answer goes to a program on the person's computer, which could be any program */
+            is_local: boolean;
+            /**
+             * @description What the app calls itself. Always show the website next to it, because anyone can choose
+             *     any name
+             */
+            name: string;
+            /** @description The host that gets the answer */
+            redirect_host: string;
+            /** @description Tells the app that the person refused */
+            refuse_url: string;
+            website: string;
         };
         CreatedAccessToken: {
             /** @description For the app. It cannot be read again */
@@ -1468,6 +1666,14 @@ export interface components {
             /** @description The browser's answer, from `toJSON()` */
             credential: Record<string, never>;
         };
+        Permission: {
+            /** @description Whether the app can only search */
+            read_only: boolean;
+        };
+        Permitted: {
+            /** @description Send the person here, which brings them back to the app */
+            url: string;
+        };
         /** @description Where to continue */
         ProviderPage: {
             /** @description Send the browser there */
@@ -1541,6 +1747,38 @@ export interface components {
         SignInOptions: {
             /** @description The name of the OpenID Connect provider, if one is set up. Passkeys always work */
             provider?: string | null;
+        };
+        /** @description In the format of OAuth */
+        TokenFailure: {
+            /** @description `invalid_grant` if the person has to connect the app again */
+            error: string;
+        };
+        TokenRequest: {
+            client_id: string;
+            code: string;
+            code_verifier: string;
+            /** @enum {string} */
+            grant_type: "authorization_code";
+            redirect_uri?: string | null;
+            resource?: string | null;
+        } | {
+            client_id: string;
+            /** @enum {string} */
+            grant_type: "refresh_token";
+            refresh_token: string;
+            resource?: string | null;
+        };
+        Tokens: {
+            access_token: string;
+            /**
+             * Format: int64
+             * @description In seconds
+             */
+            expires_in: number;
+            /** @description Works once, and replaces both tokens */
+            refresh_token: string;
+            /** @description `Bearer` */
+            token_type: string;
         };
         /** @description The person who is signed in */
         User: {

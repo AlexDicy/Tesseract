@@ -1,6 +1,6 @@
 # Architecture
 
-Status: steps 1 to 5 of [the plan](#plan) are built. Last changed on 23 December 2026.
+Status: steps 1 to 6 of [the plan](#plan) are built. Last changed on 23 December 2026.
 
 ## Summary
 
@@ -200,10 +200,11 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 | The phone changes network while saving or searching | The page repeats the request for about 15 seconds, and waits while the phone is offline | Built |
 | The answer to a save gets lost | The app chooses the record's id, so sending the save again does not add a second record. For AI apps, the id follows from the text | Built |
 | Tesseract restarts while an AI app is connected | The app just continues, because no request depends on an earlier one | Built |
-| Tesseract stops during a job | Jobs are rows in the database. A job left unfinished is picked up again | Step 6 |
-| A job keeps failing | It is tried again later, a few times over some hours. Then it is marked as failed, with the reason and a button to try again. Other jobs carry on | Step 6 |
-| A cloud service is slow or down | Every call has a time limit, and the job is tried again later. Saving never waits for it | Step 6 |
-| The phone changes network during an upload | The photo is sent in parts. The page asks which parts arrived and sends the rest | Step 6 |
+| The answer to an app's token refresh gets lost | The app repeats the request and gets the same tokens | Built |
+| Tesseract stops during a job | Jobs are rows in the database. A job left unfinished is picked up again | Step 7 |
+| A job keeps failing | It is tried again later, a few times over some hours. Then it is marked as failed, with the reason and a button to try again. Other jobs carry on | Step 7 |
+| A cloud service is slow or down | Every call has a time limit, and the job is tried again later. Saving never waits for it | Step 7 |
+| The phone changes network during an upload | The photo is sent in parts. The page asks which parts arrived and sends the rest | Step 7 |
 
 Jobs may run twice, for example when Tesseract stops just before marking one as done, so each must be safe to repeat.
 
@@ -243,12 +244,19 @@ Data retention differs by model. Claude Opus 5.6 is on Anthropic's list of [mode
 
 ## Claude and other AI apps
 
-The MCP server offers a small set of tools: `search` and `save_note` today, and `find_items`, `update_item` and `list_places` with step 6. Deleting stays on the web page, where a person confirms it.
+The MCP server offers a small set of tools: `search` and `save_note` today, and `find_items`, `update_item` and `list_places` with step 7. Deleting stays on the web page, where a person confirms it.
 
-An access token belongs to one user and one workspace. It never allows more than its user may do, and can be limited to searching. People create and remove them on the settings page. It has no end date, so the page shows when each was last used.
+An app gets access to one workspace of one user. It never may do more than its user, and can be limited to searching. The settings page lists the apps, shows when each was last used, and removes them.
 
-- **Claude Code** connects with an access token.
-- **claude.ai and the phone app** connect from Anthropic's servers and [need OAuth](https://claude.com/docs/connectors/building/authentication) for most accounts. So the server [must be reachable from the internet](https://www.claude.com/docs/connectors/building) and let you approve the connection. Here Tesseract itself is the one granting access, which is separate from signing in with a provider. It comes last in the plan.
+**Apps ask for access with OAuth.** claude.ai and the phone app [need it](https://claude.com/docs/connectors/building/authentication) for most accounts. Here Tesseract itself grants the access, which is separate from signing in with a provider.
+
+- **Nobody registers apps.** An app's id is the address of a document in which it describes itself. Tesseract fetches it, only from public addresses, and accepts only the return addresses it lists. The older way, where any app can register itself, would need a table that strangers can fill.
+- **The person sees the website behind the app,** because an app can call itself anything. There is a warning if the access goes to another website, or to a program on the computer.
+- **Access tokens work for an hour.** The app then exchanges its refresh token for a new pair. If a used refresh token comes back although the app already had the new pair, someone may have stolen it, so the connection ends.
+
+**Access tokens that a person creates** are for apps that cannot sign in. They have no end date.
+
+claude.ai and the phone app connect from Anthropic's servers, so for them the server [must be reachable from the internet](https://claude.com/docs/connectors/building/authentication).
 
 Search results given to Claude are sent to Anthropic as part of the conversation, even when everything else runs at home. This is unavoidable, so the settings page and the setup guide say it.
 
@@ -288,6 +296,6 @@ tests/
 3. ~~**API, sign-in and container.** Running on the NAS with backups.~~
 4. ~~**Web page.** Notes and search.~~
 5. ~~**MCP server at home.** Claude can save and search.~~
-6. **Items.** Places, counts and photos, with location suggestions.
-7. **"Do I already own this?"** Including the optional language models.
-8. **Access from outside.** OAuth, for claude.ai and the phone.
+6. ~~**Access from outside.** OAuth, for claude.ai and the phone.~~
+7. **Items.** Places, counts and photos, with location suggestions.
+8. **"Do I already own this?"** Including the optional language models.

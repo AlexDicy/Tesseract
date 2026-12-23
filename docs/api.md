@@ -85,14 +85,23 @@ const { records } = await post(`${workspace}/search`, { question: "How do I reac
 
 ## Access for AI apps
 
-An access token lets an app use the [MCP](https://modelcontextprotocol.io) server at `/mcp`, which has the tools `search` and `save_note`. It is for one person and one workspace, and does not work for the REST API.
+An access token lets an app use the [MCP](https://modelcontextprotocol.io) server at `/mcp`, which has the tools `search` and `save_note`. It is for one person and one workspace, and does not work for the REST API. An app can ask for one, or a person creates one.
+
+**An app asks with OAuth,** as [MCP describes it](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization). It finds the addresses it needs through the 401 answer of `/mcp`.
+
+1. The app opens `/authorize`. Its `client_id` is the https address of [a document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) in which it describes itself, so it does not register.
+2. The page passes the parameters on to `GET /api/authorization`, which says who is asking, and shows that to the person.
+3. If the person agrees, `POST /api/workspaces/{workspace_id}/authorizations` returns the `url` that brings them back to the app with a code. It works once and for 5 minutes, and is lost when Tesseract restarts.
+4. The app exchanges the code at `/api/token` for an access token, which works for an hour, and a refresh token, which gets it the next two. If that answer gets lost, the app can repeat the refresh and gets the same tokens. Without a refresh for 90 days, the connection ends.
+
+**A person creates one** for apps that cannot ask:
 
 ```js
 const { secret } = await post(`${workspace}/access-tokens`, { id: uuidv7(), name: "Claude Code", read_only: false })
 ```
 
-The app sends the secret as `Authorization: Bearer <secret>`. Nobody can read it again. If the answer gets lost, repeat the request with the same id: the new secret replaces the lost one. A token ends when it is deleted, or when the person loses access to the workspace.
+The app sends the secret as `Authorization: Bearer <secret>`. Nobody can read it again. If the answer gets lost, repeat the request with the same id: the new secret replaces the lost one. It has no end date. Both kinds end when they are deleted, or when the person loses access to the workspace.
 
 ## Trying it during development
 
-Run `tesseract serve` with `TESSERACT_WEB_ADDRESS` set to the address in the browser. For the web page's development server that is `http://localhost:5173`, which passes `/api` on to port 8080. Without HTTPS, only `localhost` works.
+Run `tesseract serve` with `TESSERACT_WEB_ADDRESS` set to the address in the browser. For the web page's development server that is `http://localhost:5173`, which passes requests on to port 8080. Without HTTPS, only `localhost` works.

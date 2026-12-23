@@ -1,26 +1,25 @@
 <script setup lang="ts">
 import { v7 as uuidv7 } from "uuid"
-import { computed, ref, useId } from "vue"
+import { computed, ref } from "vue"
 
 import AppButton from "@/components/AppButton.vue"
+import CheckboxField from "@/components/CheckboxField.vue"
 import CopyField from "@/components/CopyField.vue"
 import MutationStatus from "@/components/MutationStatus.vue"
 import TextField from "@/components/TextField.vue"
 import { useWorkspace } from "@/workspaces/current-workspace"
-import { useWorkspaces } from "@/workspaces/queries"
+import WorkspaceField from "@/workspaces/WorkspaceField.vue"
 
 import { useCreateAccessToken } from "./queries"
 
-const address = `${location.origin}/mcp`
+const { address } = defineProps<{ address: string }>()
 
-const { data: workspaces } = useWorkspaces()
 const create = useCreateAccessToken()
 /** Stays the same if the person tries again, so that only one is created. */
 const id = ref(uuidv7())
 const name = ref("Claude Code")
 const workspaceId = ref(useWorkspace().value.id)
 const readOnly = ref(false)
-const workspaceField = useId()
 
 const command = computed(
   () =>
@@ -49,24 +48,10 @@ function connect() {
   <form v-else class="space-y-3" @submit.prevent="connect">
     <div class="flex flex-wrap items-end gap-2">
       <TextField v-model="name" label="Name of the app" required maxlength="64" />
-      <div v-if="workspaces && workspaces.length > 1">
-        <label :for="workspaceField" class="mb-1 block text-sm text-muted">Workspace</label>
-        <select
-          :id="workspaceField"
-          v-model="workspaceId"
-          class="h-11 rounded-lg border border-line bg-page px-3"
-        >
-          <option v-for="workspace in workspaces" :key="workspace.id" :value="workspace.id">
-            {{ workspace.name }}
-          </option>
-        </select>
-      </div>
+      <WorkspaceField v-model="workspaceId" />
       <AppButton type="submit" :pending="create.isPending.value">Connect</AppButton>
     </div>
-    <label class="flex min-h-11 items-center gap-2">
-      <input v-model="readOnly" type="checkbox" class="size-5 accent-accent" />
-      Can only search, not save
-    </label>
+    <CheckboxField v-model="readOnly" label="Can only search, not save" />
     <MutationStatus :mutation="create" />
   </form>
 </template>
