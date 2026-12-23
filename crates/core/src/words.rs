@@ -27,10 +27,11 @@ pub fn words(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Only the letters and digits, in lower case and without accents, because codes are printed and
-/// typed with different spaces and dashes.
+/// To compare codes, which are printed and typed with different spaces and dashes. The letters O,
+/// I and L become the digits that look like them.
 pub fn fold(text: &str) -> String {
-    simplify(text).chars().filter(|c| c.is_alphanumeric()).collect()
+    let letters = simplify(text).chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    letters.replace('o', "0").replace(['i', 'l'], "1")
 }
 
 fn simplify(text: &str) -> String {

@@ -12,7 +12,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use sha2::{Digest, Sha256};
 use tesseract_core::{
-    Checksum, Error, FoundCode, Location, PhotoFiles, PhotoId, PhotoSize, Result,
+    Checksum, Error, FoundCode, Location, PhotoFiles, PhotoId, PhotoSize, Pixels, Result,
+    TextReader,
 };
 use tokio::task::spawn_blocking;
 
@@ -27,11 +28,12 @@ pub struct PhotoFolder {
     path: PathBuf,
     /// A photo needs up to 350 MB while it is decoded, so only one is handled at a time.
     decoding: Arc<Mutex<()>>,
+    text_reader: Arc<dyn TextReader>,
 }
 
 impl PhotoFolder {
-    pub fn new(path: PathBuf) -> Self {
-        Self { path, decoding: Arc::default() }
+    pub fn new(path: PathBuf, text_reader: Arc<dyn TextReader>) -> Self {
+        Self { path, decoding: Arc::default(), text_reader }
     }
 
     async fn run<T: Send + 'static>(
@@ -96,11 +98,22 @@ impl PhotoFiles for PhotoFolder {
         .await
     }
 
+    async fn prepare_to_read(&self) -> Result<()> {
+        let text_reader = Arc::clone(&self.text_reader);
+        spawn_blocking(move || text_reader.prepare()).await.map_err(Error::storage)?
+    }
+
     async fn codes(&self, id: PhotoId) -> Result<Vec<FoundCode>> {
         self.run(id, |photos, folder| {
             let photo = fs::read(folder.join(ORIGINAL)).map_err(Error::storage)?;
-            let _one_at_a_time = photos.one_at_a_time();
-            codes::read(&photo)
+            let (mut codes, photo) = {
+                let _one_at_a_time = photos.one_at_a_time();
+                codes::read(&photo)?
+            };
+            let (width, height) = photo.dimensions();
+            let lines = photos.text_reader.read(Pixels { width, height, values: &photo })?;
+            codes::add_serial_numbers(&mut codes, &lines);
+            Ok(codes)
         })
         .await
     }
@@ -173,12 +186,25 @@ fn create_private_dir(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use tempfile::TempDir;
+    use tesseract_core::TextLine;
 
     use super::*;
 
+    struct ReadsNothing;
+
+    impl TextReader for ReadsNothing {
+        fn prepare(&self) -> Result<()> {
+            Ok(())
+        }
+
+        fn read(&self, _: Pixels<'_>) -> Result<Vec<TextLine>> {
+            Ok(Vec::new())
+        }
+    }
+
     fn photos() -> (TempDir, PhotoFolder) {
         let directory = tempfile::tempdir().unwrap();
-        let photos = PhotoFolder::new(directory.path().join("photos"));
+        let photos = PhotoFolder::new(directory.path().join("photos"), Arc::new(ReadsNothing));
         (directory, photos)
     }
 

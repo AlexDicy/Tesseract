@@ -13,7 +13,7 @@ use crate::error::Result;
 #[derive(Serialize, ToSchema)]
 pub struct Code {
     id: Uuid,
-    /// Such as "QR Code" or "EAN-13"
+    /// Such as "QR Code", "EAN-13" or "Serial number"
     format: String,
     text: String,
 }

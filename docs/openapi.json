@@ -2753,7 +2753,7 @@
         "properties": {
           "format": {
             "type": "string",
-            "description": "Such as \"QR Code\" or \"EAN-13\""
+            "description": "Such as \"QR Code\", \"EAN-13\" or \"Serial number\""
           },
           "id": {
             "type": "string",

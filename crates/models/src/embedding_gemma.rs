@@ -1,8 +1,6 @@
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
-use ort::environment::Environment;
 use ort::session::Session;
 use ort::value::TensorRef;
 use tesseract_core::{Embedder, Error, Result};
@@ -10,9 +8,8 @@ use tokenizers::{EncodeOptions, Tokenizer};
 use tokio::sync::OnceCell;
 use tokio::task::spawn_blocking;
 
-use crate::files::{DownloadError, ModelFile};
-
-type AnyError = Box<dyn std::error::Error + Send + Sync>;
+use crate::files::ModelFile;
+use crate::runtime::{AnyError, Settings, failure};
 
 /// Must change together with the files below, because vectors of different models do not mix.
 const MODEL: &str = "embeddinggemma-300m-q4@5090578d";
@@ -39,15 +36,6 @@ const MAX_TOKENS: usize = 2048;
 // The model was trained with these prefixes.
 const RECORD_PREFIX: &str = "title: none | text: ";
 const QUESTION_PREFIX: &str = "task: search result | query: ";
-
-#[derive(Clone, Debug)]
-pub struct Settings {
-    /// For the model's files, about 220 MB.
-    pub directory: PathBuf,
-    /// The ONNX Runtime library.
-    pub onnx_runtime: PathBuf,
-    pub threads: usize,
-}
 
 /// [EmbeddingGemma](https://ai.google.dev/gemma/docs/embeddinggemma) in its 4-bit version.
 ///
@@ -107,11 +95,7 @@ impl Loaded {
         let network = NETWORK.ensure(&settings.directory)?;
         Ok(Self {
             tokenizer: tokenizers::from_file(tokenizer)?,
-            session: Session::builder(&environment(&settings.onnx_runtime)?)?
-                .with_intra_threads(settings.threads)
-                // The original error cannot be sent between threads.
-                .map_err(|error| error.to_string())?
-                .commit_from_file(network)?,
+            session: settings.session()?.commit_from_file(network)?,
         })
     }
 
@@ -135,10 +119,6 @@ impl Loaded {
     }
 }
 
-fn environment(onnx_runtime: &Path) -> std::result::Result<Environment, AnyError> {
-    Ok(ort::environment::init_from(onnx_runtime)?.with_telemetry(false).build()?)
-}
-
 fn with_length_1(vector: &[f32]) -> Vec<f32> {
     let length = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
     vector.iter().map(|value| value / length).collect()
@@ -147,10 +127,5 @@ fn with_length_1(vector: &[f32]) -> Vec<f32> {
 async fn run_blocking<T: Send + 'static>(
     work: impl FnOnce() -> std::result::Result<T, AnyError> + Send + 'static,
 ) -> Result<T> {
-    spawn_blocking(work).await.map_err(Error::model)?.map_err(|error| {
-        match error.downcast_ref::<DownloadError>() {
-            Some(DownloadError::Request { .. }) => Error::unavailable(error),
-            _ => Error::model(error),
-        }
-    })
+    spawn_blocking(work).await.map_err(Error::model)?.map_err(failure)
 }

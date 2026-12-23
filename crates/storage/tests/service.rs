@@ -453,8 +453,11 @@ async fn an_item_is_found_by_the_code_in_its_photos(database: &TestDatabase) {
     };
     assert_eq!(read(&personal).await, []);
     let codes = read(&family).await;
-    let [code] = codes.as_slice() else { panic!("{codes:?}") };
-    assert_eq!((&*code.format, &*code.text), ("Code 128", "SN-4711-AB1234"));
+    let texts = Vec::from_iter(codes.iter().map(|code| (&*code.format, &*code.text)));
+    assert_eq!(texts, [("Code 128", "SN-4711-AB1234"), ("Serial number", "0815-XY")]);
+    // Easily confused with zeros.
+    assert_eq!(best(&tesseract, &family, "O815-XY").await.id, drill);
+    let code = &codes[0];
 
     let elsewhere = tesseract.remove_code(&personal, drill, code.id).await;
     assert!(matches!(elsewhere, Err(Error::NotFound(_))));
@@ -468,7 +471,7 @@ async fn an_item_is_found_by_the_code_in_its_photos(database: &TestDatabase) {
     assert_eq!(read(&family).await, codes);
     tesseract.remove_code(&family, drill, code.id).await.unwrap();
     assert_eq!(tesseract.read_photos().await.unwrap(), 0);
-    assert_eq!(read(&family).await, []);
+    assert_eq!(read(&family).await, codes[1..]);
     assert_eq!(best(&tesseract, &family, "SN-4711-AB1234").await.id, other.id);
 }
 

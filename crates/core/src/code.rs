@@ -1,7 +1,7 @@
 //! QR codes, barcodes and the like that are read from photos, so that an item can be found by its
 //! serial number.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -49,6 +49,11 @@ impl Tesseract {
     /// read. One that fails does not stop the others, and is tried again by the next call.
     pub async fn read_photos(&self) -> Result<usize> {
         let unread = retry(|| self.storage.unread_photos(MAX_READ_ATTEMPTS)).await?;
+        if unread.is_empty() {
+            return Ok(0);
+        }
+        // Not an attempt, because it says nothing about the photos.
+        retry(|| self.photos.prepare_to_read()).await?;
         let mut read = 0;
         let mut failure = None;
         for photo in unread {
@@ -122,27 +127,41 @@ fn worth_keeping(found: Vec<FoundCode>) -> Vec<Code> {
     codes
 }
 
-/// What a question may contain of a code. Numbers next to each other also count as one, because
-/// long ones are printed in groups.
-pub fn code_parts(question: &str) -> Vec<String> {
-    let mut parts = BTreeSet::from_iter(key_words(question));
-    let mut group = String::new();
-    for word in question.split_whitespace().map(fold) {
-        if has_digit(&word) {
-            group += &word;
-            parts.insert(word);
-        } else {
-            parts.insert(std::mem::take(&mut group));
-        }
-    }
-    parts.insert(group);
-    parts.retain(|part| part.chars().count() >= MIN_PART_CHARS);
-    parts.into_iter().take(MAX_PARTS).collect()
+/// What a question may contain of a code.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct CodePart {
+    pub folded: String,
+    /// As it is in the texts of records, if it is a word.
+    pub word: String,
+    /// Whether it can only mean a code. Others, such as a year, may be there by chance.
+    pub is_clear: bool,
 }
 
-/// Whether the part can only mean a code. Others, such as a year, may be there by chance.
-pub fn names_code(part: &str, question: &str) -> bool {
-    has_digit(part) && (part.chars().count() >= MIN_CLEAR_PART_CHARS || fold(question) == part)
+/// Numbers next to each other also count as one, because long ones are printed in groups.
+pub fn code_parts(question: &str) -> Vec<CodePart> {
+    let mut numbers = Vec::new();
+    let mut group = String::new();
+    for word in question.split_whitespace() {
+        if has_digit(word) {
+            group += word;
+            numbers.push(word.to_owned());
+        } else {
+            numbers.push(std::mem::take(&mut group));
+        }
+    }
+    numbers.push(group);
+
+    let whole = fold(question);
+    let words = key_words(question).into_iter().chain(numbers);
+    let parts = words.filter_map(|word| {
+        let folded = fold(&word);
+        let length = folded.chars().count();
+        let is_clear = has_digit(&word) && (length >= MIN_CLEAR_PART_CHARS || folded == whole);
+        (length >= MIN_PART_CHARS).then_some(CodePart { folded, word, is_clear })
+    });
+    // The words come first, so that the same part is the word.
+    let mut seen = HashSet::new();
+    parts.filter(|part| seen.insert(part.folded.clone())).take(MAX_PARTS).collect()
 }
 
 fn has_digit(text: &str) -> bool {
@@ -163,18 +182,22 @@ mod tests {
         assert_eq!(Vec::from_iter(kept.iter().map(|code| &code.text)), ["SN 47 11"]);
     }
 
+    fn parts(question: &str) -> Vec<(String, bool)> {
+        code_parts(question).into_iter().map(|part| (part.folded, part.is_clear)).collect()
+    }
+
     #[test]
     fn a_question_can_contain_a_code_in_groups() {
-        assert_eq!(code_parts("8 001916 002326"), ["001916", "002326", "8001916002326"]);
-        assert_eq!(code_parts("Where is AB-12/34?"), ["ab1234"]);
-        assert!(code_parts("saw 12").is_empty());
+        let expected = ["001916", "002326", "8001916002326"].map(|part| (part.to_owned(), true));
+        assert_eq!(parts("8 001916 002326"), expected);
+        assert_eq!(parts("Where is AB-12/34?"), [("ab1234".to_owned(), true)]);
+        assert!(parts("saw 12").is_empty());
     }
 
     #[test]
     fn a_short_number_means_a_code_only_by_itself() {
-        assert!(names_code("4711", "47-11"));
-        assert!(names_code("ab1234", "drill ab1234"));
-        assert!(!names_code("2025", "bills of 2025"));
-        assert!(!names_code("hammer", "hammer"));
+        assert_eq!(parts("47-11"), [("4711".to_owned(), true)]);
+        assert!(parts("bills of 2025").contains(&("2025".to_owned(), false)));
+        assert!(!parts("hammer")[0].1);
     }
 }

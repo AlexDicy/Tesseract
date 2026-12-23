@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use tesseract_core::{Draft, RecordId, SearchHit, Stock, Tesseract};
-use tesseract_models::{EmbeddingGemma, Settings};
+use tesseract_models::{EmbeddingGemma, LabelReader, Settings};
 use tesseract_photos::PhotoFolder;
 use tesseract_storage::SqliteStorage;
 
@@ -41,12 +41,14 @@ async fn finds_the_right_record() {
     let directory = tempfile::tempdir().unwrap();
     let storage =
         SqliteStorage::open(&directory.path().join("test.db"), directory.path()).await.unwrap();
-    let photos = PhotoFolder::new(directory.path().join("photos"));
-    let embedder = EmbeddingGemma::new(Settings {
+    let models = Settings {
         directory: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/models"),
         onnx_runtime: std::env::var_os("ORT_DYLIB_PATH").expect("ORT_DYLIB_PATH is set").into(),
         threads: 4,
-    });
+    };
+    let embedder = EmbeddingGemma::new(models.clone());
+    let label_reader = Arc::new(LabelReader::new(models));
+    let photos = PhotoFolder::new(directory.path().join("photos"), label_reader);
     let tesseract = Tesseract::new(Arc::new(storage), Arc::new(embedder), Arc::new(photos));
     let user = tesseract.create_user("Ada").await.unwrap();
     let workspace = tesseract.workspaces(&user).await.unwrap().remove(0).workspace;

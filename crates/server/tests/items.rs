@@ -107,7 +107,7 @@ async fn codes_are_listed_until_they_are_removed() {
     );
     let code = format!("{address}/{}", codes[0]["id"].as_str().unwrap());
     assert_eq!(browser.delete(&code).await.status, StatusCode::NO_CONTENT);
-    assert_eq!(browser.get(&address).await.ok()["codes"], json!([]));
+    assert_eq!(browser.get(&address).await.ok()["codes"], json!([codes[1]]));
 }
 
 #[tokio::test]

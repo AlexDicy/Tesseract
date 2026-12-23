@@ -36,6 +36,8 @@ COPY --from=build /image/tesseract /usr/bin/
 COPY --from=build /image/lib/ /usr/lib/tesseract/
 COPY --from=build --chown=nonroot:nonroot /image/data /data
 COPY --from=build --chown=nonroot:nonroot /image/backups /backups
+# Returns the memory for a large photo to the system, instead of keeping about 80 MB of it.
+ENV MALLOC_MMAP_THRESHOLD_=1048576 MALLOC_TRIM_THRESHOLD_=1048576
 ENV ORT_DYLIB_PATH=/usr/lib/tesseract/libonnxruntime.so \
     TESSERACT_DATA_DIR=/data \
     TESSERACT_BACKUP_DIR=/backups \

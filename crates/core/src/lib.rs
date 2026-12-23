@@ -14,9 +14,11 @@ mod place;
 mod ranking;
 mod retry;
 mod secrets;
+mod serial_number;
 mod service;
 mod sign_in;
 mod storage;
+mod text_reader;
 mod token;
 mod trash;
 mod words;
@@ -37,12 +39,14 @@ pub use photo::{Checksum, Photo, PhotoFiles, PhotoSize};
 pub use place::{Location, Place, Places};
 pub use retry::retry;
 pub use secrets::SecretKind;
+pub use serial_number::{TextLine, serial_numbers};
 pub use service::Tesseract;
 pub use sign_in::{Invitation, Session, SignIn, SignInMethod};
 pub use storage::{
     AccessTokenStorage, CodeStorage, Embedding, PersonStorage, PhotoStorage, PlaceStorage,
     SearchIndex, SignInStorage, Similarity, Storage, TrashStorage, WordMatch,
 };
+pub use text_reader::{Pixels, TextReader};
 pub use token::{Token, TokenHash};
 pub use trash::TrashedRecord;
 pub use words::fold;

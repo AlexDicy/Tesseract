@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use tesseract_core::{Storage, Tesseract, retry};
-use tesseract_models::EmbeddingGemma;
+use tesseract_models::{EmbeddingGemma, LabelReader};
 use tesseract_photos::PhotoFolder;
 use tesseract_storage::{Backups, PostgresStorage, SqliteStorage};
 
@@ -43,12 +43,14 @@ impl Opened {
                     (Arc::new(storage.clone()), Some(storage))
                 }
             };
-        let embedder = EmbeddingGemma::new(tesseract_models::Settings {
+        let models = tesseract_models::Settings {
             directory: settings.data_dir.join("models"),
             onnx_runtime: settings.onnx_runtime.clone(),
             threads: settings.threads,
-        });
-        let photos = PhotoFolder::new(settings.data_dir.join("photos"));
+        };
+        let embedder = EmbeddingGemma::new(models.clone());
+        let label_reader = Arc::new(LabelReader::new(models));
+        let photos = PhotoFolder::new(settings.data_dir.join("photos"), label_reader);
         let tesseract = Tesseract::new(storage, Arc::new(embedder), Arc::new(photos));
         Ok(Self { tesseract, sqlite, backup_dir })
     }

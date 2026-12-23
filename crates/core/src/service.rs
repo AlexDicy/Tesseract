@@ -5,7 +5,7 @@ use std::sync::Arc;
 use time::OffsetDateTime;
 use tokio::sync::Notify;
 
-use crate::code::{code_parts, names_code};
+use crate::code::code_parts;
 use crate::ranking::rank;
 use crate::retry::retry;
 use crate::secrets::find_secret;
@@ -270,12 +270,13 @@ impl Tesseract {
             place_matches.extend(self.place_matches(access, &words).await?);
         }
         let parts = code_parts(question);
+        let folded = Vec::from_iter(parts.iter().map(|part| part.folded.clone()));
         let mut code_matches = HashSet::new();
-        for found in self.storage.code_matches(&workspaces, &parts).await? {
-            if names_code(&found.word, question) {
-                code_matches.insert(found.record);
-            } else {
-                matches.push(found);
+        for WordMatch { word, record } in self.storage.code_matches(&workspaces, &folded).await? {
+            match parts.iter().find(|part| part.folded == word) {
+                Some(part) if part.is_clear => _ = code_matches.insert(record),
+                Some(part) => matches.push(WordMatch { word: part.word.clone(), record }),
+                None => {}
             }
         }
         let record_count = self.storage.count_records(&workspaces).await?;

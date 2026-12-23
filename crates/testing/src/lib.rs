@@ -5,7 +5,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use sqlx::{AssertSqlSafe, PgPool};
 use tempfile::TempDir;
-use tesseract_core::{Embedder, Result, Storage, Tesseract};
+use tesseract_core::{Embedder, Pixels, Result, Storage, Tesseract, TextLine, TextReader};
 use tesseract_photos::PhotoFolder;
 use tesseract_storage::{PostgresStorage, SqliteStorage};
 use url::Url;
@@ -36,6 +36,20 @@ impl Embedder for SameForAll {
     }
 }
 
+/// Reads the same label in every photo.
+struct SameSerialNumber;
+
+impl TextReader for SameSerialNumber {
+    fn prepare(&self) -> Result<()> {
+        Ok(())
+    }
+
+    fn read(&self, _: Pixels<'_>) -> Result<Vec<TextLine>> {
+        let text = "Serial No. 0815-XY".to_owned();
+        Ok(vec![TextLine { text, center: (0.0, 0.0), width: 90.0, height: 10.0, angle: 0.0 }])
+    }
+}
+
 /// An empty database and photo folder, removed after the test.
 pub struct TestDatabase {
     directory: TempDir,
@@ -62,7 +76,8 @@ impl TestDatabase {
     }
 
     pub async fn open(&self, model: &'static str) -> Tesseract {
-        let photos = PhotoFolder::new(self.directory.path().join("photos"));
+        let photos = self.directory.path().join("photos");
+        let photos = PhotoFolder::new(photos, Arc::new(SameSerialNumber));
         Tesseract::new(self.storage().await, Arc::new(SameForAll { model }), Arc::new(photos))
     }
 

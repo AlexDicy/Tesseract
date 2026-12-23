@@ -45,7 +45,7 @@ pub fn decode(photo: &[u8]) -> Result<(DynamicImage, Option<Vec<u8>>)> {
     Ok((photo, colours))
 }
 
-fn shrink(photo: DynamicImage, side: u32) -> DynamicImage {
+pub fn shrink(photo: DynamicImage, side: u32) -> DynamicImage {
     if photo.width().max(photo.height()) > side { photo.thumbnail(side, side) } else { photo }
 }
 

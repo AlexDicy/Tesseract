@@ -144,14 +144,17 @@ The confirmation matters because a model can misread a photo, and a wrong count 
 
 ## Codes in photos
 
-A photo of a label is enough to find the item by its serial number later. QR codes, barcodes, Data Matrix, PDF417 and Aztec codes are read from every photo in the background, shortly after it arrives. Photos from before this feature are read after the upgrade.
+A photo of a label is enough to find the item by its serial number later. QR codes, barcodes, Data Matrix, PDF417 and Aztec codes are read from every photo in the background, shortly after it arrives, and so are printed serial numbers. Photos from before this feature are read after the upgrade.
 
 - **What was read stays apart** from what the person wrote. It belongs to the photo, so it goes with it when the photo is removed or the item moves. The page of the item lists it, and a code that a person removes does not come back.
 - **Codes that give access are not kept,** because nobody can see what a code contains. This covers Wi-Fi passwords, sign-in codes, addresses with a password or token, setup codes of smart home devices, and what the [check for secrets](#security-and-privacy) finds in a note. Neither are codes that only contain bytes, or more than 500 characters. The photo itself still shows them.
+- **Of printed text, only what is labelled as a serial number is kept,** such as after "S/N" or "Matricola", because a sticker on a router also shows its password. A number without such a label is not found.
 - **Tesseract's own labels are left out,** because the label on a box says where something is, not what it is.
 - **A crash is not repeated forever.** Each attempt is counted before it starts, and a photo is given up after three.
 
 We compared two libraries on 22 everyday photos with small, bent and crowded codes. [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) read them in 0.8 seconds without a mistake. [rxing](https://github.com/rxing-core/rxing), which is written in Rust, found about as many but took 9 seconds and read two codes that were not there. zxing-cpp is C++, so it only gets the pixels, which Rust code has decoded.
+
+Printed text is read with [PP-OCRv6](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx), two small models of 23 MB together under the Apache 2.0 licence. They run on the CPU in the same ONNX Runtime as the embedding model and are only in memory while a photo is read. Most photos took under a second, and a page full of text 8 seconds. On 52 photos of type plates, many of them worn or engraved, the right number was picked for 30, and for 9 a wrong one, mostly with a character misread or missing. Searching by a part therefore often still works, and the similar characters O and 0, or I, L and 1, count as the same.
 
 ## Deleting
 
@@ -195,6 +198,7 @@ Chrome's [built-in Gemini Nano](https://developer.chrome.com/docs/ai/prompt-api)
 | Photo describer | Off, local through Ollama, or Claude | Loaded only when a photo arrives |
 | Photos | [image](https://github.com/image-rs/image) and [kamadak-exif](https://github.com/kamadak/exif-rs) | Decode photos in Rust, which is safer with files from outside than a C library |
 | Codes in photos | [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) | [Faster and more reliable](#codes-in-photos) than what exists in Rust |
+| Printed serial numbers | [PP-OCRv6](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx), tiny and small | [Small enough for the CPU](#codes-in-photos), and no language model |
 | API | [axum](https://github.com/tokio-rs/axum) | Widely used and small |
 | Sign-in | [webauthn-rs](https://github.com/kanidm/webauthn-rs) for passkeys, [openidconnect](https://github.com/ramosbugs/openidconnect-rs) for providers | Security code we should not write ourselves |
 | API description | [utoipa](https://github.com/juhaku/utoipa) | Generated from the code, so that the web page can rely on it |
@@ -268,7 +272,7 @@ The reference machine is a home-built NAS with about 6 GB of memory to spare. Th
 | Part | When it uses memory | Size |
 |---|---|---|
 | Command line, with the embedding model | Once a question or note needs the model | 244 MB at its peak, measured |
-| Server | Always | 265 MB, measured. The longest possible note needs about 100 MB more for a moment, and a photo with 50 megapixels about 190 MB |
+| Server | Always | 265 MB, measured. The longest possible note needs about 100 MB more for a moment, and reading a photo with 50 megapixels about 330 MB |
 | Local photo describer, if turned on | Only while describing photos, then unloaded | About 4 GB, estimated from the 3.3 GB download of [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b) |
 
 - **Describing a photo is the only heavy job.** Without a GPU it can take [10 seconds to over a minute](https://docs.photoprism.app/user-guide/ai/ollama-models/) for each photo. It runs in the background, one photo at a time, with a limit on CPU cores, so it does not disturb other services.
@@ -281,7 +285,7 @@ The reference machine is a home-built NAS with about 6 GB of memory to spare. Th
 
 ## Optional cloud services
 
-Models sit behind small interfaces, `Embedder`, `PhotoDescriber` and `Judge`, chosen in the settings. The default configuration makes no calls to outside services after the embedding model is downloaded. ONNX Runtime would report its use to Microsoft by default, so Tesseract switches that off.
+Models sit behind small interfaces, `Embedder`, `PhotoDescriber` and `Judge`, chosen in the settings. The default configuration makes no calls to outside services after its models are downloaded. ONNX Runtime would report its use to Microsoft by default, so Tesseract switches that off.
 
 If you turn on Claude for photos, only the photo and the instruction are sent, never your notes. If you also turn it on for "do I already own this?", the closest items are sent too. Anthropic [does not offer an embedding model](https://platform.claude.com/docs/en/build-with-claude/embeddings), so cloud embeddings would need another provider. We leave them out until someone needs them.
 
@@ -321,7 +325,7 @@ Search results given to Claude are sent to Anthropic as part of the conversation
 crates/
   core/        Records, places, workspaces, saving, searching. No HTTP, no SQL.
   storage/     SQLite and PostgreSQL
-  models/      Embedding model, later photo describers and judge
+  models/      Embedding model and label reader, later photo describers and judge
   photos/      The photo folder, and the smaller copies
   server/      REST API, sign-in and MCP server
   cli/         The program: runs the server, or works from the command line

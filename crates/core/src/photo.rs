@@ -43,7 +43,9 @@ pub trait PhotoFiles: Send + Sync {
     async fn complete(&self, id: PhotoId, checksum: Checksum) -> Result<()>;
     /// Where the photo was taken, if the camera saved it.
     async fn location(&self, id: PhotoId) -> Result<Option<Location>>;
-    /// Everything that can be read, in any order.
+    /// Gets what is needed to read codes.
+    async fn prepare_to_read(&self) -> Result<()>;
+    /// The codes and serial numbers, most useful first.
     async fn codes(&self, id: PhotoId) -> Result<Vec<FoundCode>>;
     /// As JPEG.
     async fn read(&self, id: PhotoId, size: PhotoSize) -> Result<Vec<u8>>;

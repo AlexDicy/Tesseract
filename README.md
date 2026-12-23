@@ -90,7 +90,7 @@ Other apps work too if they support MCP. For those that cannot sign in, create a
 
 ## Use it without Docker
 
-You need [Rust](https://rustup.rs), CMake, a C++ compiler and [ONNX Runtime](https://github.com/microsoft/onnxruntime/releases) 1.24 or later. The first save downloads the embedding model, about 220 MB.
+You need [Rust](https://rustup.rs), CMake, a C++ compiler and [ONNX Runtime](https://github.com/microsoft/onnxruntime/releases) 1.24 or later. The first save downloads the embedding model, about 220 MB, and the server another 23 MB to read labels in photos.
 
 ```sh
 cargo install --path crates/cli
@@ -126,6 +126,9 @@ UPDATE_OPENAPI=1 cargo test --test openapi
 
 # Asks the real model the questions in tests/search_quality, and fails if search gets worse.
 cargo test --release --test search_quality -- --ignored --nocapture
+
+# Reads the serial number in a photo of a label with the real model.
+cargo test --release --test label_reader -- --ignored
 ```
 
 To release a version, set it in `Cargo.toml`, run the `UPDATE_OPENAPI` command above, which also updates `Cargo.lock`, and push the commit. Then [create a release](https://github.com/AlexDicy/Tesseract/releases/new) with a new tag such as `v0.1.0`, or push the tag. [A workflow](.github/workflows/release.yml) publishes the image. People install with the `compose.yaml` on main, so it must always work with the newest release.

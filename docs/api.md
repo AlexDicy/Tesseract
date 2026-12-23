@@ -124,7 +124,7 @@ const { place_id } = await post(`${workspace}/photos/${id}/finish`, { sha256 })
 
 After a failure, start again from the second line with the same id: it says how much has arrived. Then put the id into the `photo_ids` of one record. `place_id` is the known place where the photo was taken, if the photo says so. `GET` on `/photos/{photo_id}?size=small` or `large` returns a JPEG for an `<img>`.
 
-**Codes.** QR codes, barcodes and the like are read from a photo shortly after it has arrived. `GET` on `${workspace}/records/{record_id}/codes` lists what was read from the photos of a record, and searching finds the record by it. `DELETE` on one of them forgets it for good. Codes that contain a password or other secret are left out.
+**Codes.** QR codes, barcodes, printed serial numbers and the like are read from a photo shortly after it has arrived. `GET` on `${workspace}/records/{record_id}/codes` lists what was read from the photos of a record, and searching finds the record by it. `DELETE` on one of them forgets it for good. Codes that contain a password or other secret are left out.
 
 A photo that no record uses is deleted a week after its upload.
 

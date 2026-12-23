@@ -2734,7 +2734,7 @@ export interface components {
         };
         /** @description A QR code, barcode or similar that was read from a photo */
         Code: {
-            /** @description Such as "QR Code" or "EAN-13" */
+            /** @description Such as "QR Code", "EAN-13" or "Serial number" */
             format: string;
             /** Format: uuid */
             id: string;

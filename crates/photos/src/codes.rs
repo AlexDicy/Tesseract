@@ -1,16 +1,31 @@
-use tesseract_core::{Error, FoundCode, Result};
+use image::RgbImage;
+use tesseract_core::{Error, FoundCode, Result, TextLine, fold, serial_numbers};
+use zxingcpp::ContentType;
 
-use crate::copies::decode;
+use crate::copies::{decode, shrink};
 
-/// QR codes, barcodes and the like. Only the pixels reach the C++ library, never the file.
-pub fn read(photo: &[u8]) -> Result<Vec<FoundCode>> {
-    let pixels = decode(photo)?.0.into_luma8();
-    let codes = zxingcpp::read().from(&pixels).map_err(Error::storage)?;
+const SERIAL_NUMBER: &str = "Serial number";
+/// Enough for the text on a label, unless it fills only a small part of the photo.
+const TEXT_SIDE: u32 = 3_200;
+
+/// The codes in a photo, and a copy in which text can be read.
+pub fn read(photo: &[u8]) -> Result<(Vec<FoundCode>, RgbImage)> {
+    let photo = decode(photo)?.0;
+    // Only the pixels reach the C++ library, never the file.
+    let codes = zxingcpp::read().from(&photo.to_luma8()).map_err(Error::storage)?;
     // Others contain bytes that only mean something to a program.
-    let codes = codes.iter().filter(|code| code.content_type() != zxingcpp::ContentType::Binary);
-    Ok(codes
-        .map(|code| FoundCode { format: code.format().to_string(), text: code.text() })
-        .collect())
+    let codes = codes.iter().filter(|code| code.content_type() != ContentType::Binary);
+    let codes =
+        codes.map(|code| FoundCode { format: code.format().to_string(), text: code.text() });
+    Ok((codes.collect(), shrink(photo, TEXT_SIDE).into_rgb8()))
+}
+
+/// Often the same number is in a barcode next to it, which is more reliable.
+pub fn add_serial_numbers(codes: &mut Vec<FoundCode>, lines: &[TextLine]) {
+    let mut numbers = serial_numbers(lines);
+    numbers.retain(|number| codes.iter().all(|code| !fold(&code.text).contains(&fold(number))));
+    let format = SERIAL_NUMBER.to_owned();
+    codes.extend(numbers.into_iter().map(|text| FoundCode { format: format.clone(), text }));
 }
 
 #[cfg(test)]
@@ -39,7 +54,7 @@ mod tests {
         let mut file = Cursor::new(Vec::new());
         photo.write_to(&mut file, ImageFormat::Jpeg).unwrap();
 
-        let mut codes = read(file.get_ref()).unwrap();
+        let mut codes = read(file.get_ref()).unwrap().0;
         codes.sort_by(|a, b| a.format.cmp(&b.format));
         let codes = Vec::from_iter(codes.iter().map(|code| (&*code.format, &*code.text)));
         let expected = [
