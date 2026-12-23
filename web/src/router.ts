@@ -1,6 +1,7 @@
 import { createRouter, type RouteRecordRaw, type RouterHistory } from "vue-router"
 
 import AuthorizePage from "./authorize/AuthorizePage.vue"
+import LabelsPage from "./labels/LabelsPage.vue"
 import NotFoundPage from "./NotFoundPage.vue"
 import HomePage from "./notes/HomePage.vue"
 import NewItemPage from "./notes/NewItemPage.vue"
@@ -40,12 +41,18 @@ const routes: RouteRecordRaw[] = [
         props: true,
       },
       { path: "places", component: PlacesPage },
+      // Printed on labels.
       { path: "places/:placeId", component: FindPlacePage, props: true },
       { path: "workspaces/:workspaceId/places/:placeId", component: PlacePage, props: true },
       {
         path: "workspaces/:workspaceId/places/:placeId/new-item",
         component: NewItemPage,
         props: true,
+      },
+      {
+        path: "workspaces/:workspaceId/labels",
+        component: LabelsPage,
+        props: ({ params, query }) => ({ ...params, placeId: query.place }),
       },
       { path: "settings", component: SettingsPage },
       { path: "trash", component: TrashPage },

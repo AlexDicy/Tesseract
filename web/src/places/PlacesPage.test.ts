@@ -99,10 +99,11 @@ test("says why a place can't be removed", async () => {
 
 test("readers can only look", async () => {
   server.use(http.get("/api/workspaces", () => HttpResponse.json([FAMILY])))
-  await openPage("/workspaces/w2/places/cellar")
+  const { user } = await openPage("/workspaces/w2/places/cellar")
   expect(await screen.findByRole("link", { name: /Jam/ })).toBeVisible()
   expect(screen.queryByRole("link", { name: "New item here" })).not.toBeInTheDocument()
-  expect(screen.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: "More actions" }))
+  expect(screen.queryByRole("button", { name: "Edit place…" })).not.toBeInTheDocument()
 })
 
 async function editCellar() {

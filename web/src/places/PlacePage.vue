@@ -22,7 +22,7 @@ const { workspaceId, placeId } = defineProps<{ workspaceId: string; placeId: str
 
 const { data: workspaces } = useWorkspaces()
 const workspace = computed(() => workspaces.value?.find(({ id }) => id === workspaceId))
-const isEditable = computed(() => workspace.value && canEdit(workspace.value))
+const isEditable = computed(() => Boolean(workspace.value && canEdit(workspace.value)))
 const query = usePlaces(workspaceId)
 const places = computed(() => query.data.value ?? [])
 const path = computed(() => pathOf(places.value, placeId))
@@ -36,8 +36,14 @@ const itemDraft = computed(() => useDraft(workspaceId, `new-item/${placeId}`).va
     :title="place?.name ?? 'Place'"
     :details="workspaces && workspaces.length > 1 ? workspace?.name : undefined"
   >
-    <template v-if="place && isEditable" #actions>
-      <PlaceMenu :key="place.id" :workspace-id="workspaceId" :place :places />
+    <template v-if="place" #actions>
+      <PlaceMenu
+        :key="place.id"
+        :workspace-id="workspaceId"
+        :place
+        :places
+        :editable="isEditable"
+      />
     </template>
 
     <QueryStatus v-if="!query.data.value" :query />

@@ -120,6 +120,8 @@ When you add a house, you can say that you are there now. From then on, the web 
 
 **Browsing.** Opening a place shows what is directly inside it, how many items each of those has, and all items in it at any depth. An item added from there is already in that place.
 
+**Labels.** A printed label has the name of a box, shelf or other place, and a QR code that opens it: scan it with the phone's camera to see what is inside or to add something. The code holds only the address of the install and the id of the place, `/places/{id}`. So it keeps working when the place is renamed or moved, and tells a stranger nothing, because the page asks them to sign in and then says that there is no such place. It stops working if the install changes its address. Labels are made in the browser, for common label sheets or plain paper.
+
 A place can be renamed, or moved with everything in it, such as a toolbox that goes to another room. It can only be removed when it is empty.
 
 **Why the browser and not the photo?** Phones often remove the location from a photo before a web page receives it. Android's [photo picker strips it](https://www.androidauthority.com/android-photo-picker-location-3683074/), and iPhones leave it out unless you [choose to include it](https://bugs.webkit.org/show_bug.cgi?id=257534) when picking the photo. If a photo does contain a location, Tesseract suggests the house at that location instead.

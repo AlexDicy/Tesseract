@@ -27,6 +27,21 @@ export function placesIn(places: Place[], id: string | null): Place[] {
   return places.filter((place) => (place.parent_id ?? null) === id)
 }
 
+/**
+ * Each place before what is inside it, for a list that shows the tree. With an id, only that place
+ * and what is inside it.
+ */
+export function withDepths(places: Place[], id?: string): { place: Place; depth: number }[] {
+  const inside = (parentId: string | null, depth: number): { place: Place; depth: number }[] =>
+    placesIn(places, parentId).flatMap((place) => [
+      { place, depth },
+      ...inside(place.id, depth + 1),
+    ])
+  const root = places.find((place) => place.id === id)
+  if (id) return root ? [{ place: root, depth: 0 }, ...inside(id, 1)] : []
+  return inside(null, 0)
+}
+
 /** Such as "3 in House › Cellar", or "3 in Cellar" for someone who is looking at the house. */
 export const describeStock = (
   places: Place[],

@@ -29,6 +29,7 @@ src/
   authorize/    Asks whether an app may use the notes
   notes/        Search, list and editor of notes and items, their earlier versions, and what is not saved yet
   installation/ Installing on a phone, and changing to a new version
+  labels/       Printing labels with a QR code for places
   photos/       Choosing, uploading and showing photos
   places/       Houses, rooms and shelves, how many items are in them, and the location
   sign-in/      Signing in, and invitations
