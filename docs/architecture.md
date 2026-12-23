@@ -179,6 +179,36 @@ For everything else, a record in the trash does not exist: searches, lists, plac
 
 Photos of a record that is gone for good are deleted like other unused ones. The daily backups still contain what was deleted until they are replaced.
 
+## Moving data
+
+There are two ways, because they have different purposes:
+
+| | Export and import, on the web page | Copying the install, on the machine |
+|---|---|---|
+| Who | Anyone, for the workspaces they can see | Whoever runs the install |
+| What | Notes, items, places, photos, codes and earlier versions | Everything, also people, passkeys, sessions and connected apps |
+| How | A ZIP file in [an open format](export-format.md) | Copying the data folder, or `tesseract copy-to-postgres` to change the database |
+
+So a file that someone downloads never contains what lets anyone sign in, and nobody needs a file format for an exact copy.
+
+**Exporting.** The server prepares the file in the background, and keeps it for a week or until the next one.
+
+- The photos in it are links to the same files, so it needs almost no space on the disk.
+- Nothing is compressed, because photos hardly get smaller. The position of every byte is therefore known, so an interrupted download can continue anywhere, also after a restart.
+- Owners of a workspace get the original photos and the coordinates of places. Others get what the page shows them: copies without a location.
+- The trash is left out. Restore what you want to keep.
+- Every request for the file checks again that the person can still see all of its workspaces.
+
+**Importing.** The person chooses for each workspace in the file whether it goes to one they can change, to a new one, or nowhere.
+
+- The whole file is checked before anything changes. Someone else may have made it, so it gets the same checks as typed text, and limits on how much it can unpack to. The page lists the notes that cannot be imported.
+- Nothing is overwritten. What the person already has, also in the trash or in another workspace, is not added again. This makes it safe to import a file twice, or to continue after a failure.
+- Records and places keep their ids, so printed labels still work. If a record with the same id belongs to someone else, the copy gets a new id, which is the same with every import.
+- Places are matched by id, then by name.
+- Vectors are not in the file, but calculated again.
+
+**Changing to PostgreSQL** copies every table in one transaction, so the new database has everything or nothing. The command refuses a database that already has users.
+
 ## Searching
 
 1. Calculate the vector of the question, and [correct it for the language](#several-languages).
@@ -241,7 +271,7 @@ It covers English, Italian, German, Spanish and French. German, Spanish and Fren
 | Web page | Vue, TypeScript and Tailwind CSS, built with Vite | See [Web page](#web-page) |
 | Packaging | An image for x86 and ARM on GitHub, run with Docker Compose | What most NAS systems support, and upgrading only means downloading the next image |
 
-**Two databases, one behaviour.** Both databases run the same queries and pass the same tests. Only the connection, a few types and the distance function differ. Splitting text into words and ranking happen in the core, so both give the same order. An export and import command will move a collection from one to the other.
+**Two databases, one behaviour.** Both databases run the same queries and pass the same tests. Only the connection, a few types and the distance function differ. Splitting text into words and ranking happen in the core, so both give the same order. `tesseract copy-to-postgres` [moves an install](#moving-data) from one to the other.
 
 **Speed.** Both databases compare the question with every vector of the workspaces that are searched. This took sqlite-vec 16 ms for 10,000 records and 160 ms for 100,000, using vectors a third larger than ours on a 4-core cloud machine.
 
@@ -287,6 +317,9 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 | A job keeps failing | It is tried again later, a few times over some hours. Then it is marked as failed, with the reason and a button to try again. Other jobs carry on | Step 8 |
 | A cloud service is slow or down | Every call has a time limit, and the job is tried again later. Saving never waits for it | Step 8 |
 | The phone changes network during an upload | The photo is sent in parts of 512 KB. The page asks how much arrived and sends the rest. A checksum confirms that the photo is complete | Built |
+| The download of an export breaks off | The browser continues it where it stopped | Built |
+| The upload of an import breaks off | It is sent in parts and continues by itself. If the page was closed, choosing the same file continues it | Built |
+| Tesseract stops during an export or import | The next start continues. A failure in between is tried again after a minute, and if it stays, the page says how much was imported | Built |
 
 Jobs may run twice, for example when Tesseract stops just before marking one as done, so each must be safe to repeat.
 
@@ -368,6 +401,7 @@ crates/
   storage/     SQLite and PostgreSQL
   models/      Embedding model and label reader, later photo describers and judge
   photos/      The photo folder, and the smaller copies
+  transfer/    Exporting to a file and importing it
   server/      REST API, sign-in and MCP server
   cli/         The program: runs the server, or works from the command line
   testing/     Lets the same tests run on both databases
@@ -376,7 +410,7 @@ tests/
   search_quality/   Invented records and questions, scored on every change
 ```
 
-[api.md](api.md) describes the REST API, and [web/README.md](../web/README.md) the code of the web page.
+[api.md](api.md) describes the REST API, [export-format.md](export-format.md) the exported file, and [web/README.md](../web/README.md) the code of the web page.
 
 `core` defines the interfaces, and the other crates implement or use them. `core` never depends on the others.
 

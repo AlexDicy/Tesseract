@@ -68,7 +68,27 @@ docker run --rm --volumes-from "$(docker compose ps --all --quiet tesseract)" bu
 docker compose up --detach
 ```
 
+The folder `transfers` in `data` only holds prepared exports and uploaded imports, so it needs no backup.
+
 **Deleted by mistake?** Notes and items stay in the trash for 30 days, with their photos. Restore them from the trash in the settings, without a backup.
+
+## Export and import
+
+"Export and import" in the settings gives you your workspaces as one ZIP file: notes, items, places, photos, codes and earlier versions, but not the trash. You can keep it, or import it into another Tesseract where you have an account. Importing the same file again adds nothing twice. The [format](docs/export-format.md) is simple enough for other programs to read.
+
+**The file is not encrypted.** Whoever has it can read everything in it, and photos may say where they were taken. It holds nothing about people, passkeys or connected apps.
+
+**To move everything with all its people to another machine,** stop Tesseract, copy the `data` folder or volume, and start it there with the same `.env`. Passkeys keep working if the address stays the same.
+
+**To change from SQLite to PostgreSQL,** set `TESSERACT_DATABASE_URL` in `.env` to a new database, then copy everything while the server is stopped:
+
+```sh
+docker compose stop
+docker compose run --rm tesseract copy-to-postgres
+docker compose up --detach
+```
+
+If the copy fails, the new database stays empty and you can try again. The photos stay in the data folder, and so does the SQLite database, which you can delete later.
 
 ## Install it on a phone
 
@@ -130,7 +150,7 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 # The database tests on PostgreSQL. Each test creates its own database and removes it.
 TEST_POSTGRES_URL=postgres://user:password@localhost/postgres \
-    cargo test -p tesseract-storage -p tesseract-server -- --ignored
+    cargo test -p tesseract-storage -p tesseract-server -p tesseract-transfer -- --ignored
 
 # After a change to the API, writes docs/openapi.json.
 UPDATE_OPENAPI=1 cargo test --test openapi

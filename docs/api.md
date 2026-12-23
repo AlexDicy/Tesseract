@@ -130,6 +130,37 @@ After a failure, start again from the second line with the same id: it says how 
 
 A photo that no record uses is deleted a week after its upload.
 
+## Exporting and importing
+
+A person has one export and one import at a time. `GET /api/export` and `GET /api/import` return them, or null. Ask again every second or so while the status is `preparing`, `checking` or `importing`.
+
+**Exporting.** `POST /api/export` with a new `id` and the `workspace_ids` prepares the file and replaces the last one. When it is `ready`, open `/api/export/{export_id}/file` as a download. It accepts ranges, so a browser can continue an interrupted one. [export-format.md](export-format.md) describes the file.
+
+**Importing.** The file is uploaded in parts, like a photo:
+
+```js
+const id = uuidv7()
+let { received } = await post("/api/import", { id, file_name: file.name, size: file.size })
+while (received < file.size) {
+  const part = file.slice(received, received + 512 * 1024)
+  ;({ received } = await put(`/api/import/${id}/content?offset=${received}`, part))
+}
+```
+
+After a failure, repeat the second line with the same id to continue. Then the file is checked:
+
+| Status | Meaning |
+|---|---|
+| `uploading` | Parts are missing |
+| `checking` | |
+| `unreadable`, `newer_version` | The file cannot be imported. Nothing was changed |
+| `ready` | `contents` says what is in it. Choose where it goes with `POST /api/import/{import_id}/start` |
+| `importing` | `progress` says how far it is |
+| `stopped` | It failed several times. What was imported stays, and `POST /api/import/{import_id}/retry` continues |
+| `done` | |
+
+`start` takes `workspaces: [{ from_id, to_id }]`, where `to_id` is null for a new workspace. Those that are left out are not imported. `DELETE /api/import/{import_id}` also stops a running import, and keeps what it has added.
+
 ## Access for AI apps
 
 An access token lets an app use the [MCP](https://modelcontextprotocol.io) server at `/mcp`, which has the tools `search`, `similar_items`, `save_note`, `save_item`, `update_text`, `update_stock`, `view_photo` and `list_places`. It is for one person and the workspaces they choose, and does not work for the REST API. An app can ask for one, or a person creates one.

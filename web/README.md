@@ -36,6 +36,7 @@ src/
   service-worker/  Opens the page without a connection, and receives what is shared
   sharing/      What was shared from other apps, until it is saved
   settings/     AI apps, people, ways to sign in, signed-in browsers and account
+  transfer/     Exporting and importing workspaces as a file
   trash/        Deleted notes and items, and restoring them
   workspaces/   The current workspace, sharing, and which ones an app may use
   testing/      Opens the app in tests, with invented answers from the server
