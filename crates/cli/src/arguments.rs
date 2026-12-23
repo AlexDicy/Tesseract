@@ -91,8 +91,15 @@ pub enum Command {
         /// Name or id of the other workspace
         to: String,
     },
-    /// Delete a note
+    /// Move a note or item to the trash, where it stays for 30 days
     Delete { id: RecordId },
+    /// Show what was deleted
+    Trash {
+        #[arg(long, short, default_value_t = 20)]
+        limit: u32,
+    },
+    /// Bring a note or item back from the trash
+    Restore { id: RecordId },
     /// Answer requests from browsers and other programs
     Serve(ServeArguments),
     /// Check that the server on this machine works

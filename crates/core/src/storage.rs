@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use crate::{
     AccessToken, AccessTokenId, ConnectedApp, Invitation, Member, Membership, Person, Photo,
     PhotoId, Place, PlaceId, Record, RecordId, RecordPosition, Result, Role, Session, SessionId,
-    SignIn, SignInId, TokenHash, User, UserId, Workspace, WorkspaceId,
+    SignIn, SignInId, TokenHash, TrashedRecord, User, UserId, Workspace, WorkspaceId,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -37,9 +37,12 @@ pub struct WordMatch {
 }
 
 /// Access checks and ranking belong to the core, so that every database behaves the same.
+///
+/// Records in the trash do not exist for any function outside [`TrashStorage`], except where it
+/// says so.
 #[async_trait]
 pub trait Storage:
-    AccessTokenStorage + PersonStorage + PhotoStorage + PlaceStorage + SignInStorage
+    AccessTokenStorage + PersonStorage + PhotoStorage + PlaceStorage + SignInStorage + TrashStorage
 {
     /// Checks that the database answers.
     async fn ping(&self) -> Result<()>;
@@ -68,8 +71,6 @@ pub trait Storage:
         record: &Record,
         index: SearchIndex<'_>,
     ) -> Result<bool>;
-    /// Returns false if there is no such record.
-    async fn delete_record(&self, workspace: WorkspaceId, record: RecordId) -> Result<bool>;
     /// Gives the record its new workspace and stock, and takes its photos along. Returns false,
     /// and changes nothing, if the record was changed or is no longer there.
     async fn move_record(&self, from: WorkspaceId, record: &Record) -> Result<bool>;
@@ -100,7 +101,7 @@ pub trait Storage:
         words: &[String],
     ) -> Result<Vec<WordMatch>>;
 
-    /// From any workspace.
+    /// From any workspace, and also from the trash, so that restored records can be found.
     async fn records_without_embedding(&self, model: &str, limit: u32) -> Result<Vec<Record>>;
     /// Does nothing if the record was changed or deleted in the meantime.
     async fn set_embedding(&self, record: &Record, embedding: Embedding<'_>) -> Result<()>;
@@ -137,7 +138,8 @@ pub trait PlaceStorage: Send + Sync {
     /// Fails like `insert_place`, and if the place would be inside itself. Returns false if there
     /// is no such place.
     async fn update_place(&self, workspace: WorkspaceId, place: &Place) -> Result<bool>;
-    /// Fails if something is in it. Returns false if there is no such place.
+    /// Fails if something is in it. For items in the trash, the place becomes unknown instead.
+    /// Returns false if there is no such place.
     async fn delete_place(&self, workspace: WorkspaceId, id: PlaceId) -> Result<bool>;
     /// The items that are directly in one of these places, once for each place.
     async fn records_in_places(
@@ -145,6 +147,32 @@ pub trait PlaceStorage: Send + Sync {
         workspace: WorkspaceId,
         places: &[PlaceId],
     ) -> Result<Vec<(PlaceId, RecordId)>>;
+}
+
+#[async_trait]
+pub trait TrashStorage: Send + Sync {
+    /// Moves a record to the trash with everything that belongs to it. Returns false if there is
+    /// no such record.
+    async fn trash_record(
+        &self,
+        workspace: WorkspaceId,
+        record: RecordId,
+        now: OffsetDateTime,
+    ) -> Result<bool>;
+    /// Does nothing if the record is not in the trash.
+    async fn restore_record(&self, workspace: WorkspaceId, record: RecordId) -> Result<()>;
+    /// Last deleted first, starting after the given position.
+    async fn trashed_records(
+        &self,
+        workspaces: &[WorkspaceId],
+        after: Option<RecordPosition>,
+        limit: u32,
+    ) -> Result<Vec<TrashedRecord>>;
+    /// Returns false if the record is not in the trash.
+    async fn delete_trashed_record(&self, workspace: WorkspaceId, record: RecordId)
+    -> Result<bool>;
+    /// From any workspace. Returns how many there were.
+    async fn delete_records_trashed_before(&self, time: OffsetDateTime) -> Result<u64>;
 }
 
 /// The files are in [`PhotoFiles`](crate::PhotoFiles).

@@ -8,6 +8,7 @@ mod places;
 mod records;
 mod sign_in;
 mod sign_ins;
+mod trash;
 mod workspaces;
 
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
@@ -65,6 +66,9 @@ pub fn all() -> OpenApiRouter<App> {
         .routes(routes!(records::search_all))
         .routes(routes!(records::search))
         .routes(routes!(records::similar_items))
+        .routes(routes!(trash::list))
+        .routes(routes!(trash::restore))
+        .routes(routes!(trash::delete))
         .routes(routes!(places::list, places::add))
         .routes(routes!(places::change, places::remove))
         .routes(routes!(places::set_location, places::forget_location))

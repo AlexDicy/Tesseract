@@ -7,6 +7,7 @@ import PeopleSection from "./PeopleSection.vue"
 import { useMe } from "./queries"
 import SessionsSection from "./SessionsSection.vue"
 import SignInsSection from "./SignInsSection.vue"
+import TrashSection from "./TrashSection.vue"
 import WorkspacesSection from "./WorkspacesSection.vue"
 
 const { data: me } = useMe()
@@ -17,6 +18,7 @@ const { data: me } = useMe()
     <div class="space-y-10">
       <WorkspacesSection />
       <PeopleSection v-if="me?.is_administrator" :me />
+      <TrashSection />
       <AiAppsSection />
       <SignInsSection />
       <SessionsSection />

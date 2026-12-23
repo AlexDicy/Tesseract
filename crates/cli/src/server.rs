@@ -28,7 +28,7 @@ pub async fn serve(settings: &Settings, arguments: ServeArguments) -> Result<()>
         tokio::spawn(backups.run());
     }
     tokio::spawn(prepare_search(opened.tesseract.clone()));
-    tokio::spawn(delete_unused_photos(opened.tesseract.clone()));
+    tokio::spawn(clean_up(opened.tesseract.clone()));
 
     let listener = TcpListener::bind(arguments.listen)
         .await
@@ -56,8 +56,13 @@ async fn prepare_search(tesseract: Tesseract) {
 }
 
 /// Never ends. What fails is tried again with the next run.
-async fn delete_unused_photos(tesseract: Tesseract) {
+async fn clean_up(tesseract: Tesseract) {
     loop {
+        match tesseract.delete_expired_trash().await {
+            Ok(0) => {}
+            Ok(deleted) => tracing::info!(deleted, "deleted old trash"),
+            Err(error) => tracing::error!(error = ?error, "could not delete old trash"),
+        }
         match tesseract.delete_unused_photos().await {
             Ok(0) => {}
             Ok(deleted) => tracing::info!(deleted, "deleted unused photos"),

@@ -11,12 +11,15 @@ const emit = defineEmits<{ deleted: [] }>()
 const isOpen = defineModel<boolean>("open", { required: true })
 
 const remove = useDeleteNote(note.workspace_id)
-const question = `Delete this ${note.stock.length > 0 ? "item" : "note"}? It can't be restored.`
+const question = `Delete this ${note.stock.length > 0 ? "item" : "note"}?`
 </script>
 
 <template>
   <AppDialog v-model:open="isOpen" :label="question">
     <p>{{ question }}</p>
+    <p class="mt-1 text-sm text-muted">
+      You can restore it for 30 days, from the trash in the settings.
+    </p>
     <MutationStatus :mutation="remove" class="mt-3" />
     <div class="mt-5 flex justify-end gap-2">
       <AppButton kind="quiet" @click="isOpen = false">Cancel</AppButton>

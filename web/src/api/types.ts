@@ -5,6 +5,8 @@ type Schemas = components["schemas"]
 export type AccessToken = Schemas["AccessToken"]
 export type AskingApp = Schemas["AskingApp"]
 export type AuthorizationRequest = paths["/api/authorization"]["get"]["parameters"]["query"]
+/** A note or item in the trash. */
+export type DeletedNote = Schemas["DeletedRecord"]
 export type Invitation = Schemas["Invitation"]
 export type InvitationLink = Schemas["InvitationLink"]
 export type Me = Schemas["Me"]

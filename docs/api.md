@@ -98,6 +98,7 @@ const { records } = await post("/api/search", { question: "How do I reach the at
 - **Listing** returns the newest records first, in pages. Pass `next` as `after` to get the next page.
 - **Changing** a record replaces everything in it. Leaving out the context, `stock` or `photo_ids` removes them.
 - **Moving** a record with `POST ${workspace}/records/{record_id}/move` and the other `workspace_id` takes its photos along, and keeps an item in the places with the same names.
+- **Deleting** a record moves it to the trash for 30 days. `GET /api/trash` lists what was deleted in all of the person's workspaces, except where they are a reader, in pages like above. `POST ${workspace}/trash/{record_id}/restore` brings a record back, and `DELETE ${workspace}/trash/{record_id}` deletes it for good.
 - **An item** is a record with `stock`, which says how many there are in each place: `[{ count: 3, place_id }]`. The place is null if it is unknown.
 
 ## Places

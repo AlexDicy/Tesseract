@@ -26,7 +26,7 @@ fn texts(page: &Value) -> Vec<&str> {
 }
 
 #[tokio::test]
-async fn a_note_can_be_saved_found_changed_and_deleted() {
+async fn a_note_can_be_saved_found_changed_deleted_and_restored() {
     let database = TestDatabase::sqlite();
     let (mut browser, workspace) = signed_in(&database).await;
     let records = format!("{workspace}/records");
@@ -34,7 +34,7 @@ async fn a_note_can_be_saved_found_changed_and_deleted() {
     let new = note("The ladder is in the garage");
     let saved = browser.post(&records, new.clone()).await.ok();
     assert_eq!(browser.post(&records, new).await.ok(), saved);
-    browser.post(&records, note("Bins go out on Monday")).await.ok();
+    let bins = browser.post(&records, note("Bins go out on Monday")).await.ok();
 
     let record = format!("{records}/{}", saved["id"].as_str().unwrap());
     let change = json!({ "text": "The ladder is in the attic", "context": "For high shelves" });
@@ -46,6 +46,23 @@ async fn a_note_can_be_saved_found_changed_and_deleted() {
 
     assert_eq!(browser.delete(&record).await.status, StatusCode::NO_CONTENT);
     assert_eq!(browser.get(&record).await.code(), "not_found");
+
+    browser.delete(&format!("{records}/{}", bins["id"].as_str().unwrap())).await;
+    let first = browser.get("/api/trash?limit=1").await.ok();
+    assert_eq!(texts(&first), ["Bins go out on Monday"]);
+    let next = first["next"].as_str().unwrap();
+    let second = browser.get(&format!("/api/trash?after={next}")).await.ok();
+    assert_eq!(texts(&second), ["The ladder is in the attic"]);
+    assert!(
+        second["records"][0]["expires_at"].as_str() > second["records"][0]["deleted_at"].as_str()
+    );
+
+    let trashed = |record: &Value| format!("{workspace}/trash/{}", record["id"].as_str().unwrap());
+    let restored = browser.post(&format!("{}/restore", trashed(&saved)), json!({})).await.ok();
+    assert_eq!(restored, changed);
+    assert_eq!(browser.get(&record).await.ok(), changed);
+    assert_eq!(browser.delete(&trashed(&bins)).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(texts(&browser.get("/api/trash").await.ok()), [""; 0]);
 }
 
 #[tokio::test]

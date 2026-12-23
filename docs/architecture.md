@@ -69,7 +69,7 @@ The REST API and the MCP server are thin. Both call the same core, so a search g
 | `access_token_workspaces` | The other workspaces that such an app may use |
 | `workspaces` | Separate collections, each with its own records, places and photos |
 | `memberships` | Who can use which workspace, as owner, editor or reader |
-| `records` | Every note and item: the text or name, its context and dates |
+| `records` | Every note and item: the text or name, its context and dates, and when it was moved to the trash |
 | `places` | Places inside places, such as a house > storage room > first shelf on the right. A house can have coordinates |
 | `stock` | How many of an item are in each place. A record with stock is an item |
 | `photos` | The record that a photo belongs to, and whether its upload has finished. The photo itself is in a folder |
@@ -140,6 +140,14 @@ A place can be renamed, or moved with everything in it, such as a toolbox that g
 The confirmation matters because a model can misread a photo, and a wrong count or name would be trusted later. Without a photo describer, you type the name and context yourself and everything else works the same.
 
 **A photo** is kept exactly as it was uploaded, next to two smaller copies for the page, which are upright and contain nothing but the picture. JPEG, PNG and WebP work, up to 40 MB. A photo that belongs to no record is deleted a week after its upload, so a photo that you remove may stay on the disk until then.
+
+## Deleting
+
+**A deleted note or item goes to the trash** with its photos, and can be restored for 30 days. After that, the server deletes it for good within an hour. Anyone who can change records in the workspace sees its trash, and can also delete something at once.
+
+For everything else, a record in the trash does not exist: searches, lists, places and AI apps leave it out. It also does not keep a place from being removed. If that happens, the place of the restored item is unknown, and its count stays.
+
+Photos of a record that is gone for good are deleted like other unused ones. The daily backups still contain what was deleted until they are replaced.
 
 ## Searching
 
@@ -218,7 +226,8 @@ A lost connection or a restart should cost time, not data, and nobody should hav
 | The answer to a save gets lost | The app chooses the record's id, so sending the save again does not add a second record. For AI apps, the id follows from the text | Built |
 | Tesseract restarts while an AI app is connected | The app just continues, because no request depends on an earlier one | Built |
 | The answer to an app's token refresh gets lost | The app repeats the request and gets the same tokens | Built |
-| Tesseract stops while it deletes unused photos | The next run, within an hour, continues | Built |
+| Someone deletes the wrong thing | It can be restored for 30 days | Built |
+| Tesseract stops while it deletes old trash or unused photos | The next run, within an hour, continues | Built |
 | Tesseract stops during a job | Jobs are rows in the database. A job left unfinished is picked up again | Step 8 |
 | A job keeps failing | It is tried again later, a few times over some hours. Then it is marked as failed, with the reason and a button to try again. Other jobs carry on | Step 8 |
 | A cloud service is slow or down | Every call has a time limit, and the job is tried again later. Saving never waits for it | Step 8 |

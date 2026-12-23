@@ -17,6 +17,7 @@ mod service;
 mod sign_in;
 mod storage;
 mod token;
+mod trash;
 mod words;
 
 pub use access::{AppAccess, WorkspaceAccess};
@@ -37,6 +38,7 @@ pub use service::Tesseract;
 pub use sign_in::{Invitation, Session, SignIn, SignInMethod};
 pub use storage::{
     AccessTokenStorage, Embedding, PersonStorage, PhotoStorage, PlaceStorage, SearchIndex,
-    SignInStorage, Similarity, Storage, WordMatch,
+    SignInStorage, Similarity, Storage, TrashStorage, WordMatch,
 };
 pub use token::{Token, TokenHash};
+pub use trash::TrashedRecord;

@@ -33,10 +33,7 @@ pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
         Command::Search { question, limit } => {
             let accesses = workspaces(tesseract, &settings).await?;
             for hit in tesseract.search(&accesses, &question, limit).await? {
-                let mut opened = accesses.iter();
-                let is_in =
-                    |access: &&WorkspaceAccess| access.workspace().id == hit.record.workspace;
-                let access = opened.find(is_in).context("workspace not found")?;
+                let access = access_to(&accesses, &hit.record)?;
                 print_record(&hit.record, &tesseract.places(access).await?);
                 if accesses.len() > 1 {
                     println!("    Workspace: {}", access.workspace().name);
@@ -70,7 +67,23 @@ pub async fn run(Arguments { settings, command }: Arguments) -> Result<()> {
             let accesses = workspaces(tesseract, &settings).await?;
             let (access, _) = tesseract.locate(&accesses, id).await?;
             tesseract.delete(access, id).await?;
-            println!("Deleted {id}");
+            println!("Deleted {id}. `tesseract restore` brings it back for 30 days");
+        }
+        Command::Trash { limit } => {
+            let accesses = workspaces(tesseract, &settings).await?;
+            for trashed in tesseract.trash(&accesses, None, limit).await? {
+                let access = access_to(&accesses, &trashed.record)?;
+                print_record(&trashed.record, &tesseract.places(access).await?);
+                println!("    Restorable until {}", trashed.expires_at().date());
+            }
+        }
+        Command::Restore { id } => {
+            let accesses = workspaces(tesseract, &settings).await?;
+            let trash = tesseract.trash(&accesses, None, u32::MAX).await?;
+            let trashed = trash.iter().find(|trashed| trashed.record.id == id);
+            let trashed = trashed.context("this is not in the trash")?;
+            tesseract.restore(access_to(&accesses, &trashed.record)?, id).await?;
+            println!("Restored {id}");
         }
         Command::Reindex => {
             println!("Updated {} notes", tesseract.refresh_embeddings().await?);
@@ -150,6 +163,11 @@ async fn workspaces(tesseract: &Tesseract, settings: &Settings) -> Result<Vec<Wo
         None => accesses,
     };
     if found.is_empty() { bail!("workspace not found") } else { Ok(found) }
+}
+
+fn access_to<'a>(accesses: &'a [WorkspaceAccess], record: &Record) -> Result<&'a WorkspaceAccess> {
+    let mut accesses = accesses.iter();
+    accesses.find(|access| access.workspace().id == record.workspace).context("workspace not found")
 }
 
 fn named(mut accesses: Vec<WorkspaceAccess>, wanted: &str) -> Vec<WorkspaceAccess> {

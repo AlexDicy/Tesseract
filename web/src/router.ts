@@ -12,6 +12,7 @@ import { takePageAfterSignIn } from "./sign-in/return"
 import SignInPage from "./sign-in/SignInPage.vue"
 import WelcomePage from "./sign-in/WelcomePage.vue"
 import SignedInLayout from "./SignedInLayout.vue"
+import TrashPage from "./trash/TrashPage.vue"
 import WorkspacePage from "./workspaces/WorkspacePage.vue"
 
 /** Apps send people to `/authorize`, and the server to `/`, `/sign-in`, `/welcome` and `/settings`. See docs/api.md. */
@@ -29,6 +30,7 @@ const routes: RouteRecordRaw[] = [
       { path: "workspaces/:workspaceId/notes/:noteId", component: NotePage, props: true },
       { path: "places/:placeId?", component: PlacesPage, props: true },
       { path: "settings", component: SettingsPage },
+      { path: "trash", component: TrashPage },
       { path: "workspaces/:workspaceId", component: WorkspacePage, props: true },
     ],
   },

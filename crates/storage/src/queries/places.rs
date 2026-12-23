@@ -7,6 +7,26 @@ use uuid::Uuid;
 
 use super::{Database, MAX_VALUES, Row, Store, failure};
 
+/// Makes a place unknown for items in the trash. An item has only one count without a place, so
+/// that one is added to it first.
+const FORGET_IN_TRASH: [&str; 3] = [
+    "UPDATE stock SET count = count + coalesce((
+         SELECT unknown.count FROM stock AS unknown
+         WHERE unknown.record_id = stock.record_id AND unknown.place_id IS NULL
+     ), 0)
+     WHERE place_id = $1 AND record_id IN (
+         SELECT id FROM records WHERE workspace_id = $2 AND deleted_at IS NOT NULL
+     )",
+    "DELETE FROM stock WHERE place_id IS NULL AND record_id IN (
+         SELECT records.id FROM records JOIN stock ON stock.record_id = records.id
+         WHERE stock.place_id = $1 AND workspace_id = $2 AND deleted_at IS NOT NULL
+     )",
+    "UPDATE stock SET place_id = NULL
+     WHERE place_id = $1 AND record_id IN (
+         SELECT id FROM records WHERE workspace_id = $2 AND deleted_at IS NOT NULL
+     )",
+];
+
 #[async_trait]
 impl PlaceStorage for Store {
     async fn places(&self, workspace: WorkspaceId) -> Result<Vec<Place>> {
@@ -77,15 +97,25 @@ impl PlaceStorage for Store {
     }
 
     async fn delete_place(&self, workspace: WorkspaceId, id: PlaceId) -> Result<bool> {
+        let mut transaction = self.pool.begin().await.map_err(failure)?;
+        for forget in FORGET_IN_TRASH {
+            sqlx::query(forget)
+                .bind(id.0)
+                .bind(workspace.0)
+                .execute(&mut *transaction)
+                .await
+                .map_err(failure)?;
+        }
         let result = sqlx::query("DELETE FROM places WHERE id = $1 AND workspace_id = $2")
             .bind(id.0)
             .bind(workspace.0)
-            .execute(&self.pool)
+            .execute(&mut *transaction)
             .await
             .map_err(|error| match error.as_database_error() {
                 Some(cause) if cause.is_foreign_key_violation() => Error::PlaceNotEmpty,
                 _ => failure(error),
             })?;
+        transaction.commit().await.map_err(failure)?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -98,10 +128,10 @@ impl PlaceStorage for Store {
         for places in places.chunks(MAX_VALUES) {
             let mut query = QueryBuilder::<Database>::new(
                 "SELECT stock.place_id, stock.record_id
-                 FROM stock JOIN places ON places.id = stock.place_id
-                 WHERE places.workspace_id = ",
+                 FROM stock JOIN records ON records.id = stock.record_id
+                 WHERE records.deleted_at IS NULL AND records.workspace_id = ",
             );
-            query.push_bind(workspace.0).push(" AND places.id IN (");
+            query.push_bind(workspace.0).push(" AND stock.place_id IN (");
             let mut list = query.separated(", ");
             for place in places {
                 list.push_bind(place.0);

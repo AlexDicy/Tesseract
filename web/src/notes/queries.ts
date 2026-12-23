@@ -14,6 +14,7 @@ import type { Note } from "@/api/types"
 import { type Draft, type Fields, isSaved, useDraft } from "./drafts"
 
 const SEARCH = ["search"]
+export const TRASH = ["trash"]
 const notesKey = (workspaceId: string) => ["workspaces", workspaceId, "notes"]
 const noteKey = (workspaceId: string, noteId: string) => [...notesKey(workspaceId), "one", noteId]
 
@@ -155,6 +156,7 @@ export function useDeleteNote(workspaceId: string) {
     onSuccess(_, noteId) {
       useDraft(workspaceId, noteId).value = undefined
       void invalidateNotes(queryClient, workspaceId, noteKey(workspaceId, noteId))
+      void queryClient.invalidateQueries({ queryKey: TRASH })
     },
   })
 }

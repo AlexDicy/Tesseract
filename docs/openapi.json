@@ -1045,6 +1045,59 @@
         ]
       }
     },
+    "/api/trash": {
+      "get": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "List what was deleted in all of your workspaces, last deleted first",
+        "description": "Leaves out workspaces in which you cannot change records.",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "`next` of the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "50 if left out",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces": {
       "get": {
         "tags": [
@@ -2244,7 +2297,8 @@
         "tags": [
           "records"
         ],
-        "summary": "Delete a record",
+        "summary": "Move a record to the trash",
+        "description": "It can be restored for 30 days, and is then deleted for good.",
         "parameters": [
           {
             "name": "workspace_id",
@@ -2391,6 +2445,99 @@
           }
         }
       }
+    },
+    "/api/workspaces/{workspace_id}/trash/{record_id}": {
+      "delete": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "Delete a record in the trash for good",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{workspace_id}/trash/{record_id}/restore": {
+      "post": {
+        "tags": [
+          "trash"
+        ],
+        "summary": "Restore a record with its photos",
+        "description": "An item whose place was removed in the meantime is in an unknown place. Can be repeated.",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2504,6 +2651,32 @@
             "description": "For the app. It cannot be read again"
           }
         }
+      },
+      "DeletedRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Record"
+          },
+          {
+            "type": "object",
+            "required": [
+              "deleted_at",
+              "expires_at"
+            ],
+            "properties": {
+              "deleted_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "expires_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it is deleted for good"
+              }
+            }
+          }
+        ],
+        "description": "A deleted note or item, which can still be restored"
       },
       "Destination": {
         "type": "object",
@@ -3435,6 +3608,27 @@
           "token_type": {
             "type": "string",
             "description": "`Bearer`"
+          }
+        }
+      },
+      "TrashPage": {
+        "type": "object",
+        "required": [
+          "records"
+        ],
+        "properties": {
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass this as `after` to get the next page. Null on the last page"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeletedRecord"
+            }
           }
         }
       },

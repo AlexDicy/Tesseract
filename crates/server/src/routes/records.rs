@@ -155,7 +155,7 @@ pub struct Destination {
 
 #[derive(Deserialize)]
 pub struct RecordPath {
-    record_id: Uuid,
+    pub record_id: Uuid,
 }
 
 /// List records, newest first
@@ -168,7 +168,7 @@ pub async fn list(
     Query(PageRequest { place_id, after, limit }): Query<PageRequest>,
 ) -> Result<Json<RecordPage>> {
     let after = after.as_deref().map(decode_position).transpose()?;
-    let limit = limit.unwrap_or(DEFAULT_PAGE).clamp(1, MAX_PAGE);
+    let limit = page_size(limit);
     // One more tells whether there is another page.
     let mut records = tesseract.recent(&access, place_id.map(PlaceId), after, limit + 1).await?;
     let has_more = records.len() > limit as usize;
@@ -219,7 +219,9 @@ pub async fn update(
     Ok(Json(tesseract.update(&access, RecordId(record_id), draft.into()).await?.into()))
 }
 
-/// Delete a record
+/// Move a record to the trash
+///
+/// It can be restored for 30 days, and is then deleted for good.
 #[utoipa::path(delete, path = "/api/workspaces/{workspace_id}/records/{record_id}",
     tag = "records",
     params(("workspace_id" = Uuid, Path), ("record_id" = Uuid, Path)),
@@ -311,14 +313,18 @@ fn hit_limit(asked: Option<u32>) -> usize {
     asked.unwrap_or(DEFAULT_HITS).clamp(1, MAX_PAGE) as usize
 }
 
-fn encode_position(RecordPosition { created_at, id }: RecordPosition) -> String {
-    format!("{}_{id}", created_at.unix_timestamp_nanos())
+pub fn page_size(asked: Option<u32>) -> u32 {
+    asked.unwrap_or(DEFAULT_PAGE).clamp(1, MAX_PAGE)
 }
 
-fn decode_position(text: &str) -> Result<RecordPosition> {
+pub fn encode_position(RecordPosition { time, id }: RecordPosition) -> String {
+    format!("{}_{id}", time.unix_timestamp_nanos())
+}
+
+pub fn decode_position(text: &str) -> Result<RecordPosition> {
     let position = text.split_once('_').and_then(|(nanoseconds, id)| {
-        let created_at = OffsetDateTime::from_unix_timestamp_nanos(nanoseconds.parse().ok()?);
-        Some(RecordPosition { created_at: created_at.ok()?, id: id.parse().ok()? })
+        let time = OffsetDateTime::from_unix_timestamp_nanos(nanoseconds.parse().ok()?);
+        Some(RecordPosition { time: time.ok()?, id: id.parse().ok()? })
     });
     position.ok_or_else(|| ApiError::InvalidRequest("this is not the start of a page".to_owned()))
 }

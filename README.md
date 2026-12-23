@@ -68,6 +68,8 @@ docker run --rm --volumes-from "$(docker compose ps --all --quiet tesseract)" bu
 docker compose up --detach
 ```
 
+**Deleted by mistake?** Notes and items stay in the trash for 30 days, with their photos. Restore them from the trash in the settings, without a backup.
+
 ## Use it from Claude
 
 Add the address `https://<your domain>/mcp`, then sign in to Tesseract, and choose which workspaces Claude can use and whether it can only search or also save. To change this later, connect it again.

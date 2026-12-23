@@ -4,6 +4,7 @@ mod people;
 mod photos;
 mod places;
 mod sign_in;
+mod trash;
 
 use std::collections::HashSet;
 
@@ -127,7 +128,7 @@ impl Storage for Store {
         let mut transaction = self.pool.begin().await.map_err(failure)?;
         let result = sqlx::query(
             "UPDATE records SET text = $1, context = $2, updated_at = $3
-             WHERE id = $4 AND workspace_id = $5",
+             WHERE id = $4 AND workspace_id = $5 AND deleted_at IS NULL",
         )
         .bind(&record.text)
         .bind(&record.context)
@@ -157,21 +158,11 @@ impl Storage for Store {
         Ok(true)
     }
 
-    async fn delete_record(&self, workspace: WorkspaceId, record: RecordId) -> Result<bool> {
-        let result = sqlx::query("DELETE FROM records WHERE id = $1 AND workspace_id = $2")
-            .bind(record.0)
-            .bind(workspace.0)
-            .execute(&self.pool)
-            .await
-            .map_err(failure)?;
-        Ok(result.rows_affected() > 0)
-    }
-
     async fn move_record(&self, from: WorkspaceId, record: &Record) -> Result<bool> {
         let mut transaction = self.pool.begin().await.map_err(failure)?;
         let result = sqlx::query(
             "UPDATE records SET workspace_id = $1
-             WHERE id = $2 AND workspace_id = $3 AND updated_at = $4",
+             WHERE id = $2 AND workspace_id = $3 AND updated_at = $4 AND deleted_at IS NULL",
         )
         .bind(record.workspace.0)
         .bind(record.id.0)
@@ -204,7 +195,7 @@ impl Storage for Store {
         for ids in ids.chunks(MAX_VALUES) {
             let mut query = QueryBuilder::<Database>::new(
                 "SELECT id, workspace_id, text, context, created_at, updated_at FROM records
-                 WHERE workspace_id",
+                 WHERE deleted_at IS NULL AND workspace_id",
             );
             push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
             query.push(" AND id");
@@ -224,11 +215,12 @@ impl Storage for Store {
         limit: u32,
     ) -> Result<Vec<Record>> {
         let mut query = QueryBuilder::<Database>::new(
-            "SELECT id, workspace_id, text, context, created_at, updated_at FROM records WHERE workspace_id = ",
+            "SELECT id, workspace_id, text, context, created_at, updated_at FROM records
+             WHERE deleted_at IS NULL AND workspace_id = ",
         );
         query.push_bind(workspace.0);
-        if let Some(RecordPosition { created_at, id }) = after {
-            query.push(" AND (created_at, id) < (").push_bind(created_at);
+        if let Some(RecordPosition { time, id }) = after {
+            query.push(" AND (created_at, id) < (").push_bind(time);
             query.push(", ").push_bind(id.0).push(")");
         }
         if let Some(places) = places {
@@ -243,8 +235,9 @@ impl Storage for Store {
     }
 
     async fn count_records(&self, workspaces: &[WorkspaceId]) -> Result<u64> {
-        let mut query =
-            QueryBuilder::<Database>::new("SELECT count(*) FROM records WHERE workspace_id");
+        let mut query = QueryBuilder::<Database>::new(
+            "SELECT count(*) FROM records WHERE deleted_at IS NULL AND workspace_id",
+        );
         push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
         let count: i64 = query.build_query_scalar().fetch_one(&self.pool).await.map_err(failure)?;
         Ok(count.unsigned_abs())
@@ -253,7 +246,7 @@ impl Storage for Store {
     async fn items(&self, workspaces: &[WorkspaceId]) -> Result<HashSet<RecordId>> {
         let mut query = QueryBuilder::<Database>::new(
             "SELECT DISTINCT records.id FROM records JOIN stock ON stock.record_id = records.id
-             WHERE records.workspace_id",
+             WHERE records.deleted_at IS NULL AND records.workspace_id",
         );
         push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
         let ids: Vec<Uuid> =
@@ -269,7 +262,7 @@ impl Storage for Store {
         let mut query = QueryBuilder::<Database>::new("SELECT records.id, ");
         query.push(SIMILARITY).push_bind(vector_value(question.vector)).push(
             ") FROM records JOIN embeddings ON embeddings.record_id = records.id
-             WHERE embeddings.model = ",
+             WHERE records.deleted_at IS NULL AND embeddings.model = ",
         );
         query.push_bind(question.model).push(" AND records.workspace_id");
         push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
@@ -289,7 +282,9 @@ impl Storage for Store {
         let mut matches = Vec::new();
         for words in words.chunks(MAX_VALUES) {
             let mut query = QueryBuilder::<Database>::new(
-                "SELECT word, record_id FROM record_words WHERE workspace_id",
+                "SELECT word, record_id
+                 FROM record_words JOIN records ON records.id = record_words.record_id
+                 WHERE records.deleted_at IS NULL AND record_words.workspace_id",
             );
             push_any_of(&mut query, workspaces.iter().map(|workspace| workspace.0));
             query.push(" AND word");

@@ -88,7 +88,7 @@ pub struct Record {
 
 impl Record {
     pub fn position(&self) -> RecordPosition {
-        RecordPosition { created_at: self.created_at, id: self.id }
+        RecordPosition { time: self.created_at, id: self.id }
     }
 }
 
@@ -100,10 +100,12 @@ pub struct Stock {
     pub place: Option<PlaceId>,
 }
 
-/// Where a record is in the list of all records. Stays valid when the record is deleted.
+/// Where a record is in the list of all records, or of the deleted ones. Stays valid when the
+/// record leaves the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecordPosition {
-    pub created_at: OffsetDateTime,
+    /// When the record was created or deleted.
+    pub time: OffsetDateTime,
     pub id: RecordId,
 }
 

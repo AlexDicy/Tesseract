@@ -142,7 +142,7 @@ impl Tesseract {
             return Ok(record);
         }
         self.record(access, id).await.map_err(|error| match error {
-            // The id belongs to another workspace.
+            // The id belongs to another workspace, or to a record in the trash.
             Error::NotFound(_) => Error::AlreadyExists("record"),
             error => error,
         })
@@ -170,12 +170,6 @@ impl Tesseract {
         let index = SearchIndex { words: &words, embedding: self.embedding(&vector) };
         let updated = self.storage.update_record(access.id(), &record, index).await?;
         updated.then_some(record).ok_or(Error::NotFound("record"))
-    }
-
-    pub async fn delete(&self, access: &WorkspaceAccess, id: RecordId) -> Result<()> {
-        access.require(Role::Editor)?;
-        let deleted = self.storage.delete_record(access.id(), id).await?;
-        deleted.then_some(()).ok_or(Error::NotFound("record"))
     }
 
     pub async fn record(&self, access: &WorkspaceAccess, id: RecordId) -> Result<Record> {
@@ -389,7 +383,7 @@ impl Tesseract {
     }
 }
 
-fn ids(accesses: &[WorkspaceAccess]) -> Vec<WorkspaceId> {
+pub(crate) fn ids(accesses: &[WorkspaceAccess]) -> Vec<WorkspaceId> {
     accesses.iter().map(WorkspaceAccess::id).collect()
 }
 

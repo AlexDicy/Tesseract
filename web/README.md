@@ -32,6 +32,7 @@ src/
   places/       Houses, rooms and shelves, how many items are in them, and the location
   sign-in/      Signing in, and invitations
   settings/     AI apps, people, ways to sign in, signed-in browsers and account
+  trash/        Deleted notes and items, and restoring them
   workspaces/   The current workspace, sharing, and which ones an app may use
   testing/      Opens the app in tests, with invented answers from the server
 e2e/            Tests of the whole program

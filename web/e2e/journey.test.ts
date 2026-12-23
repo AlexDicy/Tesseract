@@ -10,7 +10,9 @@ test.beforeEach(async ({ page }) => {
   userName = await enter(page)
 })
 
-test("saves a note, finds it by its meaning, changes and deletes it", async ({ page }) => {
+test("saves a note, finds it by its meaning, changes, deletes and restores it", async ({
+  page,
+}) => {
   await save(page, "Claw hammer, storage room, first shelf on the right", "Breaks hard things")
   await save(page, "The spare keys are with the neighbour on the second floor")
 
@@ -29,6 +31,13 @@ test("saves a note, finds it by its meaning, changes and deletes it", async ({ p
   await page.getByRole("button", { name: "Delete" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
   await expect(results).toHaveCount(1)
+
+  await page.getByRole("link", { name: "Settings" }).click()
+  await page.getByRole("link", { name: "Open the trash" }).click()
+  await page.getByRole("button", { name: "Restore" }).click()
+  await expect(page.getByText("The trash is empty.")).toBeVisible()
+  await page.getByRole("link", { name: "Open", exact: true }).click()
+  await expect(page.getByLabel("Note", { exact: true })).toHaveValue("Claw hammer, garage")
 })
 
 test("finds an item by what it is for, and adds more of it", async ({ page, context }) => {
