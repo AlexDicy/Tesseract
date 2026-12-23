@@ -1,9 +1,5 @@
 import { LocalError } from "@/api/errors"
-
-export interface Location {
-  latitude: number
-  longitude: number
-}
+import type { Location } from "@/api/types"
 
 /** In metres. A computer without GPS may only know the city. */
 const MAX_ERROR = 1000

@@ -10,7 +10,8 @@ import { addStock } from "@/places/add-stock"
 import { usePlaces } from "@/places/queries"
 import StockField, { hasSamePlaceTwice } from "@/places/StockField.vue"
 
-import { type Fields, fieldsOf, useDraft } from "./drafts"
+import { useDraft } from "./drafts"
+import { type Fields, fieldsOf } from "./fields"
 import { useNote, useUpdateNote } from "./queries"
 
 /** The new item was meant for `workspaceId`, and the one that is already there may be in another. */
@@ -24,7 +25,7 @@ const emit = defineEmits<{ close: []; added: [] }>()
 const query = useNote(item.workspace_id, item.id)
 const { data: places } = usePlaces(item.workspace_id)
 const { data: newPlaces } = usePlaces(workspaceId)
-const update = useUpdateNote(item.workspace_id, useDraft(item.workspace_id, item.id))
+const update = useUpdateNote(() => query.data.value ?? item, useDraft(item.workspace_id, item.id))
 
 const changed = ref<Stock[]>()
 const stock = computed({
@@ -42,7 +43,7 @@ const stock = computed({
 function save() {
   if (!query.data.value || !stock.value) return
   update.mutate(
-    { id: item.id, ...fieldsOf(query.data.value), stock: stock.value },
+    { ...fieldsOf(query.data.value), stock: stock.value },
     { onSuccess: () => emit("added") },
   )
 }

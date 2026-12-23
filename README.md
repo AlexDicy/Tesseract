@@ -95,6 +95,8 @@ If the copy fails, the new database stays empty and you can try again. The photo
 - **Android:** open Tesseract in Chrome and choose "Install" in the settings, or "Install app" in Chrome's menu. Tesseract then also appears when you share text, links or photos from other apps. Text becomes a new note and photos a new item, which you can complete before saving. This works in Samsung Internet too. Firefox does not support sharing into web apps.
 - **iPhone and iPad:** choose "Add to Home Screen" in the browser's share menu. Everything works except sharing from other apps, which [Apple's browser does not support](https://bugs.webkit.org/show_bug.cgi?id=194593).
 
+**Without a signal,** you can still open Tesseract, search and save. Each device keeps a copy of your notes and items with small photos, and sends what you saved once there is a connection. On Android this also works when Tesseract is closed by then, on an iPhone when you open it again. Searching only compares words in the meantime.
+
 ## Use it from AI apps
 
 Tesseract works with AI apps that support [MCP](https://modelcontextprotocol.io), the standard for giving them tools. Add the address `https://<your domain>/mcp` to the app, sign in to Tesseract, and choose what the app can use.

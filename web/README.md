@@ -30,10 +30,11 @@ src/
   notes/        Search, list and editor of notes and items, their earlier versions, and what is not saved yet
   installation/ Installing on a phone, and changing to a new version
   labels/       Printing labels with a QR code for places
+  offline/      Searching and saving without a connection: the copy, what waits to be sent, and the connection itself
   photos/       Choosing, uploading and showing photos
   places/       Houses, rooms and shelves, how many items are in them, and the location
   sign-in/      Signing in, and invitations
-  service-worker/  Opens the page without a connection, and receives what is shared
+  service-worker/  Opens the page and shows photos without a connection, sends what is waiting, and receives what is shared
   sharing/      What was shared from other apps, until it is saved
   settings/     AI apps, people, ways to sign in, signed-in browsers and account
   transfer/     Exporting and importing workspaces as a file
@@ -44,6 +45,7 @@ e2e/            Tests of the whole program
 ```
 
 - **Requests** are in the `queries.ts` of each folder. [TanStack Query](https://tanstack.com/query) keeps the answers and repeats what fails for a moment.
+- **Without a connection,** queries that use `orFromCopy` answer from this device, and `saveNote` and `savePlace` keep what can't be sent. Other queries and changes wait.
 - **The service worker** only exists in the built page, not in `npm run dev`. `build-service-worker.ts` tells it which files belong to the page.
 - **Colours** are named after their use in `src/style.css`, each with a light and a dark value.
 - **Tests** open a page and use it like a person would. A component gets its own only for behaviour that no page test shows.

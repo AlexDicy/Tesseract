@@ -7,7 +7,8 @@ import type { Shared } from "@/sharing/inbox"
 import { useForgetShared } from "@/sharing/queries"
 
 import { addressOf } from "./address"
-import { type Fields, type NewDraft, useDraft, useDraftFields } from "./drafts"
+import { type NewDraft, useDraft, useDraftFields } from "./drafts"
+import type { Fields } from "./fields"
 import { useCreateNote } from "./queries"
 
 /** The form for a new note or item, which may begin with what someone shared from another app. */
@@ -30,7 +31,7 @@ export function useNewNote(
 
   function save() {
     const id = draft.value?.id ?? shared?.id
-    if (id) create.mutate({ id, ...fields.value }, { onSuccess: goBack })
+    if (id) create.mutate({ id, fields: fields.value }, { onSuccess: goBack })
   }
 
   function drop() {

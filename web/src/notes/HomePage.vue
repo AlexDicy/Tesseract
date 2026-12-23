@@ -6,6 +6,8 @@ import AppIcon from "@/components/AppIcon.vue"
 import FloatingLinks from "@/components/FloatingLinks.vue"
 import IconButton from "@/components/IconButton.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
+import { useConnected } from "@/offline/connection"
+import UnsentList from "@/offline/UnsentList.vue"
 import SharedList from "@/sharing/SharedList.vue"
 import { canEdit, useWorkspace } from "@/workspaces/current-workspace"
 import { useWorkspaces } from "@/workspaces/queries"
@@ -19,6 +21,7 @@ import SearchBox from "./SearchBox.vue"
 import SearchScope from "./SearchScope.vue"
 
 const workspace = useWorkspace()
+const connected = useConnected()
 const { data: workspaces } = useWorkspaces()
 const typed = ref("")
 const question = afterTyping(() => typed.value)
@@ -46,7 +49,7 @@ const newLinks = computed(() => [
 
       <section v-if="question" aria-label="Closest matches" class="mt-3 grow">
         <div class="flex min-h-11 items-center justify-between gap-3 text-sm text-muted">
-          <p>Closest matches</p>
+          <p>{{ connected ? "Closest matches" : "Matching words" }}</p>
           <SearchScope v-model="scope" />
         </div>
         <NoteList
@@ -56,9 +59,14 @@ const newLinks = computed(() => [
           :class="{ 'opacity-50': search.isPlaceholderData.value }"
         />
         <QueryStatus v-else :query="search" />
+        <p v-if="!connected && search.data.value?.length === 0">
+          Nothing here has these words. Tesseract can only search by meaning when there is a
+          connection.
+        </p>
       </section>
 
       <template v-else>
+        <UnsentList />
         <SharedList />
         <section aria-label="Newest notes and items" class="mt-6 grow">
           <RecentNotes :workspace-id="workspace.id">

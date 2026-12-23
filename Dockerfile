@@ -14,6 +14,7 @@ WORKDIR /source
 COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY web .
+COPY crates/core/src/filler_words.txt /crates/core/src/
 RUN npm run build
 
 FROM rust:1.97-slim-trixie AS build

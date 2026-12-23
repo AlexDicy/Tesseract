@@ -7,7 +7,8 @@ import AppDialog from "@/components/AppDialog.vue"
 import MutationStatus from "@/components/MutationStatus.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
 
-import { addTo, type Fields, fieldsOf, replaceWith, useDraft } from "./drafts"
+import { useDraft } from "./drafts"
+import { addTo, type Fields, fieldsOf, replaceWith } from "./fields"
 import NoteForm from "./NoteForm.vue"
 import { useNote, useUpdateNote } from "./queries"
 
@@ -15,7 +16,7 @@ const { note, newNote } = defineProps<{ note: Note; newNote: Fields }>()
 const emit = defineEmits<{ close: []; updated: [] }>()
 
 const query = useNote(note.workspace_id, note.id)
-const update = useUpdateNote(note.workspace_id, useDraft(note.workspace_id, note.id))
+const update = useUpdateNote(() => query.data.value ?? note, useDraft(note.workspace_id, note.id))
 
 const changed = ref<Fields>()
 const fields = computed({
@@ -24,8 +25,7 @@ const fields = computed({
 })
 
 function save() {
-  if (fields.value)
-    update.mutate({ id: note.id, ...fields.value }, { onSuccess: () => emit("updated") })
+  if (fields.value) update.mutate(fields.value, { onSuccess: () => emit("updated") })
 }
 </script>
 

@@ -9,6 +9,8 @@ export const SHED: Workspace = { id: "w3", name: "Shed", role: "editor" }
 
 /** What the tests don't change. */
 export const server = setupServer(
+  http.get("/api/health", () => new HttpResponse(null, { status: 204 })),
+  http.get("/api/records", () => HttpResponse.json([])),
   http.get("/api/sign-in", () => HttpResponse.json({ provider: null })),
   http.get("/api/version", () => HttpResponse.json({ version: "1.2.3" })),
   http.get("/api/workspaces", () => HttpResponse.json([PERSONAL])),

@@ -5,7 +5,7 @@ import AppButton from "@/components/AppButton.vue"
 import PhotosField from "@/photos/PhotosField.vue"
 import StockField, { hasSamePlaceTwice } from "@/places/StockField.vue"
 
-import type { Fields } from "./drafts"
+import type { Fields } from "./fields"
 
 /** The server's limit for both fields together. */
 const MAX_LENGTH = 6000

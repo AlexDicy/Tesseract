@@ -2,13 +2,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query"
 
 import { api, dataOf, deleted } from "@/api/client"
 import type { Role } from "@/api/types"
+import { orFromCopy, WITHOUT_CONNECTION } from "@/offline/or-from-copy"
 
 const WORKSPACES = ["workspaces"]
 
 export function useWorkspaces() {
   return useQuery({
     queryKey: WORKSPACES,
-    queryFn: () => dataOf(api.GET("/api/workspaces")),
+    queryFn: () =>
+      orFromCopy(
+        () => dataOf(api.GET("/api/workspaces")),
+        (copy) => copy.workspaces,
+      ),
+    ...WITHOUT_CONNECTION,
   })
 }
 

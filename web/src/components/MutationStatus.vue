@@ -7,7 +7,7 @@ const { mutation, describe = describeError } = defineProps<{
   mutation: Pick<
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Any mutation has a status.
     UseMutationReturnType<any, Error, any, any>,
-    "error" | "isPending" | "failureCount"
+    "error" | "failureCount" | "isPaused" | "isPending"
   >
   /** For errors that mean something more specific here. */
   describe?: (error: unknown) => string
@@ -17,6 +17,9 @@ const { mutation, describe = describeError } = defineProps<{
 <template>
   <p v-if="mutation.error.value" role="alert" class="text-danger">
     {{ describe(mutation.error.value) }}
+  </p>
+  <p v-else-if="mutation.isPaused.value" role="status" class="text-muted">
+    This needs a connection. It continues once there is one, if this page stays open.
   </p>
   <p
     v-else-if="mutation.isPending.value && mutation.failureCount.value > 0"

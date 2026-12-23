@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 
+import { waitForCopy } from "./offline"
 import { enter } from "./people"
 
 test.beforeEach(async ({ page }) => {
@@ -21,19 +22,24 @@ test("keeps a shared text while the person signs in", async ({ page }) => {
   await expect(page.getByRole("listitem")).toContainText("The ladder is behind the shed")
 })
 
-test("keeps a shared photo while there is no connection", async ({ page }) => {
+test("saves a shared photo without a connection", async ({ page }) => {
   const photo = (await page.screenshot({ type: "jpeg" })).toString("base64")
+  await waitForCopy(page)
   await page.context().setOffline(true)
   await share(page, "Breaks hard things", photo)
-  await expect(page.getByText("What you shared is kept on this device")).toBeVisible()
-
-  await page.context().setOffline(false)
-  await expect(page.getByRole("link", { name: "Show the photo" })).toBeVisible()
+  const photoLink = page.getByRole("link", { name: "Show the photo" })
+  await expect(photoLink.locator("img")).not.toHaveJSProperty("naturalWidth", 0)
   await expect(page.getByLabel("More words to find it by")).toHaveValue("Breaks hard things")
   await page.getByLabel("Name").fill("Claw hammer")
   await page.getByRole("button", { name: "Save" }).click()
-  await expect(page.getByRole("listitem")).toContainText("Claw hammer")
+  await expect(page.getByRole("listitem")).toContainText("Not sent yet")
   await expect(page.getByText("Shared, not saved yet")).toBeHidden()
+
+  await page.context().setOffline(false)
+  await expect(page.getByRole("listitem")).not.toContainText("Not sent yet")
+  await expect(page.getByRole("listitem")).toContainText("Claw hammer")
+  const image = page.getByRole("listitem").locator("img")
+  await expect(image).not.toHaveJSProperty("naturalWidth", 0)
 })
 
 /** Sends the same request as a phone, which only does it for an installed app. */
