@@ -21,14 +21,14 @@ pub struct NewPhoto {
 #[derive(Serialize, ToSchema)]
 pub struct UploadProgress {
     /// How many bytes have arrived, which is where the next part must start
-    received: u64,
+    pub received: u64,
 }
 
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct PartPosition {
     /// The position of the part's first byte
-    offset: u64,
+    pub offset: u64,
 }
 
 #[derive(Deserialize, ToSchema)]

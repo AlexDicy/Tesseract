@@ -19,6 +19,7 @@ tesseract-models.workspace = true
 tesseract-photos.workspace = true
 tesseract-server.workspace = true
 tesseract-storage.workspace = true
+tesseract-transfer.workspace = true
 time.workspace = true
 tokio.workspace = true
 tracing.workspace = true

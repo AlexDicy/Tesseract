@@ -12,7 +12,7 @@ use crate::secrets::find_secret;
 use crate::words::{key_words, words};
 use crate::{
     Draft, Embedder, Embedding, Error, Member, Membership, PhotoFiles, PlaceId, Record, RecordId,
-    RecordPosition, Result, Role, SearchHit, SearchIndex, Stock, Storage, User, WordMatch,
+    RecordPosition, Result, Role, SearchHit, SearchIndex, Stock, Storage, User, Version, WordMatch,
     Workspace, WorkspaceAccess, WorkspaceId,
 };
 
@@ -147,11 +147,7 @@ impl Tesseract {
             created_at: now,
             updated_at: now,
         };
-        let text = searchable_text(&record.text, record.context.as_deref());
-        let words = Vec::from_iter(words(&text));
-        let vector = self.embedder.embed_record(&text).await?;
-        let index = SearchIndex { words: &words, embedding: self.embedding(&vector) };
-        if self.storage.insert_record(access.id(), &record, index).await? {
+        if self.insert(access, &record, &[]).await? {
             return Ok(record);
         }
         self.record(access, id).await.map_err(|error| match error {
@@ -161,7 +157,21 @@ impl Tesseract {
         })
     }
 
-    /// Keeps what the record said before as a [`Version`](crate::Version).
+    /// Returns false, and changes nothing, if the id is taken.
+    pub(crate) async fn insert(
+        &self,
+        access: &WorkspaceAccess,
+        record: &Record,
+        versions: &[Version],
+    ) -> Result<bool> {
+        let text = searchable_text(&record.text, record.context.as_deref());
+        let words = Vec::from_iter(words(&text));
+        let vector = self.embedder.embed_record(&text).await?;
+        let index = SearchIndex { words: &words, embedding: self.embedding(&vector) };
+        self.storage.insert_record(access.id(), record, versions, index).await
+    }
+
+    /// Keeps what the record said before as a [`Version`].
     pub async fn update(
         &self,
         access: &WorkspaceAccess,
@@ -463,7 +473,7 @@ fn searchable_text(text: &str, context: Option<&str>) -> String {
     }
 }
 
-pub(crate) fn valid_name(name: &str) -> Result<String> {
+pub fn valid_name(name: &str) -> Result<String> {
     let name = name.trim();
     if name.is_empty() {
         Err(Error::Invalid("the name is empty"))
@@ -476,7 +486,7 @@ pub(crate) fn valid_name(name: &str) -> Result<String> {
     }
 }
 
-fn valid_draft(mut draft: Draft) -> Result<Draft> {
+pub(crate) fn valid_draft(mut draft: Draft) -> Result<Draft> {
     let text = valid_text(&draft.text, "the text is empty")?.to_owned();
     let context = draft
         .context
@@ -513,6 +523,14 @@ fn check_stock(stock: &[Stock]) -> Result<()> {
         Err(Error::Invalid("the same place is there twice"))
     } else {
         Ok(())
+    }
+}
+
+/// Two places may have become the same one.
+pub(crate) fn add_stock(all: &mut Vec<Stock>, new: Stock) {
+    match all.iter_mut().find(|stock| stock.place == new.place) {
+        Some(same) => same.count += new.count,
+        None => all.push(new),
     }
 }
 

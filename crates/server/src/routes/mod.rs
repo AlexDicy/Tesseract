@@ -1,7 +1,9 @@
 mod access_tokens;
 mod account;
 mod codes;
+mod exports;
 mod extract;
+mod imports;
 mod oauth;
 mod people;
 mod photos;
@@ -85,7 +87,15 @@ pub fn all() -> OpenApiRouter<App> {
         .routes(routes!(photos::start))
         .routes(routes!(photos::receive))
         .routes(routes!(photos::finish))
-        .routes(routes!(photos::show));
+        .routes(routes!(photos::show))
+        .routes(routes!(exports::read, exports::start))
+        .routes(routes!(exports::delete))
+        .routes(routes!(exports::download))
+        .routes(routes!(imports::read, imports::start))
+        .routes(routes!(imports::delete))
+        .routes(routes!(imports::receive))
+        .routes(routes!(imports::import))
+        .routes(routes!(imports::retry));
     complete(router.get_openapi_mut());
     router
 }

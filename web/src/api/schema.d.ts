@@ -157,6 +157,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** See your export, or null if there is none */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Export"] | null;
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Prepare a file with everything in some of your workspaces
+         * @description Leaves out the trash. Replaces your earlier export. Ask for its status until it is ready.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewExport"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Export"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/export/{export_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an export before the server does */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    export_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/export/{export_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the file
+         * @description Continues an interrupted download if asked for a range, as browsers do.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    export_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/zip": number[];
+                    };
+                };
+                206: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/zip": number[];
+                    };
+                };
+                /** @description The range is not in the file */
+                416: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -194,6 +382,290 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** See your import, or null if there is none */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Import"] | null;
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Start to upload an export, or continue after the connection was lost
+         * @description Replaces your earlier import, unless that is still being checked or imported.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewImport"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Import"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete the uploaded file, and stop importing it
+         * @description What was imported until then stays.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    import_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import/{import_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload the next part of the file, up to 1 MB
+         * @description A part that starts at the wrong position changes nothing. In any case, continue at the
+         *     position in the answer. The file is checked once everything has arrived.
+         */
+        put: {
+            parameters: {
+                query: {
+                    /** @description The position of the part's first byte */
+                    offset: number;
+                };
+                header?: never;
+                path: {
+                    import_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UploadProgress"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import/{import_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Continue an import that has stopped */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    import_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Import"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import/{import_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import the file into workspaces
+         * @description Continues in the background. Records that you already have stay as they are, so importing a file
+         *     twice adds nothing. Does nothing if it has already started.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    import_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportDestinations"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Import"];
+                    };
+                };
+                /** @description The request failed */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3030,6 +3502,38 @@ export interface components {
         };
         /** @enum {string} */
         ErrorCode: "invalid" | "contains_secret" | "not_signed_in" | "passkey_refused" | "attempt_expired" | "not_allowed" | "not_found" | "already_exists" | "place_not_empty" | "unsupported_photo" | "unavailable" | "internal";
+        /** @description A ZIP file with everything in some workspaces */
+        Export: {
+            /**
+             * Format: date-time
+             * @description When the server deletes it
+             */
+            expires_at: string;
+            file_name: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description Photos that are no longer on the server, so they are not in the file
+             */
+            missing_photos: number;
+            /** Format: int64 */
+            photos: number;
+            /**
+             * Format: int64
+             * @description How many are in the file so far
+             */
+            records: number;
+            /**
+             * Format: int64
+             * @description In bytes. 0 until it is ready
+             */
+            size: number;
+            status: components["schemas"]["ExportStatus"];
+            workspace_ids: string[];
+        };
+        /** @enum {string} */
+        ExportStatus: "preparing" | "ready" | "failed";
         FinishedPhoto: {
             /**
              * Format: uuid
@@ -3041,6 +3545,97 @@ export interface components {
         FoundPlace: components["schemas"]["Place"] & {
             /** Format: uuid */
             workspace_id: string;
+        };
+        /** @description A file from an export that is being uploaded or imported, or was imported */
+        Import: {
+            contents?: components["schemas"]["ImportContents"] | null;
+            file_name: string;
+            /** Format: uuid */
+            id: string;
+            progress: components["schemas"]["ImportProgress"];
+            /**
+             * Format: int64
+             * @description How many bytes have arrived, which is where the next part must start
+             */
+            received: number;
+            /**
+             * Format: int64
+             * @description In bytes
+             */
+            size: number;
+            status: components["schemas"]["ImportStatus"];
+        };
+        ImportContents: {
+            /**
+             * Format: int64
+             * @description Photos that records mention, but that are not in the file
+             */
+            missing_photos: number;
+            /** @description The first 20 of them */
+            problems: components["schemas"]["ImportProblem"][];
+            /**
+             * Format: int64
+             * @description How many records cannot be imported
+             */
+            refused_records: number;
+            workspaces: components["schemas"]["ImportWorkspace"][];
+        };
+        ImportDestination: {
+            /**
+             * Format: uuid
+             * @description A workspace in the file
+             */
+            from_id: string;
+            /**
+             * Format: uuid
+             * @description One of your workspaces, or null for a new one with the same name
+             */
+            to_id?: string | null;
+        };
+        ImportDestinations: {
+            /** @description The other workspaces in the file are left out */
+            workspaces: components["schemas"]["ImportDestination"][];
+        };
+        /** @description Why a record cannot be imported */
+        ImportProblem: {
+            /**
+             * Format: int64
+             * @description In `records.jsonl`, counted from 1
+             */
+            line: number;
+            /** @description In English */
+            reason: string;
+        };
+        ImportProgress: {
+            /** Format: int64 */
+            added: number;
+            /**
+             * Format: int64
+             * @description Records that you already have, in a workspace or in the trash. They stay as they are
+             */
+            known: number;
+            /**
+             * Format: int64
+             * @description Photos that could not be read
+             */
+            refused_photos: number;
+            /**
+             * Format: int64
+             * @description How many records will be imported in total
+             */
+            total: number;
+        };
+        /** @enum {string} */
+        ImportStatus: "uploading" | "checking" | "unreadable" | "newer_version" | "ready" | "importing" | "stopped" | "done";
+        /** @description A workspace in the file */
+        ImportWorkspace: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            photos: number;
+            /** Format: int64 */
+            records: number;
         };
         Invitation: {
             /** Format: date-time */
@@ -3103,6 +3698,27 @@ export interface components {
             other_workspace_ids?: string[];
             /** @description Whether it can only search */
             read_only: boolean;
+        };
+        NewExport: {
+            /**
+             * Format: uuid
+             * @description A new UUID, version 7, so that a repeated request does not start again
+             */
+            id: string;
+            workspace_ids: string[];
+        };
+        NewImport: {
+            file_name: string;
+            /**
+             * Format: uuid
+             * @description A new UUID, version 7. The same id continues the upload
+             */
+            id: string;
+            /**
+             * Format: int64
+             * @description In bytes
+             */
+            size: number;
         };
         NewItem: {
             /**

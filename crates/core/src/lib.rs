@@ -20,6 +20,7 @@ mod sign_in;
 mod storage;
 mod text_reader;
 mod token;
+mod transfer;
 mod trash;
 mod version;
 mod words;
@@ -36,12 +37,12 @@ pub use model::{
     Version, VersionId, Workspace, WorkspaceId,
 };
 pub use people::Person;
-pub use photo::{Checksum, Photo, PhotoFiles, PhotoSize};
+pub use photo::{Checksum, MAX_PHOTO_BYTES, Photo, PhotoFiles, PhotoSize};
 pub use place::{Location, Place, Places};
 pub use retry::retry;
 pub use secrets::SecretKind;
 pub use serial_number::{TextLine, serial_numbers};
-pub use service::Tesseract;
+pub use service::{Tesseract, valid_name};
 pub use sign_in::{Invitation, Session, SignIn, SignInMethod};
 pub use storage::{
     AccessTokenStorage, CodeStorage, Embedding, PersonStorage, PhotoStorage, PlaceStorage,
@@ -49,5 +50,6 @@ pub use storage::{
 };
 pub use text_reader::{Pixels, TextReader};
 pub use token::{Token, TokenHash};
+pub use transfer::{FullRecord, outermost_first};
 pub use trash::TrashedRecord;
 pub use words::fold;

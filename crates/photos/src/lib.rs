@@ -119,15 +119,19 @@ impl PhotoFiles for PhotoFolder {
     }
 
     async fn read(&self, id: PhotoId, size: PhotoSize) -> Result<Vec<u8>> {
-        let name = match size {
-            PhotoSize::Small => SMALL,
-            PhotoSize::Large => LARGE,
-        };
-        self.run(id, move |_, folder| match fs::read(folder.join(name)) {
-            Ok(photo) => Ok(photo),
-            // Such as after restoring a backup of only the database.
-            Err(error) if error.kind() == ErrorKind::NotFound => Err(Error::NotFound("photo")),
-            Err(error) => Err(Error::storage(error)),
+        self.run(id, move |_, folder| fs::read(folder.join(name(size))).map_err(reading_failure))
+            .await
+    }
+
+    async fn copy_to(&self, id: PhotoId, size: Option<PhotoSize>, path: &Path) -> Result<()> {
+        let path = path.to_owned();
+        self.run(id, move |_, folder| {
+            let photo = folder.join(size.map_or(ORIGINAL, name));
+            // Copying over an earlier link would empty the photo itself.
+            _ = fs::remove_file(&path);
+            fs::hard_link(&photo, &path)
+                .or_else(|_| fs::copy(&photo, &path).map(|_| ()))
+                .map_err(reading_failure)
         })
         .await
     }
@@ -138,6 +142,21 @@ impl PhotoFiles for PhotoFolder {
             _ => Ok(()),
         })
         .await
+    }
+}
+
+fn name(size: PhotoSize) -> &'static str {
+    match size {
+        PhotoSize::Small => SMALL,
+        PhotoSize::Large => LARGE,
+    }
+}
+
+fn reading_failure(error: io::Error) -> Error {
+    match error.kind() {
+        // Such as after restoring a backup of only the database.
+        ErrorKind::NotFound => Error::NotFound("photo"),
+        _ => Error::storage(error),
     }
 }
 

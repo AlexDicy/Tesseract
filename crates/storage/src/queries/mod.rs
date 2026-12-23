@@ -96,6 +96,7 @@ impl Storage for Store {
         &self,
         workspace: WorkspaceId,
         record: &Record,
+        versions: &[Version],
         index: SearchIndex<'_>,
     ) -> Result<bool> {
         let mut transaction = self.pool.begin().await.map_err(failure)?;
@@ -115,6 +116,9 @@ impl Storage for Store {
         .map_err(failure)?;
         if result.rows_affected() == 0 {
             return Ok(false);
+        }
+        for version in versions {
+            insert_version(&mut transaction, record.id, version).await?;
         }
         set_stock_and_photos(&mut transaction, workspace, record).await?;
         insert_words(&mut transaction, workspace, record.id, index.words).await?;
@@ -171,6 +175,15 @@ impl Storage for Store {
 
     async fn versions(&self, record: RecordId) -> Result<Vec<Version>> {
         self.versions_of(record).await
+    }
+
+    async fn workspace_of(&self, record: RecordId) -> Result<Option<WorkspaceId>> {
+        let workspace = sqlx::query_scalar("SELECT workspace_id FROM records WHERE id = $1")
+            .bind(record.0)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(failure)?;
+        Ok(workspace.map(WorkspaceId))
     }
 
     async fn move_record(&self, from: WorkspaceId, record: &Record) -> Result<bool> {

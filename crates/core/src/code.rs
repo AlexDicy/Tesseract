@@ -109,7 +109,7 @@ impl Tesseract {
     }
 }
 
-fn worth_keeping(found: Vec<FoundCode>) -> Vec<Code> {
+pub(crate) fn worth_keeping(found: Vec<FoundCode>) -> Vec<Code> {
     let mut seen = HashSet::new();
     let mut codes = Vec::new();
     for FoundCode { format, text } in found {

@@ -1,5 +1,6 @@
 //! What records said before they were changed.
 
+use crate::service::add_stock;
 use crate::{
     Draft, Error, PastPlace, PastStock, Record, RecordId, Result, Role, Stock, Tesseract, Version,
     VersionId, WorkspaceAccess,
@@ -73,10 +74,7 @@ impl Tesseract {
                 None => None,
             };
             // Another place may have taken the name of a removed one.
-            match stock.iter_mut().find(|stock| stock.place == place) {
-                Some(same) => same.count += count,
-                None => stock.push(Stock { count, place }),
-            }
+            add_stock(&mut stock, Stock { count, place });
         }
         Ok(stock)
     }

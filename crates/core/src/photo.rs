@@ -1,5 +1,7 @@
 //! Photos arrive in parts, so that an upload can continue after the connection was lost.
 
+use std::path::Path;
+
 use async_trait::async_trait;
 use time::Duration;
 
@@ -8,7 +10,7 @@ use crate::{
     Error, FoundCode, Location, PhotoId, PlaceId, Result, Role, Tesseract, WorkspaceAccess,
 };
 
-const MAX_BYTES: u64 = 40 * 1024 * 1024;
+pub const MAX_PHOTO_BYTES: u64 = 40 * 1024 * 1024;
 /// Someone may still save the note or item that the photo was meant for.
 const UNUSED_PHOTO_AGE: Duration = Duration::days(7);
 
@@ -49,6 +51,9 @@ pub trait PhotoFiles: Send + Sync {
     async fn codes(&self, id: PhotoId) -> Result<Vec<FoundCode>>;
     /// As JPEG.
     async fn read(&self, id: PhotoId, size: PhotoSize) -> Result<Vec<u8>>;
+    /// Without a size, it is exactly what was uploaded. Takes no space where the disk allows two
+    /// names for one file.
+    async fn copy_to(&self, id: PhotoId, size: Option<PhotoSize>, path: &Path) -> Result<()>;
     /// Does nothing if there is no such photo.
     async fn delete(&self, id: PhotoId) -> Result<()>;
 }
@@ -72,7 +77,7 @@ impl Tesseract {
         part: Vec<u8>,
     ) -> Result<u64> {
         access.require(Role::Editor)?;
-        if offset.saturating_add(part.len() as u64) > MAX_BYTES {
+        if offset.saturating_add(part.len() as u64) > MAX_PHOTO_BYTES {
             return Err(Error::Invalid("the photo is larger than 40 MB"));
         }
         self.photo(access, id).await?;
@@ -111,7 +116,7 @@ impl Tesseract {
         self.photos.read(id, size).await
     }
 
-    async fn photo(&self, access: &WorkspaceAccess, id: PhotoId) -> Result<Photo> {
+    pub(crate) async fn photo(&self, access: &WorkspaceAccess, id: PhotoId) -> Result<Photo> {
         self.storage.photo(access.id(), id).await?.ok_or(Error::NotFound("photo"))
     }
 

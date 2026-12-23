@@ -1,0 +1,28 @@
+[package]
+name = "tesseract-transfer"
+description = "Exports workspaces as a file, and imports them again."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+crc32fast.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tesseract-core.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
+tracing.workspace = true
+uuid.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+tempfile.workspace = true
+tesseract-testing.workspace = true
+tokio = { workspace = true, features = ["macros"] }
+
+[lints]
+workspace = true

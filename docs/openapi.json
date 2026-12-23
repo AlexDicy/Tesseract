@@ -167,6 +167,177 @@
         }
       }
     },
+    "/api/export": {
+      "get": {
+        "tags": [
+          "exports and imports"
+        ],
+        "summary": "See your export, or null if there is none",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Export"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "exports and imports"
+        ],
+        "summary": "Prepare a file with everything in some of your workspaces",
+        "description": "Leaves out the trash. Replaces your earlier export. Ask for its status until it is ready.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/export/{export_id}": {
+      "delete": {
+        "tags": [
+          "exports and imports"
+        ],
+        "summary": "Delete an export before the server does",
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/export/{export_id}/file": {
+      "get": {
+        "tags": [
+          "exports and imports"
+        ],
+        "summary": "Download the file",
+        "description": "Continues an interrupted download if asked for a range, as browsers do.",
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The range is not in the file"
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -191,6 +362,273 @@
         "security": [
           {}
         ]
+      }
+    },
+    "/api/import": {
+      "get": {
+        "tags": [
+          "exports and imports"
+        ],
+        "summary": "See your import, or null if there is none",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Import"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "exports and imports"
+        ],
+        "summary": "Start to upload an export, or continue after the connection was lost",
+        "description": "Replaces your earlier import, unless that is still being checked or imported.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Import"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/import/{import_id}": {
+      "delete": {
+        "tags": [
+          "exports and imports"
+        ],
+        "summary": "Delete the uploaded file, and stop importing it",
+        "description": "What was imported until then stays.",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/import/{import_id}/content": {
+      "put": {
+        "tags": [
+          "exports and imports"
+        ],
+        "summary": "Upload the next part of the file, up to 1 MB",
+        "description": "A part that starts at the wrong position changes nothing. In any case, continue at the\nposition in the answer. The file is checked once everything has arrived.",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "The position of the part's first byte",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadProgress"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/import/{import_id}/retry": {
+      "post": {
+        "tags": [
+          "exports and imports"
+        ],
+        "summary": "Continue an import that has stopped",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Import"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/import/{import_id}/start": {
+      "post": {
+        "tags": [
+          "exports and imports"
+        ],
+        "summary": "Import the file into workspaces",
+        "description": "Continues in the background. Records that you already have stay as they are, so importing a file\ntwice adds nothing. Does nothing if it has already started.",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportDestinations"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Import"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/invitation": {
@@ -3135,6 +3573,76 @@
           "internal"
         ]
       },
+      "Export": {
+        "type": "object",
+        "description": "A ZIP file with everything in some workspaces",
+        "required": [
+          "id",
+          "status",
+          "workspace_ids",
+          "file_name",
+          "size",
+          "records",
+          "photos",
+          "missing_photos",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the server deletes it"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "missing_photos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos that are no longer on the server, so they are not in the file",
+            "minimum": 0
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many are in the file so far",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In bytes. 0 until it is ready",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExportStatus"
+          },
+          "workspace_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "ExportStatus": {
+        "type": "string",
+        "enum": [
+          "preparing",
+          "ready",
+          "failed"
+        ]
+      },
       "FinishedPhoto": {
         "type": "object",
         "properties": {
@@ -3166,6 +3674,225 @@
             }
           }
         ]
+      },
+      "Import": {
+        "type": "object",
+        "description": "A file from an export that is being uploaded or imported, or was imported",
+        "required": [
+          "id",
+          "status",
+          "file_name",
+          "size",
+          "received",
+          "progress"
+        ],
+        "properties": {
+          "contents": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImportContents",
+                "description": "Null until the file has been checked"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/ImportProgress"
+          },
+          "received": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many bytes have arrived, which is where the next part must start",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In bytes",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/ImportStatus"
+          }
+        }
+      },
+      "ImportContents": {
+        "type": "object",
+        "required": [
+          "workspaces",
+          "refused_records",
+          "problems",
+          "missing_photos"
+        ],
+        "properties": {
+          "missing_photos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos that records mention, but that are not in the file",
+            "minimum": 0
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportProblem"
+            },
+            "description": "The first 20 of them"
+          },
+          "refused_records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many records cannot be imported",
+            "minimum": 0
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportWorkspace"
+            }
+          }
+        }
+      },
+      "ImportDestination": {
+        "type": "object",
+        "required": [
+          "from_id"
+        ],
+        "properties": {
+          "from_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A workspace in the file"
+          },
+          "to_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "One of your workspaces, or null for a new one with the same name"
+          }
+        }
+      },
+      "ImportDestinations": {
+        "type": "object",
+        "required": [
+          "workspaces"
+        ],
+        "properties": {
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportDestination"
+            },
+            "description": "The other workspaces in the file are left out",
+            "minItems": 1
+          }
+        }
+      },
+      "ImportProblem": {
+        "type": "object",
+        "description": "Why a record cannot be imported",
+        "required": [
+          "line",
+          "reason"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In `records.jsonl`, counted from 1",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "description": "In English"
+          }
+        }
+      },
+      "ImportProgress": {
+        "type": "object",
+        "required": [
+          "total",
+          "added",
+          "known",
+          "refused_photos"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "known": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records that you already have, in a workspace or in the trash. They stay as they are",
+            "minimum": 0
+          },
+          "refused_photos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos that could not be read",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many records will be imported in total",
+            "minimum": 0
+          }
+        }
+      },
+      "ImportStatus": {
+        "type": "string",
+        "enum": [
+          "uploading",
+          "checking",
+          "unreadable",
+          "newer_version",
+          "ready",
+          "importing",
+          "stopped",
+          "done"
+        ]
+      },
+      "ImportWorkspace": {
+        "type": "object",
+        "description": "A workspace in the file",
+        "required": [
+          "id",
+          "name",
+          "records",
+          "photos"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
       },
       "Invitation": {
         "type": "object",
@@ -3340,6 +4067,53 @@
           "read_only": {
             "type": "boolean",
             "description": "Whether it can only search"
+          }
+        }
+      },
+      "NewExport": {
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_ids"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A new UUID, version 7, so that a repeated request does not start again"
+          },
+          "workspace_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "NewImport": {
+        "type": "object",
+        "required": [
+          "id",
+          "file_name",
+          "size"
+        ],
+        "properties": {
+          "file_name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A new UUID, version 7. The same id continues the upload"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In bytes",
+            "minimum": 0
           }
         }
       },

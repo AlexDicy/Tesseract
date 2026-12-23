@@ -6,16 +6,21 @@ pub mod device;
 pub mod oauth_app;
 pub mod provider;
 
+use std::sync::Arc;
+
 use axum::Router;
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::http::header::{
-    ACCEPT, AUTHORIZATION, CONTENT_TYPE, COOKIE, HOST, LOCATION, ORIGIN, SET_COOKIE,
+    ACCEPT, AUTHORIZATION, CONTENT_TYPE, COOKIE, HOST, HeaderName, IF_RANGE, LOCATION, ORIGIN,
+    RANGE, SET_COOKIE,
 };
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::Value;
+use tempfile::TempDir;
 use tesseract_core::{SignInMethod, Tesseract, User};
 use tesseract_server::ProviderSettings;
+use tesseract_transfer::Transfers;
 use tower::ServiceExt;
 use url::form_urlencoded;
 
@@ -27,6 +32,8 @@ pub const LOCAL_ADDRESS: &str = "http://localhost:8080";
 #[derive(Clone)]
 pub struct Browser {
     server: Router,
+    /// For exports and imports.
+    _folder: Arc<TempDir>,
     pub cookies: Vec<(String, String)>,
     pub origin: Option<&'static str>,
     access_token: Option<String>,
@@ -35,7 +42,9 @@ pub struct Browser {
 pub struct Answer {
     pub status: StatusCode,
     pub headers: HeaderMap,
+    /// Null if it is not JSON.
     pub body: Value,
+    pub bytes: Bytes,
 }
 
 impl Browser {
@@ -52,9 +61,12 @@ impl Browser {
         tesseract: &Tesseract,
         provider: Option<ProviderSettings>,
     ) -> Self {
-        let server =
-            tesseract_server::router(tesseract.clone(), address.parse().unwrap(), provider);
-        Self { server, cookies: Vec::new(), origin: Some(address), access_token: None }
+        let folder = tempfile::tempdir().unwrap();
+        let transfers = Transfers::open(tesseract.clone(), folder.path()).unwrap();
+        let web_address = address.parse().unwrap();
+        let server = tesseract_server::router(tesseract.clone(), transfers, web_address, provider);
+        let _folder = Arc::new(folder);
+        Self { server, _folder, cookies: Vec::new(), origin: Some(address), access_token: None }
     }
 
     /// The same server in another browser.
@@ -76,6 +88,12 @@ impl Browser {
 
     pub async fn get(&mut self, path: &str) -> Answer {
         self.send(Method::GET, path, None).await
+    }
+
+    /// Only a part of the answer, such as `bytes=100-`, if it still has the given tag.
+    pub async fn get_range(&mut self, path: &str, range: &str, tag: &str) -> Answer {
+        let headers = [(RANGE, range), (IF_RANGE, tag)];
+        self.send_with(&headers, Method::GET, path, Body::empty()).await
     }
 
     pub async fn post(&mut self, path: &str, body: Value) -> Answer {
@@ -106,9 +124,21 @@ impl Browser {
     }
 
     async fn send_as(&mut self, kind: &str, method: Method, path: &str, body: Body) -> Answer {
+        self.send_with(&[(CONTENT_TYPE, kind)], method, path, body).await
+    }
+
+    async fn send_with(
+        &mut self,
+        headers: &[(HeaderName, &str)],
+        method: Method,
+        path: &str,
+        body: Body,
+    ) -> Answer {
         let mut request =
             Request::builder().method(method).uri(path).header(HOST, "tesseract.example");
-        request = request.header(CONTENT_TYPE, kind);
+        for (name, value) in headers {
+            request = request.header(name, *value);
+        }
         if let Some(origin) = self.origin {
             request = request.header(ORIGIN, origin);
         }
@@ -125,9 +155,10 @@ impl Browser {
             self.keep_cookie(cookie.to_str().unwrap());
         }
         let body = body.collect().await.unwrap().to_bytes();
+        let bytes = body.clone();
         let is_json = head.headers.get(CONTENT_TYPE).is_some_and(|kind| kind == "application/json");
         let body = if is_json { serde_json::from_slice(&body).unwrap() } else { Value::Null };
-        Answer { status: head.status, headers: head.headers, body }
+        Answer { status: head.status, headers: head.headers, body, bytes }
     }
 
     fn keep_cookie(&mut self, cookie: &str) {

@@ -16,6 +16,7 @@ tesseract-photos = { path = "crates/photos" }
 tesseract-server = { path = "crates/server" }
 tesseract-storage = { path = "crates/storage" }
 tesseract-testing = { path = "crates/testing" }
+tesseract-transfer = { path = "crates/transfer" }
 
 anyhow = "1"
 async-trait = "0.1"
@@ -24,7 +25,10 @@ axum-extra = { version = "0.12", features = ["cookie"] }
 base64 = "0.23"
 bip39 = { version = "3", features = ["italian"] }
 clap = { version = "4", features = ["derive", "env"] }
+crc32fast = "1"
+futures-util = { version = "0.3", default-features = false }
 http-body-util = "0.1"
+http-range-header = "1"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 kamadak-exif = "0.6"
 openidconnect = { version = "4", default-features = false }
@@ -60,6 +64,7 @@ utoipa-axum = "0.3"
 uuid = { version = "1", features = ["serde", "v5", "v7"] }
 webauthn-rs = { version = "0.6", default-features = false, features = ["conditional-ui"] }
 webauthn-rs-proto = { version = "0.6", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zxing-cpp = { version = "0.5.6", features = ["bundled", "image"] }
 
 # Pinned: both are young, and a new version may change results or file formats.

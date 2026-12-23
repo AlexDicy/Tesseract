@@ -5,6 +5,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use tesseract_core::Tesseract;
 use tesseract_server::ProviderSettings;
+use tesseract_transfer::Transfers;
 use tokio::net::TcpListener;
 use tokio::time::sleep;
 use tracing_subscriber::EnvFilter;
@@ -28,14 +29,17 @@ pub async fn serve(settings: &Settings, arguments: ServeArguments) -> Result<()>
         tokio::spawn(backups.run());
     }
     tokio::spawn(prepare_search(opened.tesseract.clone()));
-    tokio::spawn(clean_up(opened.tesseract.clone()));
+    let transfers =
+        Transfers::open(opened.tesseract.clone(), &settings.data_dir.join("transfers"))?;
+    transfers.resume();
+    tokio::spawn(clean_up(opened.tesseract.clone(), transfers.clone()));
     tokio::spawn(read_photos(opened.tesseract.clone()));
 
     let listener = TcpListener::bind(arguments.listen)
         .await
         .with_context(|| format!("could not listen on {}", arguments.listen))?;
     tracing::info!("listening on {} for {}", arguments.listen, address.origin());
-    let router = tesseract_server::router(opened.tesseract, address, provider);
+    let router = tesseract_server::router(opened.tesseract, transfers, address, provider);
     tesseract_server::serve(listener, router).await?;
     tracing::info!("stopped");
     Ok(())
@@ -57,7 +61,7 @@ async fn prepare_search(tesseract: Tesseract) {
 }
 
 /// Never ends. What fails is tried again with the next run.
-async fn clean_up(tesseract: Tesseract) {
+async fn clean_up(tesseract: Tesseract, transfers: Transfers) {
     loop {
         match tesseract.delete_expired_trash().await {
             Ok(0) => {}
@@ -68,6 +72,11 @@ async fn clean_up(tesseract: Tesseract) {
             Ok(0) => {}
             Ok(deleted) => tracing::info!(deleted, "deleted unused photos"),
             Err(error) => tracing::error!(error = ?error, "could not delete unused photos"),
+        }
+        match transfers.delete_old().await {
+            Ok(0) => {}
+            Ok(deleted) => tracing::info!(deleted, "deleted old exports and imports"),
+            Err(error) => tracing::error!(error = ?error, "could not delete old exports"),
         }
         sleep(CLEANING_INTERVAL).await;
     }

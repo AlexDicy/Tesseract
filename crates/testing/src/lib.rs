@@ -8,6 +8,7 @@ use tempfile::TempDir;
 use tesseract_core::{Embedder, Pixels, Result, Storage, Tesseract, TextLine, TextReader};
 use tesseract_photos::PhotoFolder;
 use tesseract_storage::{PostgresStorage, SqliteStorage};
+use tesseract_transfer::Transfers;
 use url::Url;
 use uuid::Uuid;
 
@@ -79,6 +80,10 @@ impl TestDatabase {
         let photos = self.directory.path().join("photos");
         let photos = PhotoFolder::new(photos, Arc::new(SameSerialNumber));
         Tesseract::new(self.storage().await, Arc::new(SameForAll { model }), Arc::new(photos))
+    }
+
+    pub fn transfers(&self, tesseract: &Tesseract) -> Transfers {
+        Transfers::open(tesseract.clone(), &self.directory.path().join("transfers")).unwrap()
     }
 
     pub async fn storage(&self) -> Arc<dyn Storage> {

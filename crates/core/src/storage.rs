@@ -1,13 +1,13 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use time::OffsetDateTime;
 
 use crate::{
-    AccessToken, AccessTokenId, Code, CodeId, ConnectedApp, Invitation, Member, Membership, Person,
-    Photo, PhotoId, Place, PlaceId, Record, RecordId, RecordPosition, Result, Role, Session,
-    SessionId, SignIn, SignInId, TokenHash, TrashedRecord, User, UserId, Version, Workspace,
-    WorkspaceId,
+    AccessToken, AccessTokenId, Code, CodeId, ConnectedApp, FoundCode, Invitation, Member,
+    Membership, Person, Photo, PhotoId, Place, PlaceId, Record, RecordId, RecordPosition, Result,
+    Role, Session, SessionId, SignIn, SignInId, TokenHash, TrashedRecord, User, UserId, Version,
+    Workspace, WorkspaceId,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -63,11 +63,13 @@ pub trait Storage:
     async fn remove_member(&self, workspace: WorkspaceId, user: UserId) -> Result<()>;
 
     /// Returns false, and changes nothing, if the id is taken. Fails if a place or complete photo
-    /// is not in the workspace, or if the photo belongs to another record.
+    /// is not in the workspace, or if the photo belongs to another record. Only an imported record
+    /// has earlier versions.
     async fn insert_record(
         &self,
         workspace: WorkspaceId,
         record: &Record,
+        versions: &[Version],
         index: SearchIndex<'_>,
     ) -> Result<bool>;
     /// Also keeps the version that is replaced, if there is one, and deletes vectors of other
@@ -83,6 +85,8 @@ pub trait Storage:
     ) -> Result<bool>;
     /// Newest first.
     async fn versions(&self, record: RecordId) -> Result<Vec<Version>>;
+    /// From any workspace, and also from the trash.
+    async fn workspace_of(&self, record: RecordId) -> Result<Option<WorkspaceId>>;
     /// Gives the record its new workspace and stock, and takes its photos along. Returns false,
     /// and changes nothing, if the record was changed or is no longer there.
     async fn move_record(&self, from: WorkspaceId, record: &Record) -> Result<bool>;
@@ -219,6 +223,8 @@ pub trait CodeStorage: Send + Sync {
         workspaces: &[WorkspaceId],
         records: &[RecordId],
     ) -> Result<Vec<(RecordId, Code)>>;
+    /// From any workspace. Leaves out photos that were not read yet.
+    async fn codes_by_photo(&self, photos: &[PhotoId]) -> Result<HashMap<PhotoId, Vec<FoundCode>>>;
     /// Also deletes codes with the same text from the other photos of the record. Returns false if
     /// there is no such code.
     async fn delete_code(

@@ -23,6 +23,7 @@ use axum::routing::{any, get};
 use axum::{Json, Router};
 use serde_json::Value;
 use tesseract_core::Tesseract;
+use tesseract_transfer::Transfers;
 use tokio::net::TcpListener;
 use tokio::signal;
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -42,6 +43,7 @@ const TIME_LIMIT: Duration = Duration::from_secs(45);
 #[derive(Clone)]
 struct App {
     tesseract: Tesseract,
+    transfers: Transfers,
     address: WebAddress,
     passkeys: Arc<Passkeys>,
     provider: Option<Arc<Provider>>,
@@ -54,14 +56,22 @@ impl FromRef<App> for Tesseract {
     }
 }
 
+impl FromRef<App> for Transfers {
+    fn from_ref(app: &App) -> Self {
+        app.transfers.clone()
+    }
+}
+
 /// Everything the server answers.
 pub fn router(
     tesseract: Tesseract,
+    transfers: Transfers,
     address: WebAddress,
     provider: Option<ProviderSettings>,
 ) -> Router {
     let app = App {
         tesseract,
+        transfers,
         passkeys: Arc::new(Passkeys::new(&address)),
         provider: provider.map(|settings| Arc::new(Provider::new(settings, &address))),
         oauth: Arc::new(OAuth::new(&address)),

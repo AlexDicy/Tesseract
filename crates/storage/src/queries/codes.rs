@@ -1,7 +1,9 @@
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use sqlx::QueryBuilder;
 use tesseract_core::{
-    Code, CodeId, CodeStorage, PhotoId, RecordId, Result, WordMatch, WorkspaceId, fold,
+    Code, CodeId, CodeStorage, FoundCode, PhotoId, RecordId, Result, WordMatch, WorkspaceId, fold,
 };
 use uuid::Uuid;
 
@@ -81,6 +83,26 @@ impl CodeStorage for Store {
             codes.extend(rows.into_iter().map(|(record, id, format, text)| {
                 (RecordId(record), Code { id: CodeId(id), format, text })
             }));
+        }
+        Ok(codes)
+    }
+
+    async fn codes_by_photo(&self, photos: &[PhotoId]) -> Result<HashMap<PhotoId, Vec<FoundCode>>> {
+        let mut codes: HashMap<PhotoId, Vec<FoundCode>> = HashMap::new();
+        for photos in photos.chunks(MAX_VALUES) {
+            let mut query = QueryBuilder::<Database>::new(
+                "SELECT photos.id, photo_codes.format, photo_codes.text
+                 FROM photos LEFT JOIN photo_codes ON photo_codes.photo_id = photos.id
+                 WHERE photos.is_read AND photos.id",
+            );
+            push_any_of(&mut query, photos.iter().map(|photo| photo.0));
+            query.push(" ORDER BY photo_codes.position");
+            let rows: Vec<(Uuid, Option<String>, Option<String>)> =
+                query.build_query_as().fetch_all(&self.pool).await.map_err(failure)?;
+            for (photo, format, text) in rows {
+                let code = format.zip(text).map(|(format, text)| FoundCode { format, text });
+                codes.entry(PhotoId(photo)).or_default().extend(code);
+            }
         }
         Ok(codes)
     }
