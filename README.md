@@ -1,3 +1,5 @@
+<img src="web/public/icon-192.png" alt="Tesseract logo" width="96">
+
 # Tesseract
 
 The mind palace: tell it things in plain words, and find them again in plain words.
