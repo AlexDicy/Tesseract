@@ -13,8 +13,6 @@ export interface Copy {
   /** By the id of their workspace. */
   places: Record<string, Place[]>
   notes: Note[]
-  /** When Tesseract was last asked. */
-  updatedAt: string
 }
 
 const KEY = "copy"
@@ -50,7 +48,6 @@ function withUnsent(copy: Copy, unsent: Unsent): Copy {
 /** Only downloads the notes that are new or were changed. */
 export async function refreshCopy(): Promise<Note[]> {
   const startedIn = session
-  const updatedAt = new Date().toISOString()
   const [workspaces, changes, copy] = await Promise.all([
     dataOf(api.GET("/api/workspaces")),
     dataOf(api.GET("/api/records")),
@@ -72,7 +69,6 @@ export async function refreshCopy(): Promise<Note[]> {
         workspaces,
         places: Object.fromEntries(places),
         notes: changes.flatMap(({ id }) => notes.get(id) ?? []),
-        updatedAt,
       } satisfies Copy,
       store,
     )

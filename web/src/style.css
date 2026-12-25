@@ -9,6 +9,8 @@
   --color-muted: light-dark(#62626b, #a2a2ab);
   --color-accent: light-dark(#2f55c7, #9db4ff);
   --color-danger: light-dark(#b3261e, #ffb1a8);
+  --color-warning: light-dark(#8f4a00, #ffb84d);
+  --color-warning-surface: light-dark(#ffe9b3, #3a2c17);
   --font-sans: system-ui, sans-serif;
 }
 

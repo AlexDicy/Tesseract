@@ -22,7 +22,6 @@ const COPY: Copy = {
     note("4", "Boiler, serial number 4711"),
     note("5", "Schlagbohrmaschine"),
   ],
-  updatedAt: "2026-12-23T10:00:00Z",
 }
 
 test.each([

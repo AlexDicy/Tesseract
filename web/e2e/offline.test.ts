@@ -11,7 +11,7 @@ test("searches, opens and saves without a connection, also after a restart", asy
 
   await page.context().setOffline(true)
   await page.goto("/")
-  await expect(page.getByText("No connection. You see everything as of")).toBeVisible()
+  await expect(page.getByText("Offline mode")).toBeVisible()
   await page.getByRole("searchbox").fill("hamer")
   const result = page.getByRole("region", { name: "Closest matches" }).getByRole("listitem")
   await expect(result).toContainText("Claw hammer")
@@ -32,7 +32,7 @@ test("searches, opens and saves without a connection, also after a restart", asy
 
   await page.context().setOffline(false)
   await expect(page.getByText("Not sent yet")).toHaveCount(0)
-  await expect(page.getByText("No connection.")).toBeHidden()
+  await expect(page.getByText("Offline mode")).toBeHidden()
   await page.reload()
   await expect(items).toHaveCount(2)
   await expect(items.last()).toContainText("2, place unknown")

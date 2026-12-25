@@ -159,7 +159,7 @@ async function openAndDisconnect() {
   await waitFor(async () => expect((await readCopy())?.notes).toHaveLength(notes.length))
   server.use(http.all("/api/*", () => HttpResponse.error()))
   window.dispatchEvent(new Event("offline"))
-  expect(await screen.findByText(/No connection. You see everything as of/)).toBeVisible()
+  expect(await screen.findByText("Offline mode")).toBeVisible()
   return page
 }
 
