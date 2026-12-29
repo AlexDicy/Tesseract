@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/vue-query"
-import { useDebounceFn, useEventListener, useTimeoutFn } from "@vueuse/core"
+import { useEventListener, useTimeoutFn } from "@vueuse/core"
 import { onScopeDispose, watch } from "vue"
 
 import { hasCode } from "@/api/errors"
@@ -20,20 +20,21 @@ const PAUSE_AFTER_FAILURE = 30_000
 export function useSync() {
   const queryClient = useQueryClient()
   const connected = useConnected()
-  const later = useTimeoutFn(() => sync(), PAUSE_AFTER_FAILURE, { immediate: false })
+  const { start: sync } = useTimeoutFn(syncNow, PAUSE, { immediate: false })
+  const { start: syncLater } = useTimeoutFn(syncNow, PAUSE_AFTER_FAILURE, { immediate: false })
   /** Answers may still be from the copy. */
   let isOutdated = false
 
-  const sync = useDebounceFn(async () => {
+  async function syncNow() {
     if (!isConnected()) return sendWhenConnected()
     try {
       await sendAndShow()
       await refreshPhotoCopies(await refreshCopy())
     } catch (error) {
       // After signing in, this starts again.
-      if (!hasCode(error, "not_signed_in") && !(await isConnectionLost(error))) later.start()
+      if (!hasCode(error, "not_signed_in") && !(await isConnectionLost(error))) syncLater()
     }
-  }, PAUSE)
+  }
 
   async function sendAndShow() {
     // If it fails, some of it may have been sent.
@@ -48,19 +49,19 @@ export function useSync() {
 
   watch(connected, (isBack) => {
     if (!isBack) isOutdated = true
-    void sync()
+    sync()
   })
   useEventListener(document, "visibilitychange", () => {
-    if (!document.hidden) void sync()
+    if (!document.hidden) sync()
   })
   onScopeDispose(
     queryClient.getMutationCache().subscribe((event) => {
-      if (event.type === "updated" && event.action.type === "success") void sync()
+      if (event.type === "updated" && event.action.type === "success") sync()
     }),
   )
 
   void forgetDiscardedPhotos()
-  void sync()
+  sync()
 }
 
 async function forgetDiscardedPhotos() {
