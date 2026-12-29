@@ -26,6 +26,9 @@ impl SearchModel {
     }
 }
 
+/// Right and wrong records overlap: with 0.3, one of seven right ones would be left out.
+const MIN_SCORE: f32 = 0.25;
+
 /// In the search quality test, notes about the same thing reached 0.42 and most others less than
 /// this. Showing one too many costs less than missing the right one.
 const MIN_NOTE_SCORE: f32 = 0.35;
@@ -50,6 +53,7 @@ const EMBEDDING_GEMMA_4_BIT: Definition = Definition {
         sha256: "599962c3143b040de2dd05e5975be3e9091dd067cacc6a8f7186e3203bab9e02",
     },
     languages: include_bytes!("embedding_gemma_4_bit_languages.bin"),
+    min_score: MIN_SCORE,
     min_note_score: MIN_NOTE_SCORE,
 };
 
@@ -67,5 +71,6 @@ const EMBEDDING_GEMMA_8_BIT: Definition = Definition {
         sha256: "705626e28e4c23c82ade34566b4197d97f534c12275fa406dfb71e9937d388c0",
     },
     languages: include_bytes!("embedding_gemma_8_bit_languages.bin"),
+    min_score: MIN_SCORE,
     min_note_score: MIN_NOTE_SCORE,
 };

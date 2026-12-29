@@ -1916,7 +1916,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SearchResult"];
+                        "application/json": components["schemas"]["Records"];
                     };
                 };
                 /** @description The request failed */
@@ -1967,7 +1967,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SearchResult"];
+                        "application/json": components["schemas"]["Records"];
                     };
                 };
                 /** @description The request failed */
@@ -4170,8 +4170,13 @@ export interface components {
          * @enum {string}
          */
         Role: "reader" | "editor" | "owner";
-        /** @description Best first */
         SearchResult: {
+            /**
+             * @description How many of the first records are close to the question. The others are probably about
+             *     something else
+             */
+            close: number;
+            /** @description Best first */
             records: components["schemas"]["Record"][];
         };
         ServerVersion: {

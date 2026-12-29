@@ -84,6 +84,7 @@ test("updates an existing note instead of saving another", async () => {
   await user.type(await textField(), "The plumber's number is 222")
 
   const similar = await screen.findByRole("region", { name: "Already saved about this?" })
+  await user.click(within(similar).getByRole("button", { name: "Show 1 more" }))
   const [first, second] = within(similar).getAllByRole("listitem")
   expect(within(second!).queryByRole("button")).not.toBeInTheDocument()
   await user.click(within(first!).getByRole("button", { name: "Update this note" }))

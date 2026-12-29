@@ -14,10 +14,10 @@ import { useWorkspaces } from "@/workspaces/queries"
 import WorkspaceSwitcher from "@/workspaces/WorkspaceSwitcher.vue"
 
 import { useDraft } from "./drafts"
-import NoteList from "./NoteList.vue"
 import { useNoteSearch } from "./queries"
 import RecentNotes from "./RecentNotes.vue"
 import SearchBox from "./SearchBox.vue"
+import SearchResults from "./SearchResults.vue"
 import SearchScope from "./SearchScope.vue"
 
 const workspace = useWorkspace()
@@ -52,17 +52,14 @@ const newLinks = computed(() => [
           <p>{{ connected ? "Closest matches" : "Matching words" }}</p>
           <SearchScope v-model="scope" />
         </div>
-        <NoteList
-          v-if="search.data.value"
-          :notes="search.data.value"
-          :show-workspace="workspaces && workspaces.length > 1"
-          :class="{ 'opacity-50': search.isPlaceholderData.value }"
-        />
+        <div v-if="search.data.value" :class="{ 'opacity-50': search.isPlaceholderData.value }">
+          <SearchResults
+            v-bind="search.data.value"
+            :question
+            :show-workspace="Boolean(workspaces && workspaces.length > 1)"
+          />
+        </div>
         <QueryStatus v-else :query="search" />
-        <p v-if="!connected && search.data.value?.length === 0">
-          Nothing here has these words. Tesseract can only search by meaning when there is a
-          connection.
-        </p>
       </section>
 
       <template v-else>

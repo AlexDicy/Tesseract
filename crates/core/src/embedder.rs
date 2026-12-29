@@ -12,6 +12,9 @@ pub trait Embedder: Send + Sync {
 
     async fn embed_question(&self, question: &str) -> Result<Vec<f32>>;
 
+    /// Records with a lower score than this are probably not what a question asks for.
+    fn min_score(&self) -> f32;
+
     /// Notes with a lower score are clearly about something else.
     fn min_note_score(&self) -> f32;
 }

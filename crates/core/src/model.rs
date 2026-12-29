@@ -149,6 +149,8 @@ pub struct Draft {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SearchHit {
     pub record: Record,
-    /// Only orders the hits of one search. It does not say whether a hit is a good answer.
+    /// Orders the hits of one search. [`Tesseract::count_close`] says which are worth showing.
+    ///
+    /// [`Tesseract::count_close`]: crate::Tesseract::count_close
     pub score: f32,
 }

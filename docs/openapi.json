@@ -1622,7 +1622,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SearchResult"
+                  "$ref": "#/components/schemas/Records"
                 }
               }
             }
@@ -1662,7 +1662,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SearchResult"
+                  "$ref": "#/components/schemas/Records"
                 }
               }
             }
@@ -4944,16 +4944,22 @@
       },
       "SearchResult": {
         "type": "object",
-        "description": "Best first",
         "required": [
-          "records"
+          "records",
+          "close"
         ],
         "properties": {
+          "close": {
+            "type": "integer",
+            "description": "How many of the first records are close to the question. The others are probably about\nsomething else",
+            "minimum": 0
+          },
           "records": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Record"
-            }
+            },
+            "description": "Best first"
           }
         }
       },

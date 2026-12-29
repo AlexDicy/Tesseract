@@ -163,13 +163,16 @@ pub struct Records {
     records: Vec<Record>,
 }
 
-/// Best first
 #[derive(Serialize, ToSchema)]
 pub struct SearchResult {
+    /// Best first
     records: Vec<Record>,
+    /// How many of the first records are close to the question. The others are probably about
+    /// something else
+    close: usize,
 }
 
-impl From<Vec<SearchHit>> for SearchResult {
+impl From<Vec<SearchHit>> for Records {
     fn from(hits: Vec<SearchHit>) -> Self {
         Self { records: hits.into_iter().map(|hit| hit.record.into()).collect() }
     }
@@ -354,12 +357,12 @@ pub async fn search(
 /// person decide.
 #[utoipa::path(post, path = "/api/similar-items", tag = "records",
     request_body = NewItem,
-    responses((status = OK, body = SearchResult)))]
+    responses((status = OK, body = Records)))]
 pub async fn similar_items(
     State(tesseract): State<Tesseract>,
     SignedIn(session): SignedIn,
     Body(NewItem { name, limit }): Body<NewItem>,
-) -> Result<Json<SearchResult>> {
+) -> Result<Json<Records>> {
     let accesses = tesseract.open_workspaces(&session.user).await?;
     Ok(Json(tesseract.similar_items(&accesses, &name, hit_limit(limit)).await?.into()))
 }
@@ -369,12 +372,12 @@ pub async fn similar_items(
 /// So that an outdated note can be updated. Empty if all of them are clearly about something else.
 #[utoipa::path(post, path = "/api/similar-notes", tag = "records",
     request_body = NewNote,
-    responses((status = OK, body = SearchResult)))]
+    responses((status = OK, body = Records)))]
 pub async fn similar_notes(
     State(tesseract): State<Tesseract>,
     SignedIn(session): SignedIn,
     Body(NewNote { text, limit }): Body<NewNote>,
-) -> Result<Json<SearchResult>> {
+) -> Result<Json<Records>> {
     let accesses = tesseract.open_workspaces(&session.user).await?;
     Ok(Json(tesseract.similar_notes(&accesses, &text, hit_limit(limit)).await?.into()))
 }
@@ -384,7 +387,10 @@ async fn find(
     accesses: &[WorkspaceAccess],
     Question { question, limit }: Question,
 ) -> Result<Json<SearchResult>> {
-    Ok(Json(tesseract.search(accesses, &question, hit_limit(limit)).await?.into()))
+    let hits = tesseract.search(accesses, &question, hit_limit(limit)).await?;
+    let close = tesseract.count_close(&hits);
+    let Records { records } = hits.into();
+    Ok(Json(SearchResult { records, close }))
 }
 
 fn hit_limit(asked: Option<u32>) -> usize {

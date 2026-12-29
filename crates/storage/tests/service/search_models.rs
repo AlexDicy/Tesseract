@@ -94,6 +94,10 @@ impl Embedder for Paused {
         self.vector().await
     }
 
+    fn min_score(&self) -> f32 {
+        0.0
+    }
+
     fn min_note_score(&self) -> f32 {
         0.0
     }

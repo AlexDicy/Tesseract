@@ -35,7 +35,7 @@ test("finds and shows everything without a connection", async () => {
   const { user, path } = await openPage("/")
   await user.type(await screen.findByRole("searchbox"), "baterry")
   await user.click(await screen.findByRole("link", { name: /Batteries.*5 in House/ }))
-  expect(await screen.findByLabelText("Name")).toHaveValue("Batteries")
+  expect(await screen.findByLabelText("How many")).toHaveValue(5)
 
   await openPage("/places/house")
   expect(await screen.findByRole("link", { name: /Batteries.*5 here/ })).toBeVisible()
@@ -62,7 +62,7 @@ test("sends an item with its new place and photo once there is a connection", as
   // jsdom's own files cannot be sent.
   const photo = new NodeFile(["photo"], "drill.jpg", { type: "image/jpeg" })
   await user.upload(screen.getByLabelText("Choose photos"), photo as unknown as File)
-  expect(await screen.findByRole("link", { name: "Show the photo" })).toBeVisible()
+  expect(await screen.findByRole("button", { name: "Show the photo" })).toBeVisible()
   await user.click(screen.getByRole("button", { name: "Choose a place" }))
   const dialog = within(screen.getByRole("dialog", { name: "Choose a place" }))
   await user.type(await dialog.findByLabelText("New place"), "Shed")
@@ -87,7 +87,7 @@ test("combines a change with another one to the same item", async () => {
   const { user } = await openAndDisconnect()
   await user.click(await screen.findByRole("link", { name: /Batteries/ }))
   await user.click(await screen.findByRole("button", { name: "One less" }))
-  await user.click(screen.getByRole("button", { name: "Save" }))
+  await user.click(screen.getByRole("button", { name: "Back" }))
   expect(await screen.findByRole("link", { name: /4 in House.*Not sent yet/ })).toBeVisible()
 
   changeNote("1", { text: "AA batteries" })
@@ -103,6 +103,7 @@ test("combines a change with another one to the same item", async () => {
 test("asks when someone else has changed the same thing", async () => {
   const { user } = await openAndDisconnect()
   await user.click(await screen.findByRole("link", { name: /spare keys/ }))
+  await user.click(await screen.findByRole("link", { name: "Edit" }))
   await user.type(await screen.findByLabelText("Note"), " upstairs")
   await user.click(screen.getByRole("button", { name: "Save" }))
   expect(await screen.findByText(/Not sent yet/)).toBeVisible()

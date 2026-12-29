@@ -19,8 +19,11 @@ test("saves a note, finds it by its meaning, changes, deletes and restores it", 
   await expect(results.first()).toContainText("Claw hammer")
 
   await results.first().click()
+  await page.getByRole("link", { name: "Edit" }).click()
   await page.getByLabel("Note", { exact: true }).fill("Claw hammer, garage")
   await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByText("Claw hammer, garage")).toBeVisible()
+  await page.getByRole("button", { name: "Back" }).click()
   await expect(page.getByRole("searchbox")).toHaveValue("something to smash these nuts")
   await expect(results.first()).toContainText("garage")
 
@@ -35,7 +38,7 @@ test("saves a note, finds it by its meaning, changes, deletes and restores it", 
   await page.getByRole("button", { name: "Restore" }).click()
   await expect(page.getByText("The trash is empty.")).toBeVisible()
   await page.getByRole("link", { name: "Open", exact: true }).click()
-  await expect(page.getByLabel("Note", { exact: true })).toHaveValue("Claw hammer, garage")
+  await expect(page.getByText("Claw hammer, garage")).toBeVisible()
 })
 
 test("updates a saved note while writing about the same thing, and restores it", async ({
@@ -50,12 +53,13 @@ test("updates a saved note while writing about the same thing, and restores it",
   await dialog.getByRole("button", { name: "Use the new text" }).click()
   await dialog.getByRole("button", { name: "Save" }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByLabel("Note", { exact: true })).toHaveValue(newText)
+  await expect(page.getByRole("heading", { name: "Note", exact: true })).toBeVisible()
+  await expect(page.getByText(newText)).toBeVisible()
 
   await page.getByRole("button", { name: "More actions" }).click()
   await page.getByRole("button", { name: "Earlier versions" }).click()
   await page.getByRole("button", { name: "Restore this version" }).click()
-  await expect(page.getByLabel("Note", { exact: true })).toHaveValue(/second floor/)
+  await expect(page.getByText(/second floor/)).toBeVisible()
   await page.getByRole("button", { name: "Back" }).click()
   await expect(page.getByRole("listitem")).toHaveCount(1)
 })
@@ -74,7 +78,7 @@ test("finds an item by what it is for, and adds more of it", async ({ page, cont
 
   await page.getByRole("link", { name: "New item" }).click()
   await page.getByLabel("Choose photos").setInputFiles({ ...photo, buffer })
-  await expect(page.getByRole("link", { name: "Show the photo" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Show the photo" })).toBeVisible()
   await page.getByLabel("Name").fill("Claw hammer")
   await page.getByRole("button", { name: "One more" }).click()
   await page.getByRole("button", { name: "House" }).click()

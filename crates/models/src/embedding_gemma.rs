@@ -27,6 +27,8 @@ pub struct Definition {
     pub weights: ModelFile,
     /// Made by the test `languages`.
     pub languages: &'static [u8],
+    /// See [`Embedder::min_score`].
+    pub min_score: f32,
     /// See [`Embedder::min_note_score`].
     pub min_note_score: f32,
 }
@@ -82,6 +84,10 @@ impl Embedder for EmbeddingGemma {
         let mut vector = self.embed(format!("{QUESTION_PREFIX}{question}")).await?;
         self.languages.apply(&mut vector);
         Ok(with_length_1(&vector))
+    }
+
+    fn min_score(&self) -> f32 {
+        self.definition.min_score
     }
 
     fn min_note_score(&self) -> f32 {

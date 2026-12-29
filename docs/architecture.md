@@ -236,7 +236,9 @@ So a file that someone downloads never contains what lets anyone sign in, and no
 4. Add a larger bonus to items if the names of their places match. The vectors leave places out, so renaming or moving a place takes effect at once. In our tests this found the right item for 10 of 11 questions about a place, and changed nothing for the others.
 5. Put items first if the question contains a [code from their photos](#codes-in-photos), or at least six characters of it with a digit. Spaces and dashes do not matter. Shorter parts, which can also be a year or a size, count like a matching word, unless they are the whole question.
 6. If search by photo is on, add a bonus if a photo [shows what was asked for](#finding-by-photo). This runs next to the first two steps.
-7. Return the best results with their place, count and photo.
+7. Return the best results with their place, count and photo, and say how many of them are close to the question.
+
+**What is close?** Scores of right and wrong records overlap, so no limit separates them. We count a result as close if it scores at least 0.25 and at most 0.15 less than the best one. In our test, that kept 203 of the 217 right records among the best 10 results, and left 3 to 4 results instead of 10. The web page hides the others behind a button. AI apps get all of them, because their own model can judge.
 
 **"Did I write this down before?"** compares the text of a new note with the notes in all of your workspaces, leaving out items. In our test, the note about the same thing came first for all 28 new notes, in English and Italian. It scored 0.42 or more, so notes below 0.35 are not shown. For 10 of 12 new notes about something else, that left nothing to show.
 
@@ -357,6 +359,7 @@ Work in the background may run twice, for example when Tesseract stops just befo
 ## Web page
 
 - **Simple.** The search box comes first, and saving is one step away. It works well on a phone, and the design stays minimal.
+- **Made for reading.** Notes and items open as plain text with working links, and editing is one tap further. Counts are the exception: they change without opening the editor, and save themselves.
 - **Forgiving.** Text you typed is kept in the browser until the server confirms it, so a lost connection or a closed page does not lose a note. A photo is only safe once it has arrived, so closing the page during an upload means choosing it again, unless it was shared from another app or there was no connection. Requests that fail for a moment are repeated. Signing out deletes what was not saved.
 - **Installable.** Phones can add the page to the home screen. On Android, the installed app receives text and photos from other apps. A [service worker](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API) puts them into the browser's storage before the page opens, and they stay there until they are saved or discarded. iPhones [cannot share into web apps](https://bugs.webkit.org/show_bug.cgi?id=194593). The colors in the manifest are the dark ones: Android uses them for the navigation bar, and a manifest cannot have others for light mode.
 - **Works without a connection.** See [below](#without-a-connection).

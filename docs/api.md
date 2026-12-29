@@ -94,7 +94,7 @@ await post(`${workspace}/records`, { id: uuidv7(), text: "The ladder is in the g
 const { records } = await post("/api/search", { question: "How do I reach the attic?" })
 ```
 
-- **Searching** covers all of the person's workspaces, and each record says which one it is from. `/api/workspaces/{workspace_id}/search` covers only one. The best record comes first. There is always a best one, even if nothing answers the question, so show results as suggestions.
+- **Searching** covers all of the person's workspaces, and each record says which one it is from. `/api/workspaces/{workspace_id}/search` covers only one. The best record comes first. There is always a best one, even if nothing answers the question. `close` says how many of the first records are close to it. The others are probably about something else, but offer to show them, because a few right ones are among them.
 - **Similar items.** Send the name of a new item to `/api/similar-items` before saving it, to show the closest ones that the person already has. The best one may still be something else.
 - **Similar notes.** `/api/similar-notes` does the same with the `text` of a new note, so that the person can update an existing one instead. It leaves out notes that are clearly about something else, so the answer can be empty.
 - **Listing** returns the newest records first, in pages. Pass `next` as `after` to get the next page.

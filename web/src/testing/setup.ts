@@ -9,6 +9,7 @@ import { checkConnection } from "@/offline/connection"
 import { forgetCopy } from "@/offline/copy"
 import { forgetUnsent } from "@/offline/unsent"
 import { forgetPhotos } from "@/offline/unsent-photos"
+import { forgetRecentPlaces } from "@/places/recent"
 import { clearShared } from "@/sharing/inbox"
 
 import { server } from "./server"
@@ -31,6 +32,7 @@ afterEach(async () => {
   cleanup()
   server.resetHandlers()
   forgetDrafts()
+  forgetRecentPlaces()
   await Promise.all([clearShared(), forgetUnsent(), forgetPhotos(), forgetCopy()])
   await checkConnection()
   localStorage.clear()

@@ -37,6 +37,11 @@ const routes: RouteRecordRaw[] = [
       { path: "items/new", component: NewItemPage },
       { path: "workspaces/:workspaceId/notes/:noteId", component: NotePage, props: true },
       {
+        path: "workspaces/:workspaceId/notes/:noteId/edit",
+        component: NotePage,
+        props: ({ params }) => ({ ...params, editing: true }),
+      },
+      {
         path: "workspaces/:workspaceId/notes/:noteId/versions",
         component: VersionsPage,
         props: true,

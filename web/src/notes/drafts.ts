@@ -1,6 +1,8 @@
 import { useLocalStorage } from "@vueuse/core"
 import { computed, type Ref } from "vue"
 
+import type { Note } from "@/api/types"
+
 import { type Fields, isSame } from "./fields"
 
 export interface Draft {
@@ -28,6 +30,8 @@ export function useDraft(workspaceId: string, noteId: string): Ref<Draft | undef
     },
   })
 }
+
+export const hasDraft = ({ workspace_id, id }: Note) => `${workspace_id}/${id}` in drafts.value
 
 /** Those in all of the drafts. */
 export const draftPhotos = () =>

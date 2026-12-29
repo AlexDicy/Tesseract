@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  queryOptions,
   type QueryClient,
   useInfiniteQuery,
   useMutation,
@@ -9,7 +10,7 @@ import {
 import { computed, type Ref } from "vue"
 
 import { api, dataOf, deleted } from "@/api/client"
-import type { Note } from "@/api/types"
+import type { Note, Stock } from "@/api/types"
 import * as answers from "@/offline/answers"
 import { orFromCopy, WITHOUT_CONNECTION } from "@/offline/or-from-copy"
 import { UNSENT } from "@/offline/queries"
@@ -17,7 +18,7 @@ import { saveNote } from "@/offline/saving"
 import { findUnsentNote, noteOf } from "@/offline/unsent"
 
 import { type Draft, useDraft } from "./drafts"
-import { type Fields, isSaved } from "./fields"
+import { type Fields, fieldsOf, isSaved } from "./fields"
 import { readNote } from "./requests"
 
 const SEARCH = ["search"]
@@ -98,7 +99,6 @@ export function useNoteSearch(workspaceId: Ref<string>, question: Ref<string>) {
       )
     },
     ...WITHOUT_CONNECTION,
-    select: ({ records }) => records,
     enabled: computed(() => question.value !== ""),
     placeholderData: keepPreviousData,
   })
@@ -136,8 +136,8 @@ export function useSimilarNotes(text: Ref<string>) {
   })
 }
 
-export function useNote(workspaceId: string, noteId: string) {
-  return useQuery({
+const noteQuery = (workspaceId: string, noteId: string) =>
+  queryOptions({
     queryKey: noteKey(workspaceId, noteId),
     queryFn: async () => {
       const unsent = await findUnsentNote(noteId)
@@ -149,7 +149,9 @@ export function useNote(workspaceId: string, noteId: string) {
     },
     ...WITHOUT_CONNECTION,
   })
-}
+
+export const useNote = (workspaceId: string, noteId: string) =>
+  useQuery(noteQuery(workspaceId, noteId))
 
 export function useCreateNote(
   workspaceId: string,
@@ -166,6 +168,27 @@ export function useUpdateNote(note: () => Note, draft: Ref<Draft | undefined>) {
   const { id, workspace_id: workspaceId } = note()
   const save = (fields: Fields) => saveNote({ id, workspaceId, original: note(), fields })
   return useSaveNote(workspaceId, draft, save)
+}
+
+/** Only changes the counts, also if someone else changed the rest in the meantime. */
+export function useUpdateStock({ id, workspace_id: workspaceId }: Note) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (stock: Stock[]) => {
+      const original = await queryClient.fetchQuery({
+        ...noteQuery(workspaceId, id),
+        staleTime: 0,
+      })
+      return saveNote({ id, workspaceId, original, fields: { ...fieldsOf(original), stock } })
+    },
+    ...WITHOUT_CONNECTION,
+    // One after the other, so that the last count wins.
+    scope: { id },
+    onSuccess(note) {
+      queryClient.setQueryData(noteKey(workspaceId, id), note)
+      void invalidateNotes(queryClient, workspaceId)
+    },
+  })
 }
 
 function useSaveNote<Change>(

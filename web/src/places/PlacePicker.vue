@@ -4,10 +4,13 @@ import { computed, ref, useTemplateRef } from "vue"
 import AppButton from "@/components/AppButton.vue"
 import AppIcon from "@/components/AppIcon.vue"
 import QueryStatus from "@/components/QueryStatus.vue"
+import TextField from "@/components/TextField.vue"
 
-import AddPlaceForm from "./AddPlaceForm.vue"
+import PlaceBrowser from "./PlaceBrowser.vue"
+import PlaceOptions from "./PlaceOptions.vue"
 import { usePlaces } from "./queries"
-import { describePath, pathOf, placesIn } from "./tree"
+import { rememberPlace, useRecentPlaces } from "./recent"
+import { describePath, findPlaces } from "./tree"
 
 const { workspaceId } = defineProps<{ workspaceId: string }>()
 /** The id of the place, or null if it is unknown. */
@@ -19,17 +22,30 @@ const dialog = useTemplateRef("dialog")
 const isOpen = ref(false)
 /** The place whose contents are shown. */
 const openedId = ref<string | null>(null)
-const path = computed(() => pathOf(places.value, openedId.value))
-const opened = computed(() => path.value.at(-1))
+const opened = computed(() => places.value.find(({ id }) => id === openedId.value))
+const typed = ref("")
+const isSearching = computed(() => typed.value.trim() !== "")
+const found = computed(() => findPlaces(places.value, typed.value))
+const recentIds = useRecentPlaces(workspaceId)
+/** Only until the person begins to look through the places. */
+const recent = computed(() =>
+  openedId.value === model.value
+    ? recentIds.value
+        .filter((id) => id !== model.value)
+        .flatMap((id) => places.value.find((place) => place.id === id) ?? [])
+    : [],
+)
 
 function open() {
   openedId.value = model.value
+  typed.value = ""
   isOpen.value = true
   dialog.value?.showModal()
 }
 
 function choose(id: string | null) {
   model.value = id
+  if (id) rememberPlace(workspaceId, id)
   dialog.value?.close()
 }
 </script>
@@ -54,52 +70,29 @@ function choose(id: string | null) {
       @close="isOpen = false"
     >
       <div v-if="isOpen" class="space-y-4">
-        <nav aria-label="Path" class="-mx-1 flex flex-wrap items-center text-sm">
-          <button
-            type="button"
-            class="min-h-9 rounded px-1 text-accent hover:bg-raised"
-            @click="openedId = null"
-          >
-            All places
-          </button>
-          <template v-for="place in path" :key="place.id">
-            <span aria-hidden="true" class="text-muted">›</span>
-            <button
-              type="button"
-              class="min-h-9 rounded px-1 text-accent hover:bg-raised"
-              @click="openedId = place.id"
-            >
-              {{ place.name }}
-            </button>
-          </template>
-        </nav>
-
         <QueryStatus v-if="!query.data.value" :query />
-        <ul v-else class="-mx-2">
-          <li v-for="place in placesIn(places, openedId)" :key="place.id">
-            <button
-              type="button"
-              class="flex min-h-12 w-full items-center gap-2 rounded-lg px-2 text-left hover:bg-raised"
-              @click="openedId = place.id"
-            >
-              <span class="min-w-0 grow truncate">{{ place.name }}</span>
-              <AppIcon name="next" class="text-muted" />
-            </button>
-          </li>
-        </ul>
-
-        <!-- A new form for each place, so that it starts empty. -->
-        <AddPlaceForm
-          :key="openedId ?? ''"
-          :workspace-id="workspaceId"
-          :parent="opened"
-          @added="openedId = $event.id"
-        />
+        <TextField v-if="places.length > 0" v-model="typed" label="Find a place" type="search" />
+        <template v-if="isSearching">
+          <PlaceOptions label="Places found" :options="found" :places @choose="choose" />
+          <p v-if="found.length === 0" role="status" class="text-muted">No place has this name.</p>
+        </template>
+        <template v-else-if="query.data.value">
+          <section v-if="recent.length > 0">
+            <h2 class="text-sm text-muted">Chosen last</h2>
+            <PlaceOptions label="Chosen last" :options="recent" :places @choose="choose" />
+          </section>
+          <PlaceBrowser v-model="openedId" :workspace-id="workspaceId" :places />
+        </template>
 
         <div class="flex flex-wrap justify-end gap-2">
           <AppButton kind="quiet" @click="dialog?.close()">Cancel</AppButton>
           <AppButton v-if="model && !opened" @click="choose(null)">Unknown place</AppButton>
-          <AppButton v-if="opened" kind="primary" class="min-w-0" @click="choose(opened.id)">
+          <AppButton
+            v-if="opened && !isSearching"
+            kind="primary"
+            class="min-w-0"
+            @click="choose(opened.id)"
+          >
             <span class="truncate">Choose {{ opened.name }}</span>
           </AppButton>
         </div>

@@ -71,6 +71,25 @@ test("saves an item with its count, in a new place inside another", async () => 
   ])
 })
 
+test("finds a place by its name, and offers it for the next item", async () => {
+  const shelf = { ...CELLAR, id: "shelf", name: "Étagère", parent_id: "cellar" }
+  answerPlaces([{ ...HOUSE, has_location: false }, CELLAR, shelf])
+  const received = receiveItem()
+  const { user } = await openPage("/items/new")
+  await user.type(await screen.findByLabelText("Name"), "Jam")
+  await user.click(screen.getByRole("button", { name: "Choose a place" }))
+  await user.type(await screen.findByLabelText("Find a place"), "house etag")
+  await user.click(screen.getByRole("button", { name: "House › Cellar › Étagère" }))
+  await user.click(screen.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(received).toMatchObject([{ stock: [{ place_id: "shelf" }] }]))
+
+  await user.click(await screen.findByRole("link", { name: "New item" }))
+  await user.click(await screen.findByRole("button", { name: "Choose a place" }))
+  const last = within(await screen.findByRole("list", { name: "Chosen last" }))
+  await user.click(last.getByRole("button", { name: "House › Cellar › Étagère" }))
+  expect(screen.queryByRole("button", { name: "Choose a place" })).not.toBeInTheDocument()
+})
+
 test("suggests the place where the person is", async () => {
   answerPlaces([HOUSE, CELLAR])
   answerLocation(20)
@@ -125,6 +144,8 @@ test("adds to an item that the person already has instead of saving another", as
 
   await user.type(await screen.findByLabelText("Name"), "Hammer")
   const similar = await screen.findByRole("region", { name: "Closest things you own" })
+  expect(within(similar).getByRole("listitem")).toHaveTextContent("Claw hammer")
+  await user.click(within(similar).getByRole("button", { name: "Show 1 more" }))
   const [first, second] = within(similar).getAllByRole("listitem")
   expect(await within(first!).findByText("2 in House › Cellar")).toBeVisible()
   // Readers cannot change it.
@@ -167,7 +188,7 @@ test("continues an upload after the connection was lost", async () => {
 
   await user.type(await screen.findByLabelText("Name"), "Claw hammer")
   await user.upload(screen.getByLabelText("Choose photos"), photo as unknown as File)
-  expect(await screen.findByRole("link", { name: "Show the photo" })).toBeVisible()
+  expect(await screen.findByRole("button", { name: "Show the photo" })).toBeVisible()
   expect(received).toBe(photo.size)
   expect(offsets).toEqual([0, 524_288, 524_288, 1_048_576])
 

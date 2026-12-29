@@ -3,7 +3,7 @@ import { computed } from "vue"
 import { RouterLink } from "vue-router"
 
 import AppIcon from "@/components/AppIcon.vue"
-import { addressOf } from "@/notes/address"
+import { editorOf } from "@/notes/address"
 
 import { describeProblem } from "./problems"
 import { useUnsentNotes } from "./queries"
@@ -23,7 +23,7 @@ const refused = computed(() =>
     <ul class="-mx-4 divide-y divide-line">
       <li v-for="{ note, reason } in refused" :key="note.id">
         <RouterLink
-          :to="addressOf(note)"
+          :to="editorOf(note)"
           class="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-raised"
         >
           <span class="min-w-0 grow">

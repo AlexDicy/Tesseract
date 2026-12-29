@@ -38,6 +38,10 @@ impl Embedder for SameForAll {
         Ok(vec![1.0, 0.0])
     }
 
+    fn min_score(&self) -> f32 {
+        0.25
+    }
+
     fn min_note_score(&self) -> f32 {
         0.35
     }

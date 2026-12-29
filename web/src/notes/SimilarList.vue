@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, ref } from "vue"
 import { RouterLink } from "vue-router"
 
 import type { Note } from "@/api/types"
@@ -30,20 +30,29 @@ const similar = computed(() =>
     workspace: workspaces.value?.find(({ id }) => id === note.workspace_id),
   })),
 )
+const isWhole = ref(false)
+const shown = computed(() => (isWhole.value ? similar.value : similar.value.slice(0, 1)))
 </script>
 
 <template>
   <section :aria-label="title">
-    <h2 class="text-sm font-medium">{{ title }}</h2>
+    <div class="flex min-h-11 items-center justify-between">
+      <h2 class="text-sm font-medium">{{ title }}</h2>
+      <AppButton
+        v-if="similar.length > 1"
+        kind="quiet"
+        class="-mr-4 text-sm"
+        :aria-expanded="isWhole"
+        @click="isWhole = !isWhole"
+      >
+        {{ isWhole ? "Show fewer" : `Show ${similar.length - 1} more` }}
+      </AppButton>
+    </div>
     <ul
-      class="mt-1.5 divide-y divide-line rounded-lg border border-line"
+      class="divide-y divide-line rounded-lg border border-line"
       :class="{ 'opacity-50': outdated }"
     >
-      <li
-        v-for="{ note, workspace } in similar"
-        :key="note.id"
-        class="flex flex-col items-start gap-3 p-3 sm:flex-row sm:items-center"
-      >
+      <li v-for="{ note, workspace } in shown" :key="note.id" class="flex items-center gap-3 p-3">
         <RouterLink :to="addressOf(note)" class="flex min-w-0 grow items-center gap-3">
           <img
             v-if="note.photo_ids[0]"

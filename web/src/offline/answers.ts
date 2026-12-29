@@ -43,12 +43,11 @@ export function itemCounts(copy: Copy, workspaceId: string) {
   return [...counts].map(([place_id, items]) => ({ place_id, items }))
 }
 
-/** Without a workspace, searches all of them. */
+/** Without a workspace, searches all of them. Whatever has the words is close. */
 export function search(copy: Copy, question: string, workspaceId?: string) {
   const notes = copy.notes.filter((note) => !workspaceId || note.workspace_id === workspaceId)
-  return {
-    records: searchWords(copy, notes, question, { limit: MAX_RESULTS, withPlaces: true }),
-  }
+  const records = searchWords(copy, notes, question, { limit: MAX_RESULTS, withPlaces: true })
+  return { records, close: records.length }
 }
 
 export const similarItems = (copy: Copy, name: string) => ({

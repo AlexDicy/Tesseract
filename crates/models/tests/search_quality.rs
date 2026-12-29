@@ -27,6 +27,10 @@ const MIXED_NEW_ITEMS: &str =
     include_str!("../../../tests/search_quality/mixed_languages/new_items.toml");
 /// As many as the web page shows.
 const SIMILAR: usize = 3;
+const HITS: usize = 10;
+/// The share of right records among the hits that must count as close, and how many hits may.
+const MIN_CLOSE_SHARE: f64 = 0.9;
+const MAX_CLOSE: f64 = 5.0;
 
 #[derive(Deserialize)]
 struct TestRecord {
@@ -80,6 +84,8 @@ async fn finds_the_right_record(model: SearchModel) {
     too_low.extend(mixed.search(MIXED_QUESTIONS).await);
     too_low.extend(mixed.similar_items(MIXED_NEW_ITEMS).await);
     assert!(too_low.is_empty(), "search got worse: {too_low:?}");
+    mostly_english.check_close(QUESTIONS).await;
+    mixed.check_close(MIXED_QUESTIONS).await;
 }
 
 /// The test records of one user.
@@ -117,6 +123,28 @@ impl<'a> Collection<'a> {
     async fn search(&self, questions: &str) -> Vec<String> {
         let ask = async |question: &str| self.tesseract.search(&self.accesses, question, 1).await;
         check(questions, &self.ids, ask).await
+    }
+
+    /// Hits that don't count as close are hidden at first.
+    async fn check_close(&self, questions: &str) {
+        let groups: BTreeMap<String, Group> = toml::from_str(questions).unwrap();
+        let questions = Vec::from_iter(groups.into_values().flat_map(|group| group.questions));
+        let (mut found, mut found_close, mut close_hits) = (0, 0, 0);
+        for (question, expected) in &questions {
+            let hits = self.tesseract.search(&self.accesses, question, HITS).await.unwrap();
+            let close = self.tesseract.count_close(&hits);
+            let is_right = |hit: &SearchHit| {
+                expected.split_whitespace().any(|name| hit.record.id == self.ids[name])
+            };
+            found += usize::from(hits.iter().any(is_right));
+            found_close += usize::from(hits[..close].iter().any(is_right));
+            close_hits += close;
+        }
+        let share = found_close as f64 / found as f64;
+        let average = close_hits as f64 / questions.len() as f64;
+        println!("close: {found_close} of {found} right records, {average:.1} hits");
+        assert!(share >= MIN_CLOSE_SHARE, "too many right records don't count as close");
+        assert!(average <= MAX_CLOSE, "too many hits count as close");
     }
 
     async fn similar_items(&self, names: &str) -> Vec<String> {

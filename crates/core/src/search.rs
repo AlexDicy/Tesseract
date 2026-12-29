@@ -10,6 +10,10 @@ use crate::{
     WorkspaceAccess, WorkspaceId,
 };
 
+/// How far behind the best hit another one may be. In the search quality test, together with the
+/// minimum of the model, this keeps 94 of 100 right records and leaves 3 to 4 hits instead of 10.
+const MAX_GAP: f32 = 0.15;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     Note,
@@ -90,6 +94,15 @@ impl Tesseract {
         );
         best.truncate(limit);
         self.hits(&workspaces, best).await
+    }
+
+    /// How many of the first hits of a [`search`](Self::search) are close to the question. The
+    /// others are probably about something else, but a few right ones are among them too, so
+    /// nobody should be told that they don't exist.
+    pub fn count_close(&self, hits: &[SearchHit]) -> usize {
+        let Some(best) = hits.first() else { return 0 };
+        let minimum = self.models.current().min_score().max(best.score - MAX_GAP);
+        hits.iter().take_while(|hit| hit.score >= minimum).count()
     }
 
     /// The items that are most like a new one with this name, from all of the workspaces together.

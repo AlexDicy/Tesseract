@@ -6,6 +6,7 @@ import { forgetDrafts } from "@/notes/drafts"
 import { forgetCopies } from "@/offline/forget"
 import { forgetUnsent } from "@/offline/unsent"
 import { forgetPhotos } from "@/offline/unsent-photos"
+import { forgetRecentPlaces } from "@/places/recent"
 import { clearShared } from "@/sharing/inbox"
 
 /** Opens the start page for the person who just signed in. */
@@ -26,6 +27,7 @@ export function useSignOut() {
     mutationFn: () => api.POST("/api/sign-out"),
     async onSuccess() {
       forgetDrafts()
+      forgetRecentPlaces()
       await Promise.all([clearShared(), forgetUnsent(), forgetPhotos(), forgetCopies()])
       await router.replace("/sign-in")
       queryClient.clear()

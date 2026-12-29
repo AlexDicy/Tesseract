@@ -6,6 +6,7 @@ import FileButton from "@/components/FileButton.vue"
 
 import PhotoTile from "./PhotoTile.vue"
 import PhotoUpload from "./PhotoUpload.vue"
+import PhotoViewer from "./PhotoViewer.vue"
 import { MAX_PHOTOS, PHOTO_TYPES } from "./upload"
 
 const { first = [] } = defineProps<{
@@ -24,6 +25,7 @@ interface NewPhoto {
   file: File
 }
 
+const shown = ref<string>()
 const uploads = ref<NewPhoto[]>(first.slice(0, MAX_PHOTOS))
 // The server deletes photos that nobody saved for a week. If they are still there, this is quick.
 if (first.length > 0)
@@ -51,6 +53,7 @@ function finish(id: string, placeId?: string) {
         :key="id"
         :workspace-id="workspaceId"
         can-remove
+        @show="shown = id"
         @remove="model = model.filter((other) => other !== id)"
       />
       <PhotoUpload
@@ -79,5 +82,6 @@ function finish(id: string, placeId?: string) {
       />
       <FileButton label="Choose photos" icon="photo" :types="PHOTO_TYPES" multiple @choose="add" />
     </div>
+    <PhotoViewer v-model="shown" :workspace-id="workspaceId" :ids="model" />
   </div>
 </template>

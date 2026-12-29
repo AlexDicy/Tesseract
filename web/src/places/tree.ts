@@ -27,6 +27,19 @@ export function placesIn(places: Place[], id: string | null): Place[] {
   return places.filter((place) => (place.parent_id ?? null) === id)
 }
 
+/** Those with all of the typed words in their path, first the ones whose own name has them. */
+export function findPlaces(places: Place[], typed: string): Place[] {
+  const words = foldCase(typed).split(/\s+/).filter(Boolean)
+  const contains = (text: string) => words.every((word) => foldCase(text).includes(word))
+  const found = places.filter(({ id }) => contains(describePath(places, id)))
+  const [byName, byPath] = [true, false].map((isByName) =>
+    found.filter(({ name }) => contains(name) === isByName),
+  )
+  return [...byName!, ...byPath!]
+}
+
+const foldCase = (text: string) => text.normalize("NFKD").replaceAll(/\p{M}/gu, "").toLowerCase()
+
 /**
  * Each place before what is inside it, for a list that shows the tree. With an id, only that place
  * and what is inside it.

@@ -30,7 +30,7 @@ test("searches while typing, and keeps the results while a note is open", async 
   server.use(
     http.post("/api/search", async ({ request }) => {
       questions.push(await request.json())
-      return HttpResponse.json({ records: [note("1", "Claw hammer")] })
+      return HttpResponse.json({ records: [note("1", "Claw hammer")], close: 1 })
     }),
     http.get("/api/workspaces/w1/records/1", () => HttpResponse.json(note("1", "Claw hammer"))),
   )
@@ -49,9 +49,11 @@ test("searches all workspaces, or only one", async () => {
   const ours = { ...note("2", "Our ladder"), workspace_id: "w2" }
   server.use(
     http.get("/api/workspaces", () => HttpResponse.json([PERSONAL, FAMILY])),
-    http.post("/api/search", () => HttpResponse.json({ records: [ours, note("1", "My ladder")] })),
+    http.post("/api/search", () =>
+      HttpResponse.json({ records: [ours, note("1", "My ladder")], close: 2 }),
+    ),
     http.post("/api/workspaces/w1/search", () =>
-      HttpResponse.json({ records: [note("1", "My ladder")] }),
+      HttpResponse.json({ records: [note("1", "My ladder")], close: 1 }),
     ),
   )
   const { user } = await openPage("/")
@@ -62,6 +64,30 @@ test("searches all workspaces, or only one", async () => {
   await user.selectOptions(screen.getByLabelText("Search in"), "Personal")
   await waitFor(() => expect(screen.queryByText("Our ladder")).not.toBeInTheDocument())
   expect(screen.getByText("My ladder")).toBeVisible()
+})
+
+test("hides what is probably about something else until the person asks for it", async () => {
+  server.use(
+    http.post("/api/search", async ({ request }) => {
+      const { question } = (await request.json()) as { question: string }
+      const records = [note("1", "Claw hammer"), note("2", "Umbrella")]
+      return HttpResponse.json({ records, close: question === "nails" ? 1 : 0 })
+    }),
+  )
+  const { user } = await openPage("/")
+  const searchBox = await screen.findByRole("searchbox")
+
+  await user.type(searchBox, "nails")
+  expect(await screen.findByText("Claw hammer")).toBeVisible()
+  expect(screen.queryByText("Umbrella")).not.toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: "Show less likely matches" }))
+  expect(screen.getByText("Umbrella")).toBeVisible()
+
+  await user.clear(searchBox)
+  await user.type(searchBox, "passport")
+  expect(await screen.findByText("Nothing here seems to match.")).toBeVisible()
+  expect(screen.queryByText("Claw hammer")).not.toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "Show less likely matches" })).toBeVisible()
 })
 
 test("switches the workspace, and remembers it", async () => {

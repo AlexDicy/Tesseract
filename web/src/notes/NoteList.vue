@@ -7,6 +7,7 @@ import { useUnsentNotes } from "@/offline/queries"
 import { useWorkspaces } from "@/workspaces/queries"
 
 import { addressOf } from "./address"
+import { hasDraft } from "./drafts"
 import NoteSummary from "./NoteSummary.vue"
 
 const { showWorkspace, seenFrom = undefined } = defineProps<{
@@ -25,6 +26,7 @@ const detailsOf = (note: Note) =>
     showWorkspace && workspaces.value?.find(({ id }) => id === note.workspace_id)?.name,
     note.stock.length === 0 && formatDay(note.created_at),
     unsent.value?.some(({ id, problem }) => id === note.id && !problem) && "Not sent yet",
+    hasDraft(note) && "Unsaved changes",
   ]
     .filter(Boolean)
     .join(" · ")

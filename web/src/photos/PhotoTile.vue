@@ -4,18 +4,18 @@ import IconButton from "@/components/IconButton.vue"
 import { photoAddress } from "./upload"
 
 defineProps<{ workspaceId: string; id: string; canRemove?: boolean }>()
-const emit = defineEmits<{ remove: [] }>()
+const emit = defineEmits<{ show: []; remove: [] }>()
 </script>
 
 <template>
   <li class="relative">
-    <a :href="photoAddress(workspaceId, id, 'large')" target="_blank" aria-label="Show the photo">
+    <button type="button" aria-label="Show the photo" class="block" @click="emit('show')">
       <img
         :src="photoAddress(workspaceId, id, 'small')"
         alt=""
         class="size-24 rounded-lg bg-raised object-cover"
       />
-    </a>
+    </button>
     <IconButton
       v-if="canRemove"
       label="Remove the photo"

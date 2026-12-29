@@ -18,7 +18,7 @@ test("searches, opens and saves without a connection, also after a restart", asy
   await expect(result.locator("img")).not.toHaveJSProperty("naturalWidth", 0)
   await result.click()
   await page.getByRole("button", { name: "One more" }).click()
-  await page.getByRole("button", { name: "Save" }).click()
+  await page.getByRole("button", { name: "Back" }).click()
   await page.getByRole("searchbox").fill("")
   await addItem(page, "Drill")
 
@@ -81,7 +81,7 @@ async function addItem(page: Page, name: string, photo?: Buffer) {
   if (photo) {
     const file = { name: "photo.jpg", mimeType: "image/jpeg", buffer: photo }
     await page.getByLabel("Choose photos").setInputFiles(file)
-    await expect(page.getByRole("link", { name: "Show the photo" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Show the photo" })).toBeVisible()
   }
   await page.getByLabel("Name").fill(name)
   await page.getByRole("button", { name: "Save" }).click()

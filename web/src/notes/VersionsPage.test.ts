@@ -35,9 +35,11 @@ test("restores an earlier version once the changes are saved or discarded", asyn
     return await screen.findAllByRole("listitem")
   }
 
-  const before = await openPage(PAGE)
-  await before.user.type(await screen.findByLabelText("Name"), "!")
-  await openVersions(before)
+  const editor = await openPage(`${PAGE}/edit`)
+  await editor.user.type(await screen.findByLabelText("Name"), "!")
+  cleanup()
+
+  await openVersions(await openPage(PAGE))
   expect(screen.getByText("Save or discard your changes first.")).toBeVisible()
   expect(screen.queryByRole("button", { name: /Restore/ })).not.toBeInTheDocument()
   cleanup()
